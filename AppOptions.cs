@@ -8,6 +8,9 @@ namespace Dayfold
     public sealed class AppOptions
     {
         public const int DefaultAllDayHour = 9;
+        public const int DefaultFontScale = 100;
+        public static readonly ReadOnlyCollection<int> FontScaleChoices =
+            Array.AsReadOnly(new[] { 85, DefaultFontScale, 115, 130, 150 });
         public static readonly ReadOnlyCollection<int> ReminderChoices =
             Array.AsReadOnly(new[] { -1, 0, 5, 10, 15, 30, 60, 1440 });
         private static readonly string[] Views = { "today", "upcoming", "important", "all", "completed", "calendar" };
@@ -21,6 +24,7 @@ namespace Dayfold
         public bool CalendarCompleted { get; set; }
         public bool CalendarListDeadlines { get; set; }
         public bool CompactRows { get; set; }
+        public int FontScalePercent { get; set; }
         public int WidgetRows { get; set; }
         public string WidgetScope { get; set; }
         public bool WidgetImportantOnly { get; set; }
@@ -35,6 +39,7 @@ namespace Dayfold
         public AppOptions()
         {
             StartView = "today"; TaskSort = "due";
+            FontScalePercent = DefaultFontScale;
             CalendarCompleted = CalendarListDeadlines = true;
             WidgetRows = 4; WidgetScope = "all"; WidgetListDeadlines = true;
             DefaultDue = "none"; DefaultReminder = -1; DefaultListId = "inbox";
@@ -49,6 +54,7 @@ namespace Dayfold
             TaskSort = Choice(TaskSort, SortOrders);
             WidgetScope = Choice(WidgetScope, WidgetScopes);
             DefaultDue = Choice(DefaultDue, DueChoices);
+            if (!FontScaleChoices.Contains(FontScalePercent)) FontScalePercent = DefaultFontScale;
             WidgetRows = Math.Max(1, Math.Min(10, WidgetRows));
             DefaultPriority = Math.Max(0, Math.Min(2, DefaultPriority));
             AllDayReminderHour = Math.Max(0, Math.Min(23, AllDayReminderHour));

@@ -31,6 +31,8 @@ namespace Dayfold
         HwndSource source;
         Border card;
         ScrollViewer agendaScroll;
+        StackPanel agendaHeading;
+        FrameworkElement monthPlot;
         IntPtr desktop, preferredMonitor;
         bool requested, dragging, stopped, ownedPopup;
         NativePoint dragMouse;
@@ -128,6 +130,8 @@ namespace Dayfold
             source = null;
             card = null;
             agendaScroll = null;
+            agendaHeading = null;
+            monthPlot = null;
             desktop = IntPtr.Zero;
             ownedPopup = false;
             lastScaleX = lastScaleY = 0;
@@ -343,8 +347,10 @@ namespace Dayfold
             var entries = Entries(now);
             var stack = new DockPanel();
             var header = BuildHeader(now, entries.DueDays);
-            DockPanel.SetDock(header, Dock.Top);
-            stack.Children.Add(header);
+            agendaHeading = new StackPanel();
+            agendaHeading.Children.Add(header);
+            DockPanel.SetDock(agendaHeading, Dock.Top);
+            stack.Children.Add(agendaHeading);
             var section = new DockPanel { Margin = new Thickness(14, 11, 15, 5) };
             var tally = Label(entries.Count.ToString("D2", Chinese), 12, Ink, FontWeights.Bold);
             tally.TextAlignment = TextAlignment.Center;
@@ -354,8 +360,7 @@ namespace Dayfold
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
             section.Children.Add(Label(entries.Heading, 15, Ink, FontWeights.Bold));
-            DockPanel.SetDock(section, Dock.Top);
-            stack.Children.Add(section);
+            agendaHeading.Children.Add(section);
             var rows = new StackPanel();
             if (entries.Count == 0)
             {
@@ -426,9 +431,9 @@ namespace Dayfold
             top.Children.Add(brand);
             inner.Children.Add(top);
             var lower = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-            var month = PixelMonth(now, dueDays);
-            DockPanel.SetDock(month, Dock.Right);
-            lower.Children.Add(month);
+            monthPlot = PixelMonth(now, dueDays);
+            DockPanel.SetDock(monthPlot, Dock.Right);
+            lower.Children.Add(monthPlot);
             var date = new StackPanel { Orientation = Orientation.Horizontal };
             var number = Label(now.ToString("dd"), 54, Purple, FontWeights.Bold);
             date.Children.Add(number);
@@ -480,7 +485,7 @@ namespace Dayfold
 
         // Each pixel represents a real date. The small calendar shows where
         // deadlines cluster without taking space away from the agenda.
-        static UIElement PixelMonth(DateTime now, HashSet<int> dueDays)
+        static FrameworkElement PixelMonth(DateTime now, HashSet<int> dueDays)
         {
             var first = new DateTime(now.Year, now.Month, 1);
             int offset = ((int)first.DayOfWeek + 6) % 7;
@@ -695,8 +700,12 @@ namespace Dayfold
             if (!(device.M11 > 0) || !(device.M22 > 0) || double.IsInfinity(device.M11) || double.IsInfinity(device.M22)) return;
             uint dpiX, dpiY;
             bool haveDpi = GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0 && dpiX > 0 && dpiY > 0;
-            double scaleX = haveDpi ? dpiX / 96.0 : device.M11;
-            double scaleY = haveDpi ? dpiY / 96.0 : device.M22;
+            double monitorScaleX = haveDpi ? dpiX / 96.0 : device.M11;
+            double monitorScaleY = haveDpi ? dpiY / 96.0 : device.M22;
+            // Always derive the zoom from the saved preference and monitor,
+            // never from a transform left by an earlier refresh or DPI change.
+            double zoom = TextScale.Factor(app.State.Options.FontScalePercent);
+            double scaleX = monitorScaleX * zoom, scaleY = monitorScaleY * zoom;
             double layoutX = scaleX / device.M11, layoutY = scaleY / device.M22;
             int workWidth = work.Work.Right - work.Work.Left, workHeight = work.Work.Bottom - work.Work.Top;
             if (workWidth <= 0 || workHeight <= 0) return;
@@ -704,10 +713,7 @@ namespace Dayfold
             double fittingHeight = Math.Max(1, Math.Floor(workHeight / scaleY));
             if (card.Width != fittingWidth || card.MaxHeight != fittingHeight)
             {
-                // Keep the date band and footer accessible even with ten rows
-                // on a low-resolution or highly scaled display.
-                card.Width = fittingWidth;
-                card.MaxHeight = fittingHeight;
+                FitToWorkArea(fittingWidth, fittingHeight);
                 measure = true;
             }
             if (card.LayoutTransform.Value.M11 != layoutX || card.LayoutTransform.Value.M22 != layoutY)
@@ -724,7 +730,7 @@ namespace Dayfold
                 lastScaleX = scaleX;
                 lastScaleY = scaleY;
             }
-            int gap = (int)Math.Round(24 * scaleX);
+            int gap = (int)Math.Round(24 * monitorScaleX);
             int x = initial ? work.Work.Right - width - gap : proposed.X;
             int y = initial ? work.Work.Top + gap : proposed.Y;
             x = Math.Max(work.Work.Left, Math.Min(work.Work.Right - width, x));
@@ -756,6 +762,27 @@ namespace Dayfold
                 int radius = (int)Math.Round(8 * scaleX);
                 IntPtr region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius);
                 if (region != IntPtr.Zero && SetWindowRgn(handle, region, true) == 0) DeleteObject(region);
+            }
+        }
+
+        void FitToWorkArea(double width, double height)
+        {
+            card.Width = width;
+            card.MaxHeight = height;
+            bool narrow = width < 260;
+            DockPanel.SetDock(monthPlot, narrow ? Dock.Bottom : Dock.Right);
+            monthPlot.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            agendaHeading.Measure(new Size(Math.Max(1, width - 5), double.PositiveInfinity));
+            // Preserve the pinned header when there is room for a full task row
+            // below it. On shorter displays scroll the heading with the tasks;
+            // the open/hide controls still stay pinned at the bottom.
+            bool shortDisplay = height < agendaHeading.DesiredSize.Height + 38 + 50 + 5;
+            var parent = (Panel)agendaHeading.Parent;
+            var destination = shortDisplay ? (Panel)agendaScroll.Content : (Panel)agendaScroll.Parent;
+            if (parent != destination)
+            {
+                parent.Children.Remove(agendaHeading);
+                destination.Children.Insert(0, agendaHeading);
             }
         }
 

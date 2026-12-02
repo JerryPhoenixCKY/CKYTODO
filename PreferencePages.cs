@@ -36,6 +36,9 @@ namespace Dayfold
         void Workspace()
         {
             Heading("主窗口");
+            var sizes = AppOptions.FontScaleChoices.ToArray();
+            Choice("字体大小", "立即调整主窗口、编辑器、设置和桌面小组件。默认 100%。",
+                sizes, sizes.Select(p => p + "%").ToArray(), o => o.FontScalePercent, (o, v) => o.FontScalePercent = v);
             Choice("启动时打开", "下次启动应用时生效。", new[] { "today", "upcoming", "important", "all", "completed", "calendar" },
                 new[] { "今天", "即将截止", "重要", "全部任务", "已完成", "日历" }, o => o.StartView, (o, v) => o.StartView = v);
             Choice("默认任务排序", "", new[] { "due", "priority", "created" }, new[] { "截止日期", "重要程度", "创建时间" }, o => o.TaskSort, (o, v) => o.TaskSort = v);

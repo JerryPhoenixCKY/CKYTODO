@@ -213,7 +213,7 @@ namespace Dayfold
 
         public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete)
         {
-            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑任务" : "新建任务", existing ? "保存更改" : "创建任务", 795);
+            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑任务" : "新建任务", existing ? "保存更改" : "创建任务", 795, state.Options.FontScalePercent);
             TextBox title = Input(draft.Title, "任务名称");
             title.Height = 42;
             title.FontSize = 17;
@@ -227,7 +227,7 @@ namespace Dayfold
             ComboBox priority = Choices(new[] { "普通", "重要", "紧急" }, Math.Max(0, Math.Min(2, draft.Priority)), "重要程度");
             dialog.Pair("所属清单", category, "重要程度", priority);
 
-            DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options));
+            DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             dialog.Field("截止日期与时间", due.Panel);
             ComboBox repeat = Choices(new[] { "不重复", "每天", "每周", "每月" },
                 Math.Max(0, Array.IndexOf(RepeatKeys, draft.Repeat)), "重复周期");
@@ -289,13 +289,13 @@ namespace Dayfold
 
         public static bool List(Window owner, AppState state, TodoList draft, bool existing, out bool delete)
         {
-            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑清单" : "新建清单", existing ? "保存更改" : "创建清单", 458);
+            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑清单" : "新建清单", existing ? "保存更改" : "创建清单", 458, state.Options.FontScalePercent);
             TextBox title = Input(draft.Title, "清单名称");
             title.Height = 42;
             title.FontSize = 17;
             title.FontWeight = FontWeights.SemiBold;
             dialog.Field("清单名称", title);
-            DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options));
+            DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             dialog.Field("清单截止日期与时间", due.Panel);
 
             string[] colors = { Brand.Accent, "#D75239", "#B48726", "#64834E", "#408274", "#507DA6", "#7365A2", "#AA6689", "#727C77" };
@@ -449,19 +449,21 @@ namespace Dayfold
                 Foreground = DialogTheme.Error, TextWrapping = TextWrapping.Wrap,
                 Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8)
             };
-            private readonly DockPanel actions;
+            private readonly Grid actions;
+            private readonly Button save, cancel;
             private bool deleted;
             internal Func<bool> OnSave;
 
-            internal EditorDialog(Window owner, string heading, string submit, double desiredHeight)
+            internal EditorDialog(Window owner, string heading, string submit, double desiredHeight, int fontScalePercent)
             {
                 Rect area = SystemParameters.WorkArea;
                 double maxWidth = Math.Max(280, area.Width - 28);
                 double maxHeight = Math.Max(240, area.Height - 28);
                 bool useOwner = owner != null && owner.IsVisible;
+                double initialSize = Math.Max(1, TextScale.Factor(fontScalePercent));
                 Window = new Window
                 {
-                    Title = heading + " · CKYTODO", Width = Math.Min(552, maxWidth), Height = Math.Min(desiredHeight, maxHeight),
+                    Title = heading + " · CKYTODO", Width = Math.Min(552 * initialSize, maxWidth), Height = Math.Min(desiredHeight * initialSize, maxHeight),
                     MinWidth = Math.Min(370, maxWidth), MinHeight = Math.Min(330, maxHeight),
                     WindowStartupLocation = useOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                     ShowInTaskbar = !useOwner, ResizeMode = ResizeMode.CanResize, Background = Paper, Foreground = Ink,
@@ -471,6 +473,7 @@ namespace Dayfold
                 TextOptions.SetTextFormattingMode(Window, TextFormattingMode.Display);
                 if (useOwner) Window.Owner = owner;
                 DockPanel root = new DockPanel { Background = Paper };
+                TextScale.Apply(root, fontScalePercent);
                 Window.Content = root;
                 Border head = DialogTheme.Header(heading, heading.EndsWith("任务") ? "\uE70F" : "\uE8FD");
                 DockPanel.SetDock(head, Dock.Top);
@@ -478,20 +481,25 @@ namespace Dayfold
 
                 StackPanel footContent = new StackPanel { Margin = new Thickness(24, 13, 24, 13) };
                 footContent.Children.Add(error);
-                actions = new DockPanel { LastChildFill = false };
+                actions = new Grid();
+                actions.ColumnDefinitions.Add(new ColumnDefinition());
+                actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                actions.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 footContent.Children.Add(actions);
-                Button save = Action(submit, Accent, Ink);
+                save = Action(submit, Accent, Ink);
                 save.MinWidth = 88;
                 save.Height = 36;
                 save.IsDefault = true;
                 save.ToolTip = "Ctrl + Enter";
                 save.Click += delegate { Save(); };
-                DockPanel.SetDock(save, Dock.Right);
+                Grid.SetColumn(save, 2);
                 actions.Children.Add(save);
-                Button cancel = Action("取消", Brushes.White, Ink);
+                cancel = Action("取消", Brushes.White, Ink);
                 cancel.Margin = new Thickness(0, 0, 8, 0);
                 cancel.IsCancel = true;
-                DockPanel.SetDock(cancel, Dock.Right);
+                Grid.SetColumn(cancel, 1);
                 actions.Children.Add(cancel);
                 Border foot = new Border { Child = footContent, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
@@ -517,7 +525,12 @@ namespace Dayfold
             {
                 Button remove = Action(label, Brushes.Transparent, DialogTheme.Error);
                 remove.Padding = new Thickness(2, 5, 7, 5);
-                DockPanel.SetDock(remove, Dock.Left);
+                remove.HorizontalAlignment = HorizontalAlignment.Left;
+                actions.SizeChanged += delegate {
+                    bool stack = actions.ActualWidth < 242;
+                    Grid.SetRow(save, stack ? 1 : 0); Grid.SetRow(cancel, stack ? 1 : 0);
+                    Grid.SetColumnSpan(remove, stack ? 3 : 1);
+                };
                 actions.Children.Add(remove);
                 remove.Click += delegate
                 {
@@ -557,10 +570,18 @@ namespace Dayfold
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
                 row.ColumnDefinitions.Add(new ColumnDefinition());
-                row.Children.Add(Group(a, first));
+                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var primary = Group(a, first);
+                row.Children.Add(primary);
                 StackPanel other = Group(b, second);
                 Grid.SetColumn(other, 2);
                 row.Children.Add(other);
+                row.SizeChanged += delegate {
+                    bool stack = row.ActualWidth < 285;
+                    Grid.SetColumnSpan(primary, stack ? 3 : 1);
+                    Grid.SetRow(other, stack ? 1 : 0); Grid.SetColumn(other, stack ? 0 : 2); Grid.SetColumnSpan(other, stack ? 3 : 1);
+                };
                 body.Children.Add(row);
             }
 
@@ -582,7 +603,7 @@ namespace Dayfold
             internal bool HasValidDate { get { DateTime value; return TryDate(out value); } }
             private readonly string[] dateFormats = { "yyyy-MM-dd", "yyyy-M-d", "yyyy/MM/dd", "yyyy/M/d", "yyyy.M.d" };
 
-            internal DueField(DateTime? initial, bool timed, DayOfWeek firstWeekday)
+            internal DueField(DateTime? initial, bool timed, DayOfWeek firstWeekday, int fontScalePercent)
             {
                 DateBox = Input(initial.HasValue ? DateString(initial.Value) : "", "截止日期");
                 DateBox.ToolTip = "可留空，也可输入年-月-日";
@@ -594,6 +615,8 @@ namespace Dayfold
                 fields.ColumnDefinitions.Add(new ColumnDefinition());
                 fields.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(87) });
+                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 fields.Children.Add(WithHint(DateBox, "年-月-日"));
                 Button pick = Action("选日期", Tint, Ink);
                 pick.Margin = new Thickness(5, 0, 10, 0);
@@ -603,6 +626,12 @@ namespace Dayfold
                 Grid.SetColumn(clockField, 2);
                 fields.Children.Add(pick);
                 fields.Children.Add(clockField);
+                fields.SizeChanged += delegate {
+                    bool stack = fields.ActualWidth < 250;
+                    fields.ColumnDefinitions[2].Width = new GridLength(stack ? 0 : 87);
+                    Grid.SetRow(clockField, stack ? 1 : 0); Grid.SetColumn(clockField, stack ? 0 : 2); Grid.SetColumnSpan(clockField, stack ? 3 : 1);
+                    clockField.Margin = stack ? new Thickness(0, 4, 0, 0) : new Thickness();
+                };
                 Panel.Children.Add(fields);
                 WrapPanel quick = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
                 AddShortcut(quick, "今天", delegate { DateBox.Text = DateString(DateTime.Today); });
@@ -622,6 +651,7 @@ namespace Dayfold
                     BorderBrush = Ink, CalendarDayButtonStyle = DialogTheme.Style("Day"),
                     Language = XmlLanguage.GetLanguage("zh-CN")
                 };
+                TextScale.Apply(calendar, fontScalePercent);
                 Popup popup = new Popup
                 {
                     StaysOpen = false, PlacementTarget = DateBox, Placement = PlacementMode.Bottom,

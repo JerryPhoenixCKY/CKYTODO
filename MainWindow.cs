@@ -29,6 +29,7 @@ namespace Dayfold
         readonly Planner app;
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
         readonly DockPanel sidebar = new DockPanel();
+        readonly Border sideFrame, shade;
         readonly TextBox search = new TextBox();
         readonly TextBlock hint = Text("搜索任务、清单或标签", 13, Muted);
         readonly Button clearSearch;
@@ -42,7 +43,7 @@ namespace Dayfold
         DateTime selected = DateTime.Today, month = FirstOfMonth(DateTime.Today), lastToday = DateTime.Today;
         DateTime? nextDeadline;
         string view, listId, sort, configuredSort;
-        bool compact, rebuilding;
+        bool compact, narrow, navExpanded, rebuilding;
         List<Entry> entries = new List<Entry>();
         Dictionary<DateTime, List<Entry>> dated = new Dictionary<DateTime, List<Entry>>();
 
@@ -78,9 +79,13 @@ namespace Dayfold
             Content = shell;
             shell.ColumnDefinitions.Add(sideWidth);
             shell.ColumnDefinitions.Add(Star());
-            var sideFrame = Surface(Side, 0, Ink, new Thickness(0, 0, 2, 0));
+            sideFrame = Surface(Side, 0, Ink, new Thickness(0, 0, 2, 0));
             sideFrame.Child = sidebar;
             shell.Children.Add(sideFrame);
+            Panel.SetZIndex(sideFrame, 2);
+            shade = Surface("#49241637", 0); shade.Visibility = Visibility.Collapsed;
+            shade.MouseLeftButtonDown += delegate { navExpanded = false; RefreshView(); };
+            Grid.SetColumnSpan(shade, 2); Panel.SetZIndex(shade, 1); shell.Children.Add(shade);
             Put(shell, workspace, 0, 1);
             workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             workspace.RowDefinitions.Add(new RowDefinition());
@@ -91,10 +96,9 @@ namespace Dayfold
             workspace.Children.Add(commandFrame);
             Put(workspace, page, 1, 0);
             var searchFrame = Surface(White, 3, "#83728F", new Thickness(1.2));
-            searchFrame.MaxWidth = 470;
+            searchFrame.MaxWidth = 440;
             searchFrame.HorizontalAlignment = HorizontalAlignment.Left;
-            searchFrame.Width = 355;
-            commands.SizeChanged += delegate { searchFrame.Width = Math.Max(130, Math.Min(440, commands.ActualWidth - 145)); };
+            commands.SizeChanged += delegate { searchFrame.Width = Math.Max(0, Math.Min(440, commands.ColumnDefinitions[0].ActualWidth)); };
             searchFrame.Height = 38;
             commands.Children.Add(searchFrame);
             var searchGrid = Columns(34, -1, 32);
@@ -119,8 +123,10 @@ namespace Dayfold
             var add = ActionButton("plus", "新建任务", delegate { NewTask(); }, true);
             add.ToolTip = "新建任务  Ctrl+N";
             Put(commands, add, 0, 2);
-            compact = Width < 940;
-            SizeChanged += delegate { if (compact != (ActualWidth < 940)) { compact = ActualWidth < 940; RefreshView(); } };
+            // ActualWidth on the transformed content is the client width in design DIPs.
+            shell.SizeChanged += delegate {
+                if (shell.ActualWidth > 0 && (compact != (shell.ActualWidth < 940) || narrow != (shell.ActualWidth < 610))) RefreshView();
+            };
             PreviewKeyDown += OnKey;
             app.Changed += delegate { RefreshView(); };
             clock.Interval = TimeSpan.FromMinutes(1);
@@ -277,13 +283,14 @@ namespace Dayfold
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { search.Focus(); search.SelectAll(); }
             else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N) app.EditList();
             else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N) NewTask();
+            else if (e.Key == Key.Escape && navExpanded) { navExpanded = false; RefreshView(); }
             else if (e.Key == Key.Escape && search.Text.Length > 0) search.Clear();
             else return;
             e.Handled = true;
         }
         void Go(string target, string id = null)
         {
-            view = target; listId = id;
+            view = target; listId = id; navExpanded = false;
             if (search.Text.Length > 0) search.Clear(); else RefreshView();
         }
         void SelectDate(DateTime date)
@@ -314,6 +321,13 @@ namespace Dayfold
             try
             {
                 var options = app.State.Options;
+                double factor = TextScale.Apply(shell, options.FontScalePercent);
+                var host = VisualTreeHelper.GetParent(shell) as FrameworkElement;
+                double available = host == null ? 0 : host.ActualWidth;
+                if (available <= 0) available = ActualWidth > 0 ? ActualWidth : Width;
+                available /= factor;
+                compact = available < 940; narrow = available < 610;
+                if (!narrow) navExpanded = false;
                 string savedSort = options.TaskSort;
                 if (configuredSort != savedSort) { sort = configuredSort = savedSort; pageNumbers.Clear(); }
                 double navOffset = listScroll == null ? 0 : listScroll.VerticalOffset;
@@ -330,9 +344,13 @@ namespace Dayfold
                     .OrderBy(e => e.Done).ThenBy(e => e.Due).ThenBy(e => e.Task == null ? 0 : 1).ThenBy(e => e.Title)
                     .GroupBy(e => e.Due.Value.Date).ToDictionary(g => g.Key, g => g.ToList());
                 nextDeadline = entries.Where(e => e.Timed && !e.Done && e.Due > DateTime.Now).Select(e => e.Due).Min();
-                sideWidth.Width = new GridLength(compact ? 166 : 195);
+                sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 195);
+                Grid.SetColumnSpan(sideFrame, navExpanded ? 2 : 1);
+                sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+                sideFrame.Width = navExpanded ? 185 : Double.NaN;
+                shade.Visibility = navExpanded ? Visibility.Visible : Visibility.Collapsed;
                 BuildSidebar();
-                if (navOffset > 0) listScroll.ScrollToVerticalOffset(navOffset);
+                if (navOffset > 0 && listScroll != null) listScroll.ScrollToVerticalOffset(navOffset);
                 hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 clearSearch.Visibility = search.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
                 page.Children.Clear(); page.ColumnDefinitions.Clear();
@@ -345,6 +363,24 @@ namespace Dayfold
         void BuildSidebar()
         {
             sidebar.Children.Clear(); sidebar.LastChildFill = true;
+            if (narrow && !navExpanded)
+            {
+                var actions = new StackPanel { Margin = new Thickness(3, 9, 3, 0) };
+                actions.Children.Add(Brand.Mark(30));
+                var reveal = Btn(Glyph("all", Lavender, 21), delegate { navExpanded = true; RefreshView(); }, "打开导航与清单");
+                reveal.Height = 34; reveal.Margin = new Thickness(0, 7, 0, 0); actions.Children.Add(reveal);
+                var label = Text("导航", 11, Lavender, true); label.HorizontalAlignment = HorizontalAlignment.Center;
+                actions.Children.Add(Btn(label, delegate { navExpanded = true; RefreshView(); }, "导航"));
+                var settings = Btn(Glyph("settings", Lavender, 20), delegate { app.OpenSettings(); }, "设置"); settings.Height = 40;
+                DockPanel.SetDock(settings, Dock.Bottom); sidebar.Children.Add(settings); sidebar.Children.Add(actions); listScroll = null;
+                return;
+            }
+            if (navExpanded)
+            {
+                var close = Btn(Text("收起导航  ×", 12, White, true), delegate { navExpanded = false; RefreshView(); }, "收起导航");
+                close.HorizontalContentAlignment = HorizontalAlignment.Right; close.Padding = new Thickness(6, 8, 12, 0);
+                DockPanel.SetDock(close, Dock.Top); sidebar.Children.Add(close);
+            }
             var brand = Columns(40, -1);
             brand.Margin = new Thickness(14, 22, 8, 25);
             brand.Children.Add(Brand.Mark(38));
@@ -452,6 +488,7 @@ namespace Dayfold
             var sortButton = ActionButton("sort", sort == "priority" ? "按重要性" : sort == "created" ? "按创建时间" : "按截止时间", delegate { });
             sortButton.BorderThickness = new Thickness(0); sortButton.Background = Brushes.Transparent; sortButton.Padding = new Thickness(6, 4, 6, 4);
             var orderMenu = new ContextMenu { FontFamily = Brand.Font };
+            TextScale.Apply(orderMenu, app.State.Options.FontScalePercent);
             string[] keys = { "due", "priority", "created" }; string[] options = { "按截止时间", "按重要性", "按创建时间" };
             for (int j = 0; j < keys.Length; j++) { string key = keys[j]; var item = new MenuItem { Header = options[j], IsCheckable = true, IsChecked = sort == key }; item.Click += delegate { sort = key; RefreshView(); }; orderMenu.Items.Add(item); }
             sortButton.Click += delegate { orderMenu.PlacementTarget = sortButton; orderMenu.Placement = PlacementMode.Bottom; orderMenu.IsOpen = true; };

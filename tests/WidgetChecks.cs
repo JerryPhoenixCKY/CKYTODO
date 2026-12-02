@@ -94,7 +94,7 @@ namespace Dayfold.Tests
                         .Invoke(null, new object[] { closed, true });
                     Check(!closed.IsVisible, "late activation of a closed window");
                 }
-                Console.WriteLine("PASS  Explorer host recovery, drag refresh, agenda settings, small-screen scroll, 20,000 tasks, actual rendered typeface and logo, and shutdown.");
+                Console.WriteLine("PASS  Explorer host recovery, drag refresh, agenda settings, five widget zoom levels, small-screen scroll, 20,000 tasks, actual rendered typeface and logo, and shutdown.");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -154,22 +154,7 @@ namespace Dayfold.Tests
                 Run("RefreshView");
                 Check(TextIn(FindWidget()).Count(t => t.StartsWith("W#", StringComparison.Ordinal)) == 10,
                     "ten-row cap");
-
-                // Constrain the actual widget visual while leaving the user's
-                // displays and desktop settings untouched.
-                var root = (FrameworkElement)FindWidget().RootVisual;
-                root.Width = 286;
-                root.MaxHeight = 260;
-                root.Measure(new Size(286, 260));
-                root.Arrange(new Rect(0, 0, 286, 260));
-                root.UpdateLayout();
-                var scroll = Visuals(root).OfType<ScrollViewer>().Single();
-                Check(scroll.ScrollableHeight > 0 && scroll.ViewportHeight > 0, "small display scrolls the agenda");
-                var footer = Visuals(root).OfType<Button>().First(b => Object.Equals(b.Content, "收起"));
-                Check(footer.TranslatePoint(new Point(0, 0), root).Y + footer.ActualHeight <= root.ActualHeight, "footer stays inside the work area");
-                scroll.ScrollToEnd();
-                root.UpdateLayout();
-                Check(scroll.VerticalOffset > 0 && footer.IsVisible, "last rows remain reachable");
+                VerifyScaleOnDisplays(planner);
             }
             finally
             {
@@ -178,6 +163,111 @@ namespace Dayfold.Tests
                 state.Lists = originalLists;
                 Run("RefreshView");
             }
+        }
+
+        static void VerifyScaleOnDisplays(Planner planner)
+        {
+            var state = planner.State;
+            double savedX = state.WidgetX, savedY = state.WidgetY;
+            var displays = new List<RectPx>();
+            EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr monitor, IntPtr dc, ref RectPx bounds, IntPtr data) {
+                var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+                if (GetMonitorInfo(monitor, ref info)) displays.Add(info.Work);
+                return true;
+            }, IntPtr.Zero);
+            Check(displays.Count > 0, "an active display is available");
+            try
+            {
+                foreach (var work in displays)
+                {
+                    state.WidgetX = work.Left + 8;
+                    state.WidgetY = work.Top + 8;
+                    Run("RestorePosition");
+                    VerifyScale(state.Options);
+                }
+            }
+            finally
+            {
+                state.WidgetX = savedX;
+                state.WidgetY = savedY;
+                Run("RestorePosition");
+            }
+            Console.WriteLine("Verified widget zoom on " + displays.Count + " display(s).");
+        }
+
+        static void VerifyScale(AppOptions options)
+        {
+            Check(options.FontScalePercent == 100, "original widget defaults to 100 percent");
+            var dimensions = new Dictionary<int, Size>();
+            double baselineText = 0, baselineIcon = 0;
+            foreach (int percent in new[] { 100, 85, 115, 130, 150, 150, 85, 100 })
+            {
+                options.FontScalePercent = percent;
+                Run("RefreshView");
+                var source = FindWidget();
+                var root = (FrameworkElement)source.RootVisual;
+                root.UpdateLayout();
+                RectPx rect;
+                Check(GetWindowRect(source.Handle, out rect), "native bounds available");
+                var work = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+                IntPtr monitor = MonitorFromWindow(source.Handle, 2);
+                uint dpiX = 0, dpiY = 0;
+                Check(GetMonitorInfo(monitor, ref work) && GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0, "monitor metrics available");
+                double zoom = percent / 100.0, factor = dpiX / 96.0 * zoom;
+                int expectedWidth = (int)Math.Ceiling(Math.Min(326, Math.Floor((work.Work.Right - work.Work.Left) / factor)) * factor);
+                var size = new Size(rect.Right - rect.Left, rect.Bottom - rect.Top);
+                Check(Math.Abs(size.Width - expectedWidth) <= 1 && rect.Left >= work.Work.Left && rect.Right <= work.Work.Right &&
+                    rect.Top >= work.Work.Top && rect.Bottom <= work.Work.Bottom, "native widget dimensions fit its monitor at " + percent);
+                if (dimensions.ContainsKey(percent)) Check(size == dimensions[percent], "zoom does not accumulate at " + percent);
+                dimensions[percent] = size;
+                var title = Visuals(root).OfType<TextBlock>().First(t => t.Text == "CKYTODO");
+                var logo = Visuals(root).OfType<Image>().First();
+                double textPx = ScreenWidth(title), logoPx = ScreenWidth(logo);
+                if (baselineText == 0) { baselineText = textPx; baselineIcon = logoPx; }
+                Check(Math.Abs(textPx - baselineText * zoom) <= 3 && Math.Abs(logoPx - baselineIcon * zoom) <= 3,
+                    "actual glyph run area and logo scale together at " + percent);
+                var footer = Visuals(root).OfType<Button>().First(b => Object.Equals(b.Content, "收起"));
+                var center = footer.PointToScreen(new Point(footer.ActualWidth / 2, footer.ActualHeight / 2));
+                Check(center.X >= rect.Left && center.X < rect.Right && center.Y >= rect.Top && center.Y < rect.Bottom &&
+                    footer.InputHitTest(new Point(footer.ActualWidth / 2, footer.ActualHeight / 2)) != null,
+                    "footer has a visible and hittable button at " + percent);
+                if (percent == 150 || percent == 100) VerifyConstrainedLayout(root, zoom);
+            }
+        }
+
+        static double ScreenWidth(FrameworkElement element)
+        {
+            return element.PointToScreen(new Point(element.ActualWidth, 0)).X - element.PointToScreen(new Point(0, 0)).X;
+        }
+
+        static void VerifyConstrainedLayout(FrameworkElement root, double zoom)
+        {
+            // Exercise the production layout path with a 286 x 260 logical
+            // work area; leave all physical displays and the user's windows alone.
+            double width = Math.Floor(286 / zoom), height = Math.Floor(260 / zoom);
+            WidgetType.GetMethod("FitToWorkArea", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(widget, new object[] { width, height });
+            var transform = root.LayoutTransform.Value;
+            var available = new Size(width * transform.M11, height * transform.M22);
+            root.Measure(available);
+            root.Arrange(new Rect(new Point(), available));
+            root.UpdateLayout();
+            var scroll = Visuals(root).OfType<ScrollViewer>().Single();
+            Check(scroll.ScrollableHeight > 0 && scroll.ViewportHeight > 0, "small display scrolls the agenda");
+            var footer = Visuals(root).OfType<Button>().First(b => Object.Equals(b.Content, "收起"));
+            Check(footer.TranslatePoint(new Point(0, 0), root).Y + footer.ActualHeight <= root.ActualHeight + 1,
+                "footer stays inside the work area");
+            scroll.ScrollToEnd();
+            root.UpdateLayout();
+            Check(scroll.VerticalOffset >= scroll.ScrollableHeight - 1 && footer.IsVisible, "last rows remain reachable");
+            scroll.ScrollToTop();
+            root.UpdateLayout();
+            var add = Visuals(root).OfType<Button>().First(b => Object.Equals(b.Content, "+"));
+            Rect addBounds = add.TransformToAncestor(root).TransformBounds(new Rect(add.RenderSize));
+            Check(addBounds.Left >= -1 && addBounds.Right <= root.ActualWidth + 1 &&
+                addBounds.Top >= -1 && addBounds.Bottom < root.ActualHeight, "header action remains accessible at the top");
+            var month = Visuals(root).OfType<Canvas>().First(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
+            Check(month.IsVisible && month.ActualWidth > 0, "the monthly deadline map remains present on narrow displays");
         }
 
         static void ExpectItems(int count, params string[] names)
@@ -303,6 +393,12 @@ namespace Dayfold.Tests
             return name.ToString();
         }
         [StructLayout(LayoutKind.Sequential)] struct RectPx { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public RectPx Bounds, Work; public int Flags; }
+        delegate bool MonitorVisitor(IntPtr monitor, IntPtr dc, ref RectPx bounds, IntPtr data);
+        [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorVisitor visitor, IntPtr data);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr handle, uint flags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle, out RectPx rect);
         [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr handle);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();

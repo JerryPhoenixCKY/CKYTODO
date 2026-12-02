@@ -26,8 +26,6 @@ namespace Dayfold
             Title = "CKYTODO 设置"; Owner = owner;
             Width = Math.Min(630, SystemParameters.WorkArea.Width);
             Height = Math.Min(640, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(340, SystemParameters.WorkArea.Width);
-            MinHeight = Math.Min(290, SystemParameters.WorkArea.Height);
             MaxHeight = SystemParameters.WorkArea.Height;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
@@ -57,6 +55,17 @@ namespace Dayfold
             scroll.Content = body; layout.Children.Add(scroll);
             Content = layout;
             MakeSections();
+            ApplyFontScale();
+            app.Changed += ApplyFontScale;
+            Closed += delegate { app.Changed -= ApplyFontScale; };
+        }
+
+        void ApplyFontScale()
+        {
+            double scale = TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
+            var area = SystemParameters.WorkArea;
+            MinWidth = Math.Min(area.Width, 340 * scale);
+            MinHeight = Math.Min(area.Height, 290 * scale);
         }
 
         void Desktop()

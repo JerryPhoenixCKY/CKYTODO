@@ -42,6 +42,7 @@ namespace Dayfold.Tests
                     Store.Write(export, planner.State, false);
                     Settings(planner, w =>
                     {
+                        ChangeFontScale(w, 130);
                         Tab(w, "任务与提醒");
                         Select(w, "默认清单", "工作");
                         Select(w, "默认重要程度", "普通");
@@ -52,6 +53,7 @@ namespace Dayfold.Tests
                 {
                     Settings(reopened, w =>
                     {
+                        CheckFontScale(w, 130);
                         Tab(w, "任务与提醒");
                         Selected(w, "默认清单", "工作"); Selected(w, "默认截止日期", "不设日期");
                         Selected(w, "默认重要程度", "普通"); Selected(w, "默认提醒", "提前 15 分钟");
@@ -87,6 +89,7 @@ namespace Dayfold.Tests
                         "backup restores tasks and preferences together");
                     Settings(planner, w =>
                     {
+                        CheckFontScale(w, 115);
                         Tab(w, "任务与提醒"); Selected(w, "默认清单", "学习"); Selected(w, "默认截止日期", "明天");
                         Tab(w, "桌面与启动"); Selected(w, "最多显示事项", "7 项");
                     });
@@ -115,6 +118,19 @@ namespace Dayfold.Tests
         private static void Configure(Window w, Store store)
         {
             Tab(w, "工作区"); Selected(w, "启动时打开", "今天");
+            CheckFontScale(w, 100);
+            ChangeFontScale(w, 150);
+            var zoom = Find<ComboBox>(w, "字体大小");
+            zoom.BringIntoView();
+            w.UpdateLayout();
+            var scroller = Walk(w).OfType<ScrollViewer>().Single(s => s.Content is StackPanel);
+            Rect field = zoom.TransformToAncestor(scroller).TransformBounds(new Rect(zoom.RenderSize));
+            Require(zoom.IsEnabled && field.Left >= -1 && field.Right <= scroller.ActualWidth + 1 &&
+                field.Top >= -1 && field.Bottom <= scroller.ActualHeight + 1, "font selector reachable at 150 percent");
+            ChangeFontScale(w, 85);
+            ChangeFontScale(w, 100);
+            Require(store.Load().Options.FontScalePercent == 100, "reverting the scale also persists");
+            ChangeFontScale(w, 115);
             Select(w, "启动时打开", "日历"); Select(w, "默认任务排序", "重要程度");
             Select(w, "每周第一天", "星期日"); Toggle(w, "紧凑任务行", true);
             Toggle(w, "在日历显示已完成任务", false); Toggle(w, "在日历显示清单截止日期", false);
@@ -149,7 +165,7 @@ namespace Dayfold.Tests
 
         private static void CheckSelectedProfile(AppOptions o)
         {
-            Require(o.StartView == "calendar" && o.TaskSort == "priority" && o.SundayFirst && o.CompactRows &&
+            Require(o.FontScalePercent == 115 && o.StartView == "calendar" && o.TaskSort == "priority" && o.SundayFirst && o.CompactRows &&
                 !o.CalendarCompleted && !o.CalendarListDeadlines && o.WidgetRows == 7 && o.WidgetScope == "week" &&
                 o.WidgetImportantOnly && !o.WidgetListDeadlines && o.DefaultListId == "study" && o.DefaultPriority == 2 &&
                 o.DefaultDue == "tomorrow" && o.DefaultReminder == 15 && !o.RemindersEnabled && o.AllDayReminderHour == 14,
@@ -160,6 +176,21 @@ namespace Dayfold.Tests
         {
             var dialog = new Preferences(planner, owner);
             Modal("CKYTODO 设置", () => dialog.ShowDialog(), w => { edit(w); Click(w, "完成"); });
+        }
+
+        private static void CheckFontScale(Window w, int percent)
+        {
+            Selected(w, "字体大小", percent.ToString(CultureInfo.InvariantCulture) + "%");
+            var transform = ((FrameworkElement)w.Content).LayoutTransform.Value;
+            double expected = percent / 100.0;
+            Require(Math.Abs(transform.M11 - expected) < .001 && Math.Abs(transform.M22 - expected) < .001,
+                "settings content layout scale " + percent + "%");
+        }
+
+        private static void ChangeFontScale(Window w, int percent)
+        {
+            Select(w, "字体大小", percent.ToString(CultureInfo.InvariantCulture) + "%");
+            CheckFontScale(w, percent);
         }
 
         private static void AddTask(Planner planner, string title, string listId, DateTime? day, string list, string priority,

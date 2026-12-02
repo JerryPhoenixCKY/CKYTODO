@@ -405,7 +405,7 @@ namespace Dayfold.Tests
             legacy.Save(store.DataFile);
             state = store.Load();
             AppOptions options = state.Options;
-            Require(options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
+            Require(options.FontScalePercent == 100 && options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
                 && options.CalendarCompleted && options.CalendarListDeadlines && !options.CompactRows
                 && options.WidgetRows == 4 && options.WidgetScope == "all" && !options.WidgetImportantOnly && options.WidgetListDeadlines
                 && options.DefaultPriority == 0 && options.DefaultDue == "none" && options.DefaultReminder == -1
@@ -414,16 +414,17 @@ namespace Dayfold.Tests
 
             var configured = state.Copy();
             var custom = configured.Options;
+            custom.FontScalePercent = 130;
             custom.StartView = "calendar"; custom.TaskSort = "priority"; custom.SundayFirst = true;
             custom.CalendarCompleted = custom.CalendarListDeadlines = false; custom.CompactRows = true;
             custom.WidgetRows = 8; custom.WidgetScope = "week"; custom.WidgetImportantOnly = true;
             custom.WidgetListDeadlines = false; custom.DefaultPriority = 2; custom.DefaultDue = "tomorrow";
             custom.DefaultReminder = 15; custom.DefaultListId = "study"; custom.RemindersEnabled = false; custom.AllDayReminderHour = 18;
-            Require(!Object.ReferenceEquals(custom, options) && options.DefaultListId == "inbox" && options.WidgetRows == 4,
+            Require(!Object.ReferenceEquals(custom, options) && options.FontScalePercent == 100 && options.DefaultListId == "inbox" && options.WidgetRows == 4,
                 "editing a copy does not alter live preferences");
             store.Save(configured);
             options = new Store(store.DirectoryPath).Load().Options;
-            Require(options.StartView == "calendar" && options.TaskSort == "priority" && options.SundayFirst
+            Require(options.FontScalePercent == 130 && options.StartView == "calendar" && options.TaskSort == "priority" && options.SundayFirst
                 && !options.CalendarCompleted && !options.CalendarListDeadlines && options.CompactRows
                 && options.WidgetRows == 8 && options.WidgetScope == "week" && options.WidgetImportantOnly && !options.WidgetListDeadlines
                 && options.DefaultPriority == 2 && options.DefaultDue == "tomorrow" && options.DefaultReminder == 15
@@ -431,18 +432,29 @@ namespace Dayfold.Tests
                 "all preference values survive a new application store");
             string exported = Path.Combine(store.DirectoryPath, "options.ckytodo");
             Store.Write(exported, configured, false);
-            Require(Store.Read(exported).Options.WidgetRows == 8 && Store.Read(exported).Options.DefaultReminder == 15,
+            AppOptions exportedOptions = Store.Read(exported).Options;
+            Require(exportedOptions.FontScalePercent == 130 && exportedOptions.WidgetRows == 8 && exportedOptions.DefaultReminder == 15,
                 "exported backups contain preferences");
+            legacy.Load(exported);
+            var font = legacy.SelectSingleNode("/Dayfold/Options/FontScalePercent");
+            font.ParentNode.RemoveChild(font);
+            string oldSettings = Path.Combine(store.DirectoryPath, "older-options.ckytodo");
+            legacy.Save(oldSettings);
+            AppOptions migrated = Store.Read(oldSettings).Options;
+            Require(migrated.FontScalePercent == 100 && migrated.StartView == "calendar" && migrated.WidgetRows == 8,
+                "older backups with other settings receive standard font size without discarding preferences");
+            custom.FontScalePercent = 120;
             custom.StartView = "unknown"; custom.TaskSort = " CREATED "; custom.WidgetScope = "invalid";
             custom.WidgetRows = -5; custom.DefaultPriority = 60; custom.DefaultDue = "invalid"; custom.DefaultReminder = 99;
             custom.AllDayReminderHour = 87; custom.DefaultListId = "missing";
             store.Save(configured);
             options = store.Load().Options;
-            Require(options.StartView == "today" && options.TaskSort == "created" && options.WidgetScope == "all"
+            Require(options.FontScalePercent == 100 && options.StartView == "today" && options.TaskSort == "created" && options.WidgetScope == "all"
                 && options.WidgetRows == 1 && options.DefaultPriority == 2 && options.DefaultDue == "none"
                 && options.DefaultReminder == -1 && options.AllDayReminderHour == 23 && options.DefaultListId == "inbox",
                 "unsupported option values normalize and missing lists fall back to inbox");
-            Require(Store.Read(store.DataFile + ".bak").Options.StartView == "calendar", "automatic backups retain previous preferences");
+            var previous = Store.Read(store.DataFile + ".bak").Options;
+            Require(previous.FontScalePercent == 130 && previous.StartView == "calendar", "automatic backups retain previous preferences");
         }
 
         private static void TaskDefaultsAndReminders()
