@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Dayfold
+{
+    internal static class Brand
+    {
+        internal const string Accent = "#A882FF";
+        static readonly Uri Assets = new Uri("pack://application:,,,/CKYTODO;component/");
+        internal static readonly string FontDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CKYTODO", "Fonts");
+        static readonly string LocalFont = Path.Combine(FontDirectory, "LemiPixel.ttf");
+        internal static readonly FontFamily Font = LoadFont();
+        static readonly ImageSource AppIcon = LoadIcon();
+
+        static FontFamily LoadFont()
+        {
+            try {
+                if (File.Exists(LocalFont)) {
+                    var directory = new Uri(FontDirectory + Path.DirectorySeparatorChar);
+                    return new FontFamily(directory, "./#LemiXiangSuTi, Microsoft YaHei UI, Segoe UI Symbol");
+                }
+            } catch (Exception error) { Diagnostics.Record("font-load", error); }
+            return new FontFamily("LemiXiangSuTi, Microsoft YaHei UI, Segoe UI Symbol");
+        }
+
+        internal static void ImportFont(string filename)
+        {
+            var info = new FileInfo(filename);
+            if (!info.Exists || info.Length == 0 || info.Length > 16 * 1024 * 1024)
+                throw new InvalidDataException("请选择有效的乐米像素体 TTF 文件（最大 16 MB）。");
+            var face = new GlyphTypeface(new Uri(info.FullName));
+            if (!face.FamilyNames.Values.Any(name => name == "LemiXiangSuTi" || name == "乐米像素体"))
+                throw new InvalidDataException("所选字体的名称与乐米像素体不符。");
+            if (String.Equals(info.FullName, LocalFont, StringComparison.OrdinalIgnoreCase)) return;
+            Directory.CreateDirectory(FontDirectory);
+            string staged = Path.Combine(FontDirectory, Guid.NewGuid().ToString("N") + ".tmp");
+            try {
+                File.Copy(info.FullName, staged);
+                if (File.Exists(LocalFont)) File.Replace(staged, LocalFont, null);
+                else File.Move(staged, LocalFont);
+            } finally { if (File.Exists(staged)) File.Delete(staged); }
+        }
+
+        static ImageSource LoadIcon()
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri(Assets, "brand/icon.png");
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+
+        internal static FrameworkElement Mark(double size)
+        {
+            var image = new Image { Source = AppIcon, Width = size, Height = size, Stretch = Stretch.Uniform,
+                SnapsToDevicePixels = true, IsHitTestVisible = false };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            return image;
+        }
+    }
+}

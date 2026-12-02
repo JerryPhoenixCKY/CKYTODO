@@ -1,0 +1,486 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml;
+
+namespace Dayfold.Tests
+{
+    internal static class ModelChecks
+    {
+        private static readonly DateTime March1 = new DateTime(2028, 3, 1);
+
+        private static int Main()
+        {
+            string directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),
+                "Dayfold-ModelChecks-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                PersistenceAndLists(directory);
+                MidnightPersistence(directory);
+                Console.WriteLine("PASS  Independent deadlines, task fields, steps, inbox migration");
+                Recurrences();
+                Console.WriteLine("PASS  Daily/weekly/monthly recurrence, leap months, late completion, idempotency");
+                Reminders();
+                Console.WriteLine("PASS  Timed and all-day reminders, boundary and suppression");
+                Backups(directory);
+                Console.WriteLine("PASS  Backup rotation, recovery, preserved unreadable data");
+                InStore(directory, "first", FirstSaveAndMissingPrimary);
+                InStore(directory, "blocked", BlockedFiles);
+                InStore(directory, "conflict", ConflictingDirectory);
+                InStore(directory, "manual", ManualRecovery);
+                InStore(directory, "formats", DocumentLimits);
+                Console.WriteLine("PASS  First-save backup, file locks, manual recovery, version and XML limits");
+                InStore(directory, "options", PreferencesRoundTrip);
+                TaskDefaultsAndReminders();
+                Console.WriteLine("PASS  Legacy preferences, deep copies, settings backups, task defaults and reminder controls");
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception);
+                return 1;
+            }
+            finally
+            {
+                foreach (string file in Directory.GetFiles(directory))
+                    File.Delete(file);
+                Directory.Delete(directory);
+            }
+        }
+
+        private static void Require(bool condition, string description)
+        {
+            if (!condition) throw new InvalidOperationException(description);
+        }
+
+        private static void PersistenceAndLists(string directory)
+        {
+            Store store = new Store(directory);
+            AppState source = store.Load();
+            TodoList project = new TodoList
+            {
+                Id = "project", Title = "试验计划", Color = "#826DA8", Due = March1.AddDays(14).AddHours(18)
+            };
+            source.Lists.Add(project);
+            TodoItem item = new TodoItem
+            {
+                Title = "记录观测结果", ListId = project.Id, Created = March1.AddDays(-2),
+                Due = March1.AddHours(11).AddMinutes(45), Priority = 2, Tags = "实验 调研",
+                Notes = "先检查校准 <阶段 1>\n再记录数据 & 单位", ReminderMinutes = 15
+            };
+            item.Steps.Add(new TodoStep { Title = "校准", Done = true });
+            item.Steps.Add(new TodoStep { Title = "整理", Done = false });
+            source.Tasks.Add(item);
+            TodoItem second = new TodoItem { Title = "预约设备", ListId = project.Id };
+            source.Tasks.Add(second);
+            source.Toggle(item.Id, March1.AddHours(10));
+            source.WidgetVisible = false;
+            source.WidgetX = -450;
+            source.WidgetY = 60;
+            store.Save(source);
+
+            AppState reopened = new Store(directory).Load();
+            TodoList savedList = reopened.Lists.Single(x => x.Id == project.Id);
+            TodoItem savedTask = reopened.Tasks.Single(x => x.Id == item.Id);
+            Require(savedList.Title == project.Title && savedList.Color == project.Color && savedList.Due == project.Due,
+                "list metadata and distinct deadline survive restart");
+            Require(savedTask.Due == item.Due && savedTask.Due != savedList.Due && savedTask.ListId == project.Id,
+                "task deadline is independent of its list deadline");
+            Require(savedTask.Title == item.Title && savedTask.Notes == item.Notes && savedTask.Tags == item.Tags
+                && savedTask.Priority == 2 && savedTask.ReminderMinutes == 15, "task fields survive restart");
+            Require(savedTask.Created == item.Created && savedTask.Completed == March1.AddHours(10) && savedTask.Done,
+                "task dates and completion survive restart");
+            Require(savedTask.Steps.Count == 2 && savedTask.Steps[0].Title == "校准" && savedTask.Steps[0].Done
+                && savedTask.Steps[1].Title == "整理" && !savedTask.Steps[1].Done, "step sequence and states");
+            Require(!reopened.WidgetVisible && reopened.WidgetX == -450 && reopened.WidgetY == 60,
+                "widget preference and multi-monitor position survive restart");
+            Require(reopened.Tasks.Single(x => x.Id == second.Id).Due == null, "undated task stays undated");
+            reopened.RemoveList(project.Id);
+            reopened.RemoveList("inbox");
+            store.Save(reopened);
+            reopened = new Store(directory).Load();
+            Require(reopened.Lists.Any(x => x.Id == "inbox") && reopened.Lists.All(x => x.Id != project.Id)
+                && reopened.Tasks.Count == 2 && reopened.Tasks.All(x => x.ListId == "inbox"),
+                "removing a list preserves active and completed tasks in the inbox");
+            Require(reopened.Tasks.Single(x => x.Id == item.Id).Due == item.Due, "moving list preserves task deadline");
+        }
+
+        private static TodoItem Recurring(AppState state, string repeat, DateTime due)
+        {
+            TodoItem task = new TodoItem
+            {
+                Title = "周记", Due = due, Repeat = repeat, ReminderMinutes = 5, ReminderSent = true,
+                Priority = 1, Notes = "保留备注", Tags = "阅读"
+            };
+            task.Steps.Add(new TodoStep { Title = "复盘", Done = true });
+            state.Tasks.Add(task);
+            return task;
+        }
+
+        private static void MidnightPersistence(string directory)
+        {
+            AppState state = AppState.Fresh();
+            TodoList midnightList = state.Lists.Single(x => x.Id == "work");
+            midnightList.Due = March1;
+            midnightList.HasDueTime = true;
+            TodoList allDayList = state.Lists.Single(x => x.Id == "study");
+            allDayList.Due = March1;
+            TodoItem midnight = new TodoItem { Title = "零点交稿", Due = March1, HasDueTime = true };
+            TodoItem allDay = new TodoItem { Title = "全天整理", Due = March1 };
+            TodoItem olderTimed = new TodoItem { Title = "晚间复习", Due = March1.AddHours(22) };
+            state.Tasks.Add(midnight);
+            state.Tasks.Add(allDay);
+            state.Tasks.Add(olderTimed);
+            string path = Path.Combine(directory, "times.xml");
+            Store.Write(path, state, false);
+            state = Store.Read(path);
+            midnight = state.Tasks.Single(x => x.Id == midnight.Id);
+            allDay = state.Tasks.Single(x => x.Id == allDay.Id);
+            midnightList = state.Lists.Single(x => x.Id == "work");
+            allDayList = state.Lists.Single(x => x.Id == "study");
+            Require(midnight.Due == allDay.Due && midnight.HasDueTime && midnight.Timed && !allDay.Timed,
+                "exact midnight and all-day tasks remain distinct after reopening");
+            Require(midnightList.Due == allDayList.Due && midnightList.HasDueTime && midnightList.Timed && !allDayList.Timed,
+                "exact midnight and all-day lists remain distinct after reopening");
+            Require(state.Tasks.Single(x => x.Id == olderTimed.Id).Timed, "older nonzero times are inferred as timed");
+        }
+
+        private static TodoItem CompleteAndCheck(AppState state, TodoItem item, DateTime now, DateTime expected)
+        {
+            int oldCount = state.Tasks.Count;
+            state.Toggle(item.Id, now);
+            Require(item.Done && item.Completed == now && state.Tasks.Count == oldCount + 1,
+                "completing a recurring task records one successor");
+            TodoItem next = state.Tasks.Single(x => x.PreviousOccurrence == item.Id);
+            Require(next.Id != item.Id && next.Due == expected && !next.Done && next.Completed == null && next.Created == now,
+                item.Repeat + " next deadline expected " + expected.ToString("s") + ", got " + next.Due);
+            Require(next.Repeat == item.Repeat && next.Title == item.Title && next.Notes == item.Notes && next.Tags == item.Tags
+                && next.ListId == item.ListId && next.Priority == item.Priority && next.ReminderMinutes == item.ReminderMinutes
+                && !next.ReminderSent, "new occurrence retains task settings and resets reminder delivery");
+            Require(next.Steps.Count == 1 && next.Steps[0].Title == "复盘" && !next.Steps[0].Done
+                && !Object.ReferenceEquals(next.Steps[0], item.Steps[0]), "new occurrence gets its own incomplete steps");
+            return next;
+        }
+
+        private static void Recurrences()
+        {
+            AppState state = AppState.Fresh();
+            TodoItem daily = Recurring(state, "daily", March1.AddHours(10));
+            CompleteAndCheck(state, daily, March1.AddDays(4).AddHours(9), March1.AddDays(4).AddHours(10));
+            int afterCompletion = state.Tasks.Count;
+            state.Toggle(daily.Id, March1.AddDays(4).AddHours(9));
+            Require(!daily.Done && daily.Completed == null, "undo clears completion state");
+            state.Toggle(daily.Id, March1.AddDays(4).AddHours(10));
+            Require(daily.Done && state.Tasks.Count == afterCompletion
+                && state.Tasks.Count(x => x.PreviousOccurrence == daily.Id) == 1, "redo does not duplicate the next occurrence");
+            TodoItem allDay = Recurring(state, "daily", March1);
+            CompleteAndCheck(state, allDay, March1.AddDays(3).AddHours(23), March1.AddDays(4));
+            TodoItem weekly = Recurring(state, "weekly", March1.AddHours(18));
+            CompleteAndCheck(state, weekly, March1.AddDays(14).AddHours(18), March1.AddDays(21).AddHours(18));
+            TodoItem early = Recurring(state, "weekly", March1.AddHours(12));
+            CompleteAndCheck(state, early, March1.AddDays(-3), March1.AddDays(7).AddHours(12));
+            TodoItem january = Recurring(state, "monthly", new DateTime(2028, 1, 31, 16, 5, 0));
+            TodoItem february = CompleteAndCheck(state, january, january.Due.Value, new DateTime(2028, 2, 29, 16, 5, 0));
+            CompleteAndCheck(state, february, february.Due.Value, new DateTime(2028, 3, 31, 16, 5, 0));
+            TodoItem lateMonthly = Recurring(state, "monthly", new DateTime(2027, 1, 31));
+            CompleteAndCheck(state, lateMonthly, new DateTime(2027, 3, 31, 20, 0, 0), new DateTime(2027, 4, 30));
+            TodoItem single = new TodoItem { Title = "单次", Due = March1 };
+            state.Tasks.Add(single);
+            state.Toggle(single.Id, March1);
+            Require(single.Done && state.Tasks.All(x => x.PreviousOccurrence != single.Id), "ordinary task never repeats");
+            DateTime longAgo = new DateTime(1000, 1, 1, 6, 0, 0);
+            DateTime nearDeadline = new DateTime(9000, 1, 1, 6, 0, 0);
+            CompleteAndCheck(state, Recurring(state, "daily", longAgo), nearDeadline.AddTicks(-1), nearDeadline);
+            TodoItem terminal = Recurring(state, "monthly", DateTime.MaxValue);
+            state.Toggle(terminal.Id, DateTime.MaxValue);
+            Require(terminal.Done && state.Tasks.All(x => x.PreviousOccurrence != terminal.Id),
+                "last calendar month completes without an unrepresentable occurrence");
+        }
+
+        private static void Reminders()
+        {
+            TodoItem item = new TodoItem { Due = March1.AddHours(12), ReminderMinutes = 15 };
+            DateTime at = March1.AddHours(11).AddMinutes(45);
+            Require(!item.ReminderReady(at.AddTicks(-1)) && item.ReminderReady(at) && item.ReminderReady(at.AddHours(2)),
+                "scheduled reminder first becomes ready at its exact boundary");
+            item.Done = true;
+            Require(!item.ReminderReady(at), "completed tasks do not notify");
+            item.Done = false;
+            item.ReminderSent = true;
+            Require(!item.ReminderReady(at), "sent reminders do not repeat");
+            item.ReminderSent = false;
+            item.ReminderMinutes = -1;
+            Require(!item.ReminderReady(at.AddDays(2)), "disabled reminder stays disabled");
+            item.ReminderMinutes = 0;
+            item.Due = null;
+            Require(!item.ReminderReady(at), "undated task never notifies");
+            item.Due = March1;
+            at = March1.AddHours(9);
+            Require(!item.ReminderReady(at.AddTicks(-1)) && item.ReminderReady(at), "all-day reminder defaults to 09:00");
+            item.ReminderMinutes = 1440;
+            at = at.AddDays(-1);
+            Require(!item.ReminderReady(at.AddTicks(-1)) && item.ReminderReady(at), "all-day advance reminder uses 09:00");
+            item.HasDueTime = true;
+            item.ReminderMinutes = 0;
+            Require(!item.ReminderReady(March1.AddTicks(-1)) && item.ReminderReady(March1), "exact midnight reminder fires at 00:00");
+            item.ReminderMinutes = 15;
+            at = March1.AddMinutes(-15);
+            Require(!item.ReminderReady(at.AddTicks(-1)) && item.ReminderReady(at), "advance midnight reminder fires the previous evening");
+            item.Due = DateTime.MaxValue.Date;
+            item.HasDueTime = false;
+            item.ReminderMinutes = 0;
+            Require(item.ReminderReady(DateTime.MaxValue), "final supported all-day date remains representable");
+            item.Due = DateTime.MinValue; item.HasDueTime = true; item.ReminderMinutes = Int32.MaxValue;
+            Require(item.ReminderReady(DateTime.MinValue), "advance reminder before first date does not underflow");
+        }
+
+        private static void Backups(string directory)
+        {
+            Store store = new Store(directory);
+            AppState state = AppState.Fresh();
+            TodoItem task = new TodoItem { Title = "版本一" };
+            state.Tasks.Add(task);
+            store.Save(state);
+            task.Title = "版本二";
+            store.Save(state);
+            Require(Store.Read(store.DataFile + ".bak").Tasks.Single().Title == "版本一", "first backup contains previous save");
+            task.Title = "版本三";
+            store.Save(state);
+            Require(Store.Read(store.DataFile).Tasks.Single().Title == "版本三"
+                && Store.Read(store.DataFile + ".bak").Tasks.Single().Title == "版本二", "backup advances on later saves");
+            string corrupt = "<broken without end";
+            File.WriteAllText(store.DataFile, corrupt);
+            Store restarted = new Store(directory);
+            AppState recovered = restarted.Load();
+            Require(recovered.Tasks.Single().Title == "版本二" && !String.IsNullOrWhiteSpace(restarted.RecoveryNotice),
+                "unreadable primary recovers last good backup with a notice");
+            string original = Directory.GetFiles(directory, "planner.xml.unreadable-*").Single();
+            Require(File.ReadAllText(original) == corrupt && Store.Read(store.DataFile).Tasks.Single().Title == "版本二",
+                "recovery preserves original and repairs primary");
+            recovered.Tasks[0].Title = "恢复后编辑";
+            restarted.Save(recovered);
+            Require(new Store(directory).Load().Tasks.Single().Title == "恢复后编辑"
+                && Store.Read(store.DataFile + ".bak").Tasks.Single().Title == "版本二", "new saves after recovery rotate normally");
+        }
+
+        private static void InStore(string root, string name, Action<Store> check)
+        {
+            string folder = Path.Combine(root, name);
+            try { check(new Store(folder)); }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    foreach (string file in Directory.GetFiles(folder)) File.Delete(file);
+                    Directory.Delete(folder);
+                }
+            }
+        }
+
+        private static T Expect<T>(Action action, string operation) where T : Exception
+        {
+            try { action(); }
+            catch (T expected) { return expected; }
+            throw new InvalidOperationException("Expected " + typeof(T).Name + " for " + operation);
+        }
+
+        private static void FirstSaveAndMissingPrimary(Store store)
+        {
+            AppState state = store.Load();
+            Require(!File.Exists(store.DataFile) && state.Tasks.Count == 0 && state.Lists.Any(x => x.Id == "inbox"), "first launch");
+            state.Tasks.Add(new TodoItem { Title = "第一份数据" });
+            store.Save(state);
+            string backup = store.DataFile + ".bak";
+            byte[] saved = File.ReadAllBytes(backup);
+            Require(saved.SequenceEqual(File.ReadAllBytes(store.DataFile)), "first save has independent complete backup");
+            File.Delete(store.DataFile);
+            Require(store.Load().Tasks.Single().Title == "第一份数据" && store.RecoveryNotice != null, "missing primary recovery");
+            Require(saved.SequenceEqual(File.ReadAllBytes(backup)), "recovering a missing primary keeps previous backup");
+            store.Load();
+            Require(store.RecoveryNotice == null, "later ordinary loads clear the recovery notice");
+        }
+
+        private static void BlockedFiles(Store store)
+        {
+            AppState state = store.Load();
+            state.Tasks.Add(new TodoItem { Title = "上一份" }); store.Save(state);
+            state.Tasks[0].Title = "当前"; store.Save(state);
+            byte[] primary = File.ReadAllBytes(store.DataFile);
+            byte[] backup = File.ReadAllBytes(store.DataFile + ".bak");
+            state.Tasks[0].Title = "尚未保存";
+            using (File.Open(store.DataFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Require(!(Expect<IOException>(() => store.Load(), "locked primary") is StoreRecoveryException),
+                    "a temporary lock is not reported as corrupted data");
+                Expect<IOException>(() => store.Save(state), "save to locked primary");
+            }
+            using (File.Open(store.DataFile + ".bak", FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Expect<IOException>(() => store.Save(state), "save with locked backup");
+            }
+            Require(primary.SequenceEqual(File.ReadAllBytes(store.DataFile)) &&
+                    backup.SequenceEqual(File.ReadAllBytes(store.DataFile + ".bak")), "failed save retains primary and generation backup");
+            state.Tasks.Add(new TodoItem { Title = "" });
+            Expect<InvalidDataException>(() => store.Save(state), "invalid in-memory task");
+            Require(primary.SequenceEqual(File.ReadAllBytes(store.DataFile)) && !Directory.GetFiles(store.DirectoryPath, "*.tmp").Any(),
+                "invalid model leaves previous data intact and no staging files");
+            state.Tasks.RemoveAt(1);
+            store.Save(state);
+            Require(store.Load().Tasks.Single().Title == "尚未保存", "unlocked save can be retried");
+        }
+
+        private static void ManualRecovery(Store store)
+        {
+            AppState valid = store.Load();
+            valid.Tasks.Add(new TodoItem { Title = "从导出备份恢复" });
+            string exported = Path.Combine(store.DirectoryPath, "older.dayfold");
+            Store.Write(exported, valid, false);
+            const string damaged = "<Dayfold";
+            File.WriteAllText(store.DataFile, damaged);
+            Expect<StoreRecoveryException>(() => store.Load(), "damaged primary with missing backup");
+            string backup = store.DataFile + ".bak";
+            File.WriteAllText(backup, "<Dayfold Version=");
+            Expect<StoreRecoveryException>(() => store.Load(), "damaged primary and backup");
+            string oldBackup = File.ReadAllText(backup);
+            Expect<InvalidDataException>(() => store.RestoreFromBackup(backup), "unreadable manual restore source");
+            using (File.Open(store.DataFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Expect<IOException>(() => store.RestoreFromBackup(exported), "failed atomic replacement");
+                Require(File.ReadAllText(store.DataFile) == damaged, "failed recovery leaves original at its normal path");
+            }
+            AppState fixedState = store.RestoreFromBackup(exported);
+            string archived = Directory.GetFiles(store.DirectoryPath, "planner.xml.unreadable-*").Single();
+            Require(fixedState.Tasks.Single().Title == valid.Tasks[0].Title && File.ReadAllText(archived) == damaged
+                && File.ReadAllText(backup) == oldBackup, "manual recovery archives damaged primary and keeps original generation backup");
+            Expect<IOException>(() => store.RestoreFromBackup(exported), "manual recovery after the primary became valid");
+            Require(Directory.GetFiles(store.DirectoryPath, "planner.xml.unreadable-*").Length == 1, "healthy primary is not overwritten");
+        }
+
+        private static void ConflictingDirectory(Store store)
+        {
+            Directory.CreateDirectory(store.DataFile);
+            try
+            {
+                Expect<IOException>(() => store.Save(AppState.Fresh()), "directory occupying the primary path");
+                Require(!File.Exists(store.DataFile + ".bak") && !Directory.GetFiles(store.DirectoryPath).Any(),
+                    "failed first save neither commits a backup nor leaves staging files");
+            }
+            finally { Directory.Delete(store.DataFile); }
+        }
+
+        private static void DocumentLimits(Store store)
+        {
+            AppState valid = store.Load();
+            valid.Tasks.Add(new TodoItem { Title = "本地文件", Notes = new String('&', 4096) }); store.Save(valid);
+            string original = File.ReadAllText(store.DataFile);
+            string future = original.Replace("Version=\"1\"", "Version=\"2\"");
+            File.WriteAllText(store.DataFile, future);
+            Expect<NotSupportedException>(() => store.Load(), "newer version with available old backup");
+            Require(File.ReadAllText(store.DataFile) == future && !Directory.GetFiles(store.DirectoryPath, "*.unreadable-*").Any(),
+                "unsupported data is never automatically downgraded");
+            File.WriteAllText(store.DataFile, "<Dayfold Version=\"2\"><Lists/></Dayfold>");
+            Expect<NotSupportedException>(() => store.RestoreFromBackup(store.DataFile + ".bak"), "manual restore over a newer file");
+            using (var file = File.Open(store.DataFile, FileMode.Create)) file.SetLength(64L * 1024 * 1024 + 1);
+            Expect<NotSupportedException>(() => store.Load(), "oversized local file");
+            Require(new FileInfo(store.DataFile).Length == 64L * 1024 * 1024 + 1, "oversized primary remains untouched");
+            string import = Path.Combine(store.DirectoryPath, "example.ckytodo");
+            File.WriteAllText(import, original.Insert(original.IndexOf("<Dayfold", StringComparison.Ordinal), "<!DOCTYPE Dayfold>"));
+            Expect<InvalidDataException>(() => Store.Read(import), "local document type declaration");
+            File.WriteAllText(import, original + "<Extra/>");
+            Expect<InvalidDataException>(() => Store.Read(import), "trailing second document element");
+            File.WriteAllText(import, original);
+            var roundtrip = Store.Read(import).Tasks.Single();
+            Require(roundtrip.Title == "本地文件" && roundtrip.Notes == valid.Tasks[0].Notes,
+                "current and older backup extensions use the same local schema, including escaped characters");
+        }
+
+        private static void PreferencesRoundTrip(Store store)
+        {
+            var state = store.Load();
+            store.Save(state);
+            var legacy = new XmlDocument { XmlResolver = null };
+            legacy.Load(store.DataFile);
+            var node = legacy.DocumentElement.SelectSingleNode("Options");
+            legacy.DocumentElement.RemoveChild(node);
+            legacy.Save(store.DataFile);
+            state = store.Load();
+            AppOptions options = state.Options;
+            Require(options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
+                && options.CalendarCompleted && options.CalendarListDeadlines && !options.CompactRows
+                && options.WidgetRows == 4 && options.WidgetScope == "all" && !options.WidgetImportantOnly && options.WidgetListDeadlines
+                && options.DefaultPriority == 0 && options.DefaultDue == "none" && options.DefaultReminder == -1
+                && options.DefaultListId == "inbox" && options.RemindersEnabled && options.AllDayReminderHour == 9,
+                "older backups without options preserve previous behavior");
+
+            var configured = state.Copy();
+            var custom = configured.Options;
+            custom.StartView = "calendar"; custom.TaskSort = "priority"; custom.SundayFirst = true;
+            custom.CalendarCompleted = custom.CalendarListDeadlines = false; custom.CompactRows = true;
+            custom.WidgetRows = 8; custom.WidgetScope = "week"; custom.WidgetImportantOnly = true;
+            custom.WidgetListDeadlines = false; custom.DefaultPriority = 2; custom.DefaultDue = "tomorrow";
+            custom.DefaultReminder = 15; custom.DefaultListId = "study"; custom.RemindersEnabled = false; custom.AllDayReminderHour = 18;
+            Require(!Object.ReferenceEquals(custom, options) && options.DefaultListId == "inbox" && options.WidgetRows == 4,
+                "editing a copy does not alter live preferences");
+            store.Save(configured);
+            options = new Store(store.DirectoryPath).Load().Options;
+            Require(options.StartView == "calendar" && options.TaskSort == "priority" && options.SundayFirst
+                && !options.CalendarCompleted && !options.CalendarListDeadlines && options.CompactRows
+                && options.WidgetRows == 8 && options.WidgetScope == "week" && options.WidgetImportantOnly && !options.WidgetListDeadlines
+                && options.DefaultPriority == 2 && options.DefaultDue == "tomorrow" && options.DefaultReminder == 15
+                && options.DefaultListId == "study" && !options.RemindersEnabled && options.AllDayReminderHour == 18,
+                "all preference values survive a new application store");
+            string exported = Path.Combine(store.DirectoryPath, "options.ckytodo");
+            Store.Write(exported, configured, false);
+            Require(Store.Read(exported).Options.WidgetRows == 8 && Store.Read(exported).Options.DefaultReminder == 15,
+                "exported backups contain preferences");
+            custom.StartView = "unknown"; custom.TaskSort = " CREATED "; custom.WidgetScope = "invalid";
+            custom.WidgetRows = -5; custom.DefaultPriority = 60; custom.DefaultDue = "invalid"; custom.DefaultReminder = 99;
+            custom.AllDayReminderHour = 87; custom.DefaultListId = "missing";
+            store.Save(configured);
+            options = store.Load().Options;
+            Require(options.StartView == "today" && options.TaskSort == "created" && options.WidgetScope == "all"
+                && options.WidgetRows == 1 && options.DefaultPriority == 2 && options.DefaultDue == "none"
+                && options.DefaultReminder == -1 && options.AllDayReminderHour == 23 && options.DefaultListId == "inbox",
+                "unsupported option values normalize and missing lists fall back to inbox");
+            Require(Store.Read(store.DataFile + ".bak").Options.StartView == "calendar", "automatic backups retain previous preferences");
+        }
+
+        private static void TaskDefaultsAndReminders()
+        {
+            var state = AppState.Fresh();
+            var options = state.Options;
+            DateTime now = March1.AddHours(7).AddMinutes(45);
+            options.DefaultListId = "study"; options.DefaultPriority = 2; options.DefaultReminder = 30;
+            var undated = state.NewTaskDraft(null, null, now);
+            Require(!undated.Due.HasValue && undated.ReminderMinutes == -1 && undated.ListId == "study" && undated.Priority == 2,
+                "undated task keeps its default list and priority without an unusable reminder");
+            options.DefaultDue = "week";
+            var draft = state.NewTaskDraft(null, null, now);
+            Require(draft.Due == March1.AddDays(7) && !draft.Timed && draft.ReminderMinutes == 30 && draft.Created == now,
+                "week default starts seven days from today and makes an all-day deadline");
+            options.DefaultDue = "tomorrow";
+            Require(state.NewTaskDraft(null, null, now).Due == March1.AddDays(1), "tomorrow default");
+            options.DefaultDue = "today";
+            Require(state.NewTaskDraft(null, null, now).Due == March1, "today default");
+            DateTime selected = March1.AddDays(14);
+            var context = state.NewTaskDraft("work", selected, now);
+            Require(context.Due == selected && context.ListId == "work" && context.Priority == 2 && context.ReminderMinutes == 30,
+                "explicit calendar day and list take precedence while the remaining defaults apply");
+            state.RemoveList("study");
+            Require(options.DefaultListId == "inbox" && state.NewTaskDraft(null, null, now).ListId == "inbox",
+                "deleted default list resets to inbox");
+            var allDay = new TodoItem { Title = "全天", Due = March1, ReminderMinutes = 30 };
+            var timed = new TodoItem { Title = "零点", Due = March1, HasDueTime = true, ReminderMinutes = 0 };
+            state.Tasks.Add(allDay); state.Tasks.Add(timed); options.AllDayReminderHour = 17;
+            Require(state.PendingReminders(March1).Single() == timed, "explicit midnight remains at midnight");
+            DateTime at = March1.AddHours(16).AddMinutes(30);
+            Require(!state.PendingReminders(at.AddTicks(-1)).Contains(allDay) && state.PendingReminders(at).Contains(allDay),
+                "custom all-day reminder hour still honors advance minutes");
+            options.RemindersEnabled = false;
+            Require(!state.PendingReminders(at).Any() && !allDay.ReminderSent && !timed.ReminderSent,
+                "global reminder switch suppresses delivery without consuming reminders");
+            options.RemindersEnabled = true;
+            Require(state.PendingReminders(at).Count() == 2, "reenabling resumes pending notifications");
+        }
+    }
+}

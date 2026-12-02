@@ -1,0 +1,396 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+[assembly: AssemblyTitle("CKYTODO")]
+[assembly: AssemblyProduct("CKYTODO")]
+[assembly: AssemblyCompany("CKYTODO")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
+
+namespace Dayfold
+{
+    public static class Program
+    {
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) {
+                Diagnostics.Record("process", e.ExceptionObject as Exception);
+            };
+            try
+            {
+                if (args.Contains("--migrate-startup")) return StartupLink.TryMigrate() ? 0 : 1;
+                return Run(args);
+            }
+            catch (Exception error)
+            {
+                Diagnostics.Record("startup", error);
+                MessageBox.Show("CKYTODO 未能启动。\n" + error.GetBaseException().Message + "\n\n诊断位置：" + Diagnostics.LogPath,
+                    "CKYTODO", MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
+        }
+
+        private static int Run(string[] args)
+        {
+            bool first;
+            bool widgetRequested = args.Contains("--widget");
+            bool background = args.Contains("--background");
+            using (var instance = new Mutex(true, @"Local\Dayfold.Planner.A8F13C1E", out first))
+            using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Dayfold.Show.A8F13C1E"))
+            using (var revealWidget = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Dayfold.Widget.A8F13C1E"))
+            {
+                if (!first)
+                {
+                    if (widgetRequested) revealWidget.Set();
+                    else if (!background)
+                    {
+                        WindowActivation.GrantToRunningInstance();
+                        activate.Set();
+                    }
+                    return 0;
+                }
+                try
+                {
+                    var ui = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    Forms.Application.SetUnhandledExceptionMode(Forms.UnhandledExceptionMode.ThrowException);
+                    DesktopChrome.StyleWindowCaptions();
+                    StartupLink.TryMigrate();
+                    var store = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dayfold"));
+                    var planner = LoadPlanner(store);
+                    if (planner == null) return 1;
+                    bool terminating = false;
+                    ui.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
+                    {
+                        Diagnostics.Record("ui", e.Exception);
+                        e.Handled = true;
+                        if (terminating) return;
+                        terminating = true;
+                        planner.AllowClose();
+                        try
+                        {
+                            MessageBox.Show("遇到意外错误，CKYTODO 将关闭。重新打开后可继续使用已保存的待办。\n\n诊断位置：" + Diagnostics.LogPath,
+                                "CKYTODO", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                        finally { ui.Shutdown(1); }
+                    };
+                    var mainRequest = Listen(activate, ui.Dispatcher, planner.OpenFromShortcut);
+                    var widgetRequest = Listen(revealWidget, ui.Dispatcher, planner.RevealDesktopWidget);
+                    try
+                    {
+                        ui.Startup += delegate
+                        {
+                            planner.Start(!background && !widgetRequested);
+                            if (widgetRequested) planner.RevealDesktopWidget();
+                        };
+                        ui.SessionEnding += delegate { planner.AllowClose(); };
+                        ui.Exit += delegate { planner.Dispose(); };
+                        return ui.Run();
+                    }
+                    finally { mainRequest.Unregister(null); widgetRequest.Unregister(null); }
+                }
+                finally { instance.ReleaseMutex(); }
+            }
+        }
+
+        private static Planner LoadPlanner(Store store)
+        {
+            for (;;)
+            {
+                try { return new Planner(store); }
+                catch (StoreRecoveryException ex)
+                {
+                    Diagnostics.Record("data-recovery", ex);
+                    if (MessageBox.Show(ex.Message + "\n\n现在选择一份已导出的备份恢复？",
+                        "CKYTODO · 恢复待办", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
+                    var choose = new Microsoft.Win32.OpenFileDialog { Title = "选择有效备份", CheckFileExists = true,
+                        Filter = "待办备份|*.ckytodo;*.dayfold;*.xml;*.bak|所有文件|*.*" };
+                    if (choose.ShowDialog() != true) return null;
+                    try { store.RestoreFromBackup(choose.FileName); }
+                    catch (Exception restore)
+                    {
+                        Diagnostics.Record("restore", restore);
+                        MessageBox.Show(restore.Message, "CKYTODO · 未能恢复", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)) throw;
+                    Diagnostics.Record("load", ex);
+                    if (MessageBox.Show(ex.Message + "\n\n数据目录：" + store.DirectoryPath + "\n重试读取？",
+                        "CKYTODO · 无法打开数据", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
+                }
+            }
+        }
+
+        private static RegisteredWaitHandle Listen(EventWaitHandle signal, Dispatcher dispatcher, Action callback)
+        {
+            return ThreadPool.RegisterWaitForSingleObject(signal, delegate(object sender, bool timeout)
+            {
+                if (!dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(callback);
+            }, null, Timeout.Infinite, false);
+        }
+    }
+
+    public sealed class Planner : IDisposable
+    {
+        public AppState State { get; private set; }
+        public event Action Changed;
+        public Store Storage { get; private set; }
+        private MainWindow main;
+        private DesktopWidget widget;
+        private Forms.NotifyIcon tray;
+        private Forms.ToolStripMenuItem widgetMenu;
+        private DispatcherTimer timer;
+        private bool exiting, editing, closeHintShown;
+        private DateTime lastDay;
+        private DateTime reminderRetry;
+
+        public Planner(Store store) { Storage = store; State = store.Load(); }
+
+        public void Start(bool showMain)
+        {
+            main = new MainWindow(this);
+            Application.Current.MainWindow = main;
+            main.Closing += MainClosing;
+            tray = new Forms.NotifyIcon();
+            tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
+            tray.Text = "CKYTODO · 待办清单";
+            tray.ContextMenuStrip = DesktopChrome.TrayMenu();
+            tray.ContextMenuStrip.Items.Add("打开 CKYTODO", null, delegate { ShowMain(); });
+            tray.ContextMenuStrip.Items.Add("新建任务", null, delegate { EditTask(); });
+            widgetMenu = (Forms.ToolStripMenuItem)tray.ContextMenuStrip.Items.Add("桌面小组件", null, delegate { SetWidget(!State.WidgetVisible); });
+            tray.ContextMenuStrip.Items.Add("设置", null, delegate { OpenSettings(); });
+            tray.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
+            tray.ContextMenuStrip.Items.Add("退出 CKYTODO", null, delegate { Exit(); });
+            tray.DoubleClick += delegate { ShowMain(); };
+            tray.BalloonTipClicked += delegate { ShowMain(); };
+            tray.Visible = true;
+            widget = new DesktopWidget(this);
+            widget.SetVisible(State.WidgetVisible);
+            widgetMenu.Checked = State.WidgetVisible;
+            Changed += delegate { widget.RefreshView(); widgetMenu.Checked = State.WidgetVisible; };
+            if (showMain) OpenFromShortcut();
+            lastDay = DateTime.Today;
+            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            timer.Tick += delegate { Tick(); };
+            timer.Start();
+            if (!string.IsNullOrEmpty(Storage.RecoveryNotice)) Notify("已恢复备份", Storage.RecoveryNotice);
+            Tick();
+        }
+
+        private void MainClosing(object sender, CancelEventArgs e)
+        {
+            if (exiting || Application.Current.Dispatcher.HasShutdownStarted) return;
+            e.Cancel = true;
+            main.Hide();
+            if (!closeHintShown)
+            {
+                closeHintShown = true;
+                Notify("CKYTODO 仍在后台运行", "双击通知区域的 CKYTODO 图标可重新打开主窗口。");
+            }
+        }
+
+        private bool Notify(string title, string message)
+        {
+            if (exiting || tray == null || string.IsNullOrWhiteSpace(message)) return false;
+            try { tray.ShowBalloonTip(7000, title, message, Forms.ToolTipIcon.Info); return true; }
+            catch (ExternalException ex) { Diagnostics.Record("notify-area", ex); }
+            catch (InvalidOperationException ex) { Diagnostics.Record("notify-area", ex); }
+            return false;
+        }
+
+        internal void Tick()
+        {
+            if (exiting) return;
+            var now = DateTime.Now;
+            if (lastDay != now.Date) { lastDay = now.Date; Publish(); }
+            if (now < reminderRetry) return;
+            var due = State.PendingReminders(now).OrderBy(t => t.Due).ToList();
+            if (due.Count == 0) return;
+            string text = string.Join("\n", due.Take(3).Select(t => t.Title.Length > 215 ? t.Title.Substring(0, 214) + "…" : t.Title));
+            if (due.Count > 3) text += "\n另有 " + (due.Count - 3) + " 项";
+            if (text.Length > 220) text = text.Substring(0, 219) + "…";
+            reminderRetry = now.AddMinutes(5);
+            if (!Notify(due.Count == 1 ? "CKYTODO · 任务提醒" : "CKYTODO · " + due.Count + " 项任务提醒", text)) return;
+            var ids = new System.Collections.Generic.HashSet<string>(due.Select(t => t.Id));
+            if (Commit(s => { foreach (var t in s.Tasks.Where(t => ids.Contains(t.Id))) t.ReminderSent = true; }))
+                reminderRetry = DateTime.MinValue;
+        }
+
+        private void Publish() { var changed = Changed; if (changed != null) changed(); }
+
+        public bool UpdateOptions(Action<AppOptions> change)
+        {
+            if (change == null) throw new ArgumentNullException("change");
+            if (exiting) return false;
+            var previous = State.Options;
+            if (!Commit(next => {
+                change(next.Options);
+                next.Options.Normalize(next.Lists.Select(list => list.Id));
+            })) return false;
+            if (State.Options.RemindersEnabled != previous.RemindersEnabled || State.Options.AllDayReminderHour != previous.AllDayReminderHour)
+                reminderRetry = DateTime.MinValue;
+            return true;
+        }
+
+        private bool Commit(Action<AppState> change)
+        {
+            var next = State.Copy();
+            change(next);
+            return Replace(next);
+        }
+
+        private bool Replace(AppState next)
+        {
+            try { Storage.Save(next); }
+            catch (Exception e) { Error("更改未能保存", e); return false; }
+            State = next;
+            Publish();
+            return true;
+        }
+
+        internal void Error(string title, Exception e)
+        {
+            Diagnostics.Record("operation", e);
+            MessageBox.Show(e.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        public void OpenFromShortcut() { OpenMain(true); }
+        public void ShowMain() { OpenMain(false); }
+
+        private void OpenMain(bool followPointer)
+        {
+            if (main == null || exiting) return;
+            WindowActivation.Restore(main, followPointer);
+        }
+
+        public void RevealDesktopWidget()
+        {
+            if (widget == null || exiting) return;
+            if (!State.WidgetVisible && !Commit(s => s.WidgetVisible = true)) return;
+            widget.RevealOnCurrentDisplay();
+        }
+
+        public void ToggleTask(string id) { Commit(s => s.Toggle(id, DateTime.Now)); }
+        public void ToggleImportant(string id)
+        {
+            Commit(s => { var t = s.Tasks.FirstOrDefault(i => i.Id == id); if (t != null) t.Priority = t.Priority == 0 ? 1 : 0; });
+        }
+
+        public void EditTask(string id = null, string listId = null, DateTime? day = null)
+        {
+            if (editing) { ShowMain(); return; }
+            var old = State.Tasks.FirstOrDefault(t => t.Id == id);
+            if (id != null && old == null) return;
+            var draft = old == null ? State.NewTaskDraft(listId, day, DateTime.Now) : old.Copy();
+            if (!State.Lists.Any(l => l.Id == draft.ListId)) draft.ListId = "inbox";
+            ShowMain();
+            editing = true;
+            try
+            {
+                bool delete;
+                while (Editors.Task(main, State, draft, old != null, out delete))
+                {
+                    if (Commit(s =>
+                    {
+                        if (delete) { s.Tasks.RemoveAll(t => t.Id == id); return; }
+                        if (old == null) { s.Tasks.Add(draft); return; }
+                        var current = s.Tasks.First(t => t.Id == id);
+                        // The desktop widget can complete this occurrence while its editor is open.
+                        draft.Done = current.Done;
+                        draft.Completed = current.Completed;
+                        draft.ReminderSent = current.ReminderSent && draft.Due == old.Due && draft.Timed == old.Timed && draft.ReminderMinutes == old.ReminderMinutes;
+                        draft.RepeatDay = draft.Due == old.Due && draft.Repeat == old.Repeat ? current.RepeatDay : 0;
+                        s.Tasks[s.Tasks.IndexOf(current)] = draft;
+                    })) return;
+                    // A failed disk save leaves the user's draft available to fix or retry.
+                }
+            }
+            finally { editing = false; }
+        }
+
+        public void EditList(string id = null)
+        {
+            if (editing) { ShowMain(); return; }
+            var old = State.Lists.FirstOrDefault(l => l.Id == id);
+            if (id != null && old == null) return;
+            var draft = old == null ? new TodoList { Id = Guid.NewGuid().ToString("N"), Color = Brand.Accent } : old.Copy();
+            ShowMain();
+            editing = true;
+            try
+            {
+                bool delete;
+                while (Editors.List(main, State, draft, old != null, out delete))
+                {
+                    if (Commit(s =>
+                    {
+                        if (delete) s.RemoveList(id);
+                        else if (old == null) s.Lists.Add(draft);
+                        else s.Lists[s.Lists.FindIndex(l => l.Id == id)] = draft;
+                    })) return;
+                }
+            }
+            finally { editing = false; }
+        }
+
+        public void SetWidget(bool visible)
+        {
+            if (visible != State.WidgetVisible && !Commit(s => s.WidgetVisible = visible)) return;
+            if (widget != null) widget.SetVisible(visible);
+        }
+
+        public void SaveWidgetPosition(double x, double y)
+        {
+            if (x != State.WidgetX || y != State.WidgetY) Commit(s => { s.WidgetX = x; s.WidgetY = y; });
+        }
+
+        internal bool Restore(AppState incoming)
+        {
+            if (!Replace(incoming)) return false;
+            if (widget != null)
+            {
+                widget.RestorePosition();
+                widget.SetVisible(incoming.WidgetVisible);
+            }
+            return true;
+        }
+
+        public void OpenSettings()
+        {
+            ShowMain();
+            if (editing) return;
+            editing = true;
+            try { new Preferences(this, main).ShowDialog(); }
+            finally { editing = false; }
+        }
+
+        internal void AllowClose() { exiting = true; }
+        public void Exit() { exiting = true; Application.Current.Shutdown(); }
+        public void Dispose()
+        {
+            exiting = true;
+            if (timer != null) timer.Stop();
+            if (widget != null) widget.ShutdownWidget();
+            if (tray != null)
+            {
+                tray.Visible = false;
+                var menu = tray.ContextMenuStrip;
+                var icon = tray.Icon;
+                tray.Dispose();
+                if (menu != null) menu.Dispose();
+                if (icon != null) icon.Dispose();
+                tray = null;
+            }
+        }
+    }
+}

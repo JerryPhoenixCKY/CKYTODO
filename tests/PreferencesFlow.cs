@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Dayfold.Tests
+{
+    internal static class PreferencesFlow
+    {
+        private static Application application;
+        private static Window owner;
+
+        [STAThread]
+        private static int Main()
+        {
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CKYTODO-Preferences-" + Guid.NewGuid().ToString("N"))).FullName;
+            string original = Path.Combine(root, "original"), restored = Path.Combine(root, "restored");
+            string export = Path.Combine(root, "preferences.ckytodo");
+            application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            try
+            {
+                owner = new Window { Title = "PreferencesFlow", Width = 100, Height = 100, Left = -16000, Top = -16000,
+                    ShowInTaskbar = false, ShowActivated = false };
+                owner.Show();
+                var store = new Store(original);
+                var seed = AppState.Fresh();
+                seed.WidgetVisible = false;
+                store.Save(seed);
+                using (var planner = new Planner(store))
+                {
+                    Settings(planner, w => Configure(w, store));
+                    CheckSelectedProfile(store.Load().Options);
+                    AddTask(planner, "按偏好创建", null, null, "学习", "紧急", DateTime.Today.AddDays(1), "提前 15 分钟");
+                    // Use the same portable backup writer/reader as the settings page without
+                    // opening a shell file picker or registering this test file in Windows Recent.
+                    Store.Write(export, planner.State, false);
+                    Settings(planner, w =>
+                    {
+                        Tab(w, "任务与提醒");
+                        Select(w, "默认清单", "工作");
+                        Select(w, "默认重要程度", "普通");
+                        Select(w, "默认截止日期", "不设日期");
+                    });
+                }
+                using (var reopened = new Planner(new Store(original)))
+                {
+                    Settings(reopened, w =>
+                    {
+                        Tab(w, "任务与提醒");
+                        Selected(w, "默认清单", "工作"); Selected(w, "默认截止日期", "不设日期");
+                        Selected(w, "默认重要程度", "普通"); Selected(w, "默认提醒", "提前 15 分钟");
+                        Require(Find<CheckBox>(w, "启用任务提醒").IsChecked == false, "global reminder state after restart");
+                        Tab(w, "工作区"); Selected(w, "启动时打开", "日历");
+                    });
+                    AddTask(reopened, "无日期任务", null, null, "工作", "普通", null, "不提醒");
+                    var last = reopened.Storage.Load().Tasks.Single(x => x.Title == "无日期任务");
+                    Require(last.ListId == "work" && last.Priority == 0 && !last.Due.HasValue && last.ReminderMinutes == -1,
+                        "new task writes the changed defaults");
+                    Modal("新建任务 · CKYTODO", () => reopened.EditTask(), w =>
+                    {
+                        var field = Find<TextBox>(w, "截止日期");
+                        field.Text = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        Selected(w, "提醒", "提前 15 分钟");
+                        Select(w, "提醒", "不提醒");
+                        field.Clear();
+                        field.Text = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        Selected(w, "提醒", "不提醒");
+                        Find<TextBox>(w, "任务名称").Text = "自选提醒";
+                        Click(w, "创建任务");
+                    });
+                    Require(reopened.Storage.Load().Tasks.Single(x => x.Title == "自选提醒").ReminderMinutes == -1,
+                        "an explicit reminder choice survives date changes");
+                }
+                var recovered = new Store(restored);
+                recovered.RestoreFromBackup(export);
+                using (var planner = new Planner(recovered))
+                {
+                    CheckSelectedProfile(planner.State.Options);
+                    var saved = planner.State.Tasks.Single();
+                    Require(saved.Title == "按偏好创建" && saved.ListId == "study" && saved.Priority == 2 && saved.ReminderMinutes == 15,
+                        "backup restores tasks and preferences together");
+                    Settings(planner, w =>
+                    {
+                        Tab(w, "任务与提醒"); Selected(w, "默认清单", "学习"); Selected(w, "默认截止日期", "明天");
+                        Tab(w, "桌面与启动"); Selected(w, "最多显示事项", "7 项");
+                    });
+                    var explicitDate = DateTime.Today.AddDays(12);
+                    AddTask(planner, "选中日新建", "life", explicitDate, "生活", "紧急", explicitDate, "提前 15 分钟");
+                    var explicitTask = recovered.Load().Tasks.Single(x => x.Title == "选中日新建");
+                    Require(explicitTask.ListId == "life" && explicitTask.Due == explicitDate, "explicit list and calendar date override defaults");
+                }
+                Console.WriteLine("PASS  Four settings pages, named controls, narrow layout, live saves, restart, backup round-trip and task defaults");
+                return 0;
+            }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+            finally
+            {
+                if (owner != null) owner.Close();
+                application.Shutdown();
+                foreach (var directory in new[] { original, restored, root })
+                    if (Directory.Exists(directory))
+                    {
+                        foreach (string f in Directory.GetFiles(directory)) File.Delete(f);
+                        Directory.Delete(directory);
+                    }
+            }
+        }
+
+        private static void Configure(Window w, Store store)
+        {
+            Tab(w, "工作区"); Selected(w, "启动时打开", "今天");
+            Select(w, "启动时打开", "日历"); Select(w, "默认任务排序", "重要程度");
+            Select(w, "每周第一天", "星期日"); Toggle(w, "紧凑任务行", true);
+            Toggle(w, "在日历显示已完成任务", false); Toggle(w, "在日历显示清单截止日期", false);
+            Require(store.Load().Options.StartView == "calendar" && !store.Load().Options.CalendarCompleted,
+                "workspace settings stored before leaving page");
+            Tab(w, "任务与提醒");
+            Select(w, "默认清单", "学习"); Select(w, "默认重要程度", "紧急");
+            Select(w, "默认截止日期", "明天"); Select(w, "默认提醒", "提前 15 分钟");
+            Select(w, "全天任务提醒基准", "14:00"); Toggle(w, "启用任务提醒", false);
+            Tab(w, "桌面与启动");
+            // The startup switch represents a real Windows setting; only verify it is available.
+            Find<CheckBox>(w, "登录 Windows 时在后台启动");
+            Require(Find<CheckBox>(w, "显示桌面小组件").IsChecked == false, "isolated widget stays off");
+            Select(w, "最多显示事项", "7 项"); Select(w, "显示日期范围", "接下来 7 天");
+            Toggle(w, "仅显示重要和紧急任务", true); Toggle(w, "显示清单截止日期", false);
+            Tab(w, "数据与字体");
+            foreach (string action in new[] { "导出备份", "恢复备份", "数据文件夹", "导入乐米像素体" })
+                Require(Find<Button>(w, action).IsEnabled, "available data action " + action);
+            Tab(w, "工作区"); Selected(w, "每周第一天", "星期日"); Selected(w, "默认任务排序", "重要程度");
+            Require(Find<CheckBox>(w, "紧凑任务行").IsChecked == true, "toggle state after rebuilding the page");
+            Tab(w, "桌面与启动"); Selected(w, "显示日期范围", "接下来 7 天");
+            w.Width = 350; w.Height = 380; w.UpdateLayout();
+            Tab(w, "任务与提醒");
+            var scroll = Walk(w).OfType<ScrollViewer>().First(s => s.Content is StackPanel && s.ScrollableHeight > 0);
+            scroll.ScrollToEnd(); w.UpdateLayout();
+            var last = Find<ComboBox>(w, "全天任务提醒基准");
+            var position = last.TranslatePoint(new Point(0, 0), scroll);
+            Require(position.Y >= -1 && position.Y + last.ActualHeight <= scroll.ActualHeight + 1, "last control reachable in narrow layout");
+            Selected(w, "全天任务提醒基准", "14:00");
+            Require(!String.IsNullOrWhiteSpace(Find<TextBlock>(w, "设置状态").Text), "saved feedback");
+        }
+
+        private static void CheckSelectedProfile(AppOptions o)
+        {
+            Require(o.StartView == "calendar" && o.TaskSort == "priority" && o.SundayFirst && o.CompactRows &&
+                !o.CalendarCompleted && !o.CalendarListDeadlines && o.WidgetRows == 7 && o.WidgetScope == "week" &&
+                o.WidgetImportantOnly && !o.WidgetListDeadlines && o.DefaultListId == "study" && o.DefaultPriority == 2 &&
+                o.DefaultDue == "tomorrow" && o.DefaultReminder == 15 && !o.RemindersEnabled && o.AllDayReminderHour == 14,
+                "full settings profile in persisted data");
+        }
+
+        private static void Settings(Planner planner, Action<Window> edit)
+        {
+            var dialog = new Preferences(planner, owner);
+            Modal("CKYTODO 设置", () => dialog.ShowDialog(), w => { edit(w); Click(w, "完成"); });
+        }
+
+        private static void AddTask(Planner planner, string title, string listId, DateTime? day, string list, string priority,
+            DateTime? expectedDue, string reminder)
+        {
+            Modal("新建任务 · CKYTODO", () => planner.EditTask(null, listId, day), w =>
+            {
+                Selected(w, "所属清单", list); Selected(w, "重要程度", priority); Selected(w, "提醒", reminder);
+                string expected = expectedDue.HasValue ? expectedDue.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
+                Require(Find<TextBox>(w, "截止日期").Text == expected, "expected date " + expected + " for " + title);
+                Find<TextBox>(w, "任务名称").Text = title;
+                Click(w, "创建任务");
+            });
+        }
+
+        private static void Modal(string title, Action show, Action<Window> inspect)
+        {
+            Exception failure = null;
+            application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate
+            {
+                var w = application.Windows.Cast<Window>().SingleOrDefault(x => x.IsVisible && x != owner && x.Title == title);
+                try
+                {
+                    Require(w != null, "expected modal " + title);
+                    w.Left = -16000; w.Top = -16000; w.UpdateLayout();
+                    inspect(w);
+                    Require(!w.IsVisible, "dialog should close after submission: " + title);
+                }
+                catch (Exception error)
+                {
+                    failure = error;
+                    // Close only the test application's modal to allow a useful failure diagnostic.
+                    foreach (var modal in application.Windows.Cast<Window>().Where(x => x != owner && x.IsVisible).ToArray()) modal.Close();
+                }
+            }));
+            show();
+            if (failure != null) throw new InvalidOperationException(title, failure);
+        }
+
+        private static void Tab(Window w, string name)
+        {
+            Click(w, name);
+            Require(AutomationProperties.GetItemStatus(Find<Button>(w, name)) == "当前页", "selected page " + name);
+        }
+
+        private static void Select(Window w, string label, string item)
+        {
+            var box = Find<ComboBox>(w, label);
+            Require(box.Items.Contains(item), label + " option " + item);
+            box.SelectedItem = item;
+            w.UpdateLayout();
+            Selected(w, label, item);
+        }
+
+        private static void Selected(Window w, string label, string expected)
+        {
+            object actual = Find<ComboBox>(w, label).SelectedItem;
+            Require(Equals(actual, expected), label + " expected “" + expected + "”, got “" + actual + "”");
+        }
+
+        private static void Toggle(Window w, string label, bool value)
+        {
+            var check = Find<CheckBox>(w, label);
+            if (check.IsChecked == value) return;
+            check.IsChecked = value;
+            check.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            w.UpdateLayout();
+            Require(Find<CheckBox>(w, label).IsChecked == value, label + " checked=" + value);
+        }
+
+        private static void Click(Window w, string name)
+        {
+            Find<Button>(w, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            w.UpdateLayout();
+        }
+
+        private static T Find<T>(Window w, string name) where T : FrameworkElement
+        {
+            w.UpdateLayout();
+            var item = Walk(w).OfType<T>().FirstOrDefault(x => AutomationProperties.GetName(x) == name ||
+                (x is Button && Equals(((Button)(FrameworkElement)x).Content, name)));
+            if (item == null) throw new InvalidOperationException(w.Title + " missing " + typeof(T).Name + " “" + name + "”");
+            return item;
+        }
+
+        private static IEnumerable<DependencyObject> Walk(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var descendant in Walk(child)) yield return descendant;
+            }
+        }
+
+        private static void Require(bool ok, string what)
+        {
+            if (!ok) throw new InvalidOperationException("PreferencesFlow: " + what);
+        }
+    }
+}

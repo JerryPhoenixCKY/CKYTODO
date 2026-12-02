@@ -1,0 +1,13 @@
+release/
+*.exe
+*.msi
+*.pdb
+*.wixobj
+*.ttf
+*.otf
+*.ckytodo
+*.dayfold
+*.bak
+*.log
+planner.xml*
+assets/Dayfold.ico

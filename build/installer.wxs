@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="CKYTODO" Language="2052" Codepage="936"
+           Version="$(var.ProductVersion)" Manufacturer="CKYTODO"
+           UpgradeCode="99F66A1D-7B30-408C-A509-951D6AECC1CC">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" Languages="2052" SummaryCodepage="936"
+             Description="CKYTODO 桌面待办与截止日期日历" />
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="此电脑已经安装了更新版本的 CKYTODO。" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserPrograms" Name="Programs">
+          <Directory Id="APPDIR" Name="CKYTODO" />
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="StartupFolder" />
+    </Directory>
+
+    <DirectoryRef Id="APPDIR">
+      <Component Id="ApplicationFiles" Guid="C6E9A98C-E50D-4AF4-A2F6-F17F1C2721BA">
+        <File Id="DayfoldProgram" Source="$(var.Executable)" Name="CKYTODO.exe" />
+        <RegistryValue Root="HKCU" Key="Software\CKYTODO\Installer" Name="Application"
+                       Value="1" Type="integer" KeyPath="yes" />
+        <RemoveFolder Id="RemoveApplicationDirectory" On="uninstall" />
+        <RemoveFolder Id="RemoveEmptyUserPrograms" Directory="UserPrograms" On="uninstall" />
+        <RemoveFile Id="RemoveLoginShortcut" Property="DAYFOLDSTARTUPCLEAN"
+                    Name="CKYTODO-Startup.lnk" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <!-- The preference belongs to the user and survives major upgrades. On a
+         final uninstall RemoveFiles looks only in this user's Startup folder. -->
+    <SetProperty Id="DAYFOLDSTARTUPCLEAN" Value="[StartupFolder]" After="InstallValidate" Sequence="execute">
+      REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE
+    </SetProperty>
+
+    <Icon Id="DayfoldIcon.exe" SourceFile="$(var.AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="DayfoldIcon.exe" />
+    <Property Id="ARPINSTALLLOCATION" Secure="yes" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[APPDIR]" After="CostFinalize" />
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopLink" Guid="3BBB41B0-E69B-496F-9DAD-44C4C5E37C20">
+        <Shortcut Id="DesktopShortcut" Name="CKYTODO" Target="[APPDIR]CKYTODO.exe"
+                  WorkingDirectory="APPDIR" Description="CKYTODO 待办与截止日历" Icon="DayfoldIcon.exe" />
+        <RegistryValue Root="HKCU" Key="Software\CKYTODO\Installer" Name="DesktopShortcut"
+                       Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="DesktopWidgetLink" Guid="779EB947-67C0-4170-8B52-9492828422A8">
+        <Shortcut Id="DesktopWidgetShortcut" Name="CKYTODO 小组件" Target="[APPDIR]CKYTODO.exe"
+                  Arguments="--widget" WorkingDirectory="APPDIR" Description="恢复并显示桌面上的CKYTODO 小组件"
+                  Icon="DayfoldIcon.exe" />
+        <RegistryValue Root="HKCU" Key="Software\CKYTODO\Installer" Name="DesktopWidgetShortcut"
+                       Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartLink" Guid="7E14C3CC-AED2-46D4-B7A1-8E03F65BE61C">
+        <Shortcut Id="StartMenuShortcut" Name="CKYTODO" Target="[APPDIR]CKYTODO.exe"
+                  WorkingDirectory="APPDIR" Description="CKYTODO 待办与截止日历" Icon="DayfoldIcon.exe" />
+        <RegistryValue Root="HKCU" Key="Software\CKYTODO\Installer" Name="StartShortcut"
+                       Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Dayfold" Title="CKYTODO" Level="1">
+      <ComponentRef Id="ApplicationFiles" />
+      <ComponentRef Id="DesktopLink" />
+      <ComponentRef Id="DesktopWidgetLink" />
+      <ComponentRef Id="StartLink" />
+    </Feature>
+
+    <CustomAction Id="MigrateLoginPreference" FileKey="DayfoldProgram" ExeCommand="--migrate-startup"
+                  Execute="immediate" Return="ignore" Impersonate="yes" />
+    <InstallExecuteSequence>
+      <Custom Action="MigrateLoginPreference" After="InstallFinalize">NOT Installed AND NOT (REMOVE~="ALL")</Custom>
+    </InstallExecuteSequence>
+    <Property Id="WixShellExecTarget" Value="[#DayfoldProgram]" />
+    <CustomAction Id="LaunchDayfold" BinaryKey="WixCA" DllEntry="WixShellExec" Execute="immediate" Impersonate="yes" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="启动CKYTODO" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Binary Id="WelcomeIcon" SourceFile="$(var.AppIcon)" />
+    <UI Id="DayfoldUI">
+      <TextStyle Id="DayfoldNormal" FaceName="Microsoft YaHei UI" Size="9" />
+      <TextStyle Id="DayfoldTitle" FaceName="Microsoft YaHei UI" Size="16" Bold="yes" Red="77" Green="41" Blue="132" />
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Microsoft YaHei UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Microsoft YaHei UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Microsoft YaHei UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="DayfoldNormal" />
+      <Property Id="WixUI_Mode" Value="Minimal" />
+
+      <Dialog Id="DayfoldWelcome" Width="370" Height="221" Title="安装 CKYTODO">
+        <Control Id="Icon" Type="Icon" X="19" Y="21" Width="35" Height="35" IconSize="32" FixedSize="yes" Text="WelcomeIcon" />
+        <Control Id="Heading" Type="Text" X="64" Y="21" Width="271" Height="23" Transparent="yes"
+                 Text="{\DayfoldTitle}CKYTODO" />
+        <Control Id="Purpose" Type="Text" X="65" Y="48" Width="275" Height="15" Text="桌面待办与截止日历" />
+        <Control Id="Rule" Type="Line" X="19" Y="77" Width="331" Height="0" />
+        <Control Id="Intro" Type="Text" X="20" Y="90" Width="330" Height="23"
+                 Text="从桌面打开“CKYTODO”管理待办，或打开“CKYTODO 小组件”恢复桌面小组件。" />
+        <Control Id="Scope" Type="Text" X="20" Y="119" Width="330" Height="13" Text="当前用户的安装位置" />
+        <Control Id="Path" Type="Text" X="20" Y="138" Width="330" Height="27" Text="[APPDIR]" />
+        <Control Id="Footer" Type="Line" X="0" Y="180" Width="370" Height="0" />
+        <Control Id="Install" Type="PushButton" X="222" Y="190" Width="63" Height="19" Default="yes" Text="安装(&amp;I)">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="290" Y="190" Width="60" Height="19" Cancel="yes" Text="取消">
+          <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+        </Control>
+      </Dialog>
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg">1</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchDayfold" Order="1">
+        WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed
+      </Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="2">1</Publish>
+      <InstallUISequence>
+        <Show Dialog="DayfoldWelcome" Before="ProgressDlg">NOT Installed</Show>
+      </InstallUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Product>
+</Wix>

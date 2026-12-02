@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
+
+namespace Dayfold
+{
+    public sealed class TodoStep
+    {
+        public string Title { get; set; }
+        public bool Done { get; set; }
+        public TodoStep Copy() { return (TodoStep)MemberwiseClone(); }
+    }
+
+    public sealed class TodoList
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public string Color { get; set; }
+        public DateTime? Due { get; set; }
+        public bool HasDueTime { get; set; }
+        [XmlIgnore] public bool Timed { get { return Due.HasValue && (HasDueTime || Due.Value.TimeOfDay != TimeSpan.Zero); } }
+        public TodoList Copy() { return (TodoList)MemberwiseClone(); }
+    }
+
+    public sealed class TodoItem
+    {
+        public string Id { get; set; }
+        public string ListId { get; set; }
+        public string Title { get; set; }
+        public string Notes { get; set; }
+        public string Tags { get; set; }
+        public string Repeat { get; set; }
+        public int Priority { get; set; }
+        public bool Done { get; set; }
+        public DateTime? Due { get; set; }
+        public bool HasDueTime { get; set; }
+        [XmlIgnore] public bool Timed { get { return Due.HasValue && (HasDueTime || Due.Value.TimeOfDay != TimeSpan.Zero); } }
+        public DateTime Created { get; set; }
+        public DateTime? Completed { get; set; }
+        public int ReminderMinutes { get; set; }
+        public bool ReminderSent { get; set; }
+        public string PreviousOccurrence { get; set; }
+        public int RepeatDay { get; set; }
+        public List<TodoStep> Steps { get; set; }
+
+        public TodoItem()
+        {
+            Id = Guid.NewGuid().ToString("N");
+            ListId = "inbox";
+            Created = DateTime.Now;
+            Title = Notes = Tags = "";
+            Repeat = "none";
+            ReminderMinutes = -1;
+            Steps = new List<TodoStep>();
+        }
+
+        public TodoItem Copy()
+        {
+            var copy = (TodoItem)MemberwiseClone();
+            copy.Steps = Steps.Select(s => s.Copy()).ToList();
+            return copy;
+        }
+
+        public bool ReminderReady(DateTime now) { return ReminderReady(now, AppOptions.DefaultAllDayHour); }
+
+        internal bool ReminderReady(DateTime now, int allDayHour)
+        {
+            if (Done || ReminderSent || ReminderMinutes < 0 || !Due.HasValue) return false;
+            var target = Due.Value;
+            if (!Timed) target = target.Date.AddHours(allDayHour);
+            return target.Ticks - now.Ticks <= (long)ReminderMinutes * TimeSpan.TicksPerMinute;
+        }
+    }
+
+    [XmlRoot("Dayfold")]
+    public sealed class AppState
+    {
+        [XmlAttribute] public int Version { get; set; }
+        public List<TodoList> Lists { get; set; }
+        public List<TodoItem> Tasks { get; set; }
+        public bool WidgetVisible { get; set; }
+        public double WidgetX { get; set; }
+        public double WidgetY { get; set; }
+        private AppOptions options = new AppOptions();
+        public AppOptions Options { get { return options; } set { options = value ?? new AppOptions(); } }
+
+        public AppState()
+        {
+            Version = 1;
+            Lists = new List<TodoList>();
+            Tasks = new List<TodoItem>();
+            WidgetVisible = true;
+            WidgetX = WidgetY = double.NaN;
+        }
+
+        public static AppState Fresh()
+        {
+            var state = new AppState();
+            state.Lists.Add(new TodoList { Id = "inbox", Title = "收集箱", Color = "#788374" });
+            state.Lists.Add(new TodoList { Id = "work", Title = "工作", Color = "#578392" });
+            state.Lists.Add(new TodoList { Id = "study", Title = "学习", Color = "#947CAB" });
+            state.Lists.Add(new TodoList { Id = "life", Title = "生活", Color = "#C78A53" });
+            return state;
+        }
+
+        public AppState Copy()
+        {
+            var copy = (AppState)MemberwiseClone();
+            copy.Lists = Lists.Select(x => x.Copy()).ToList();
+            copy.Tasks = Tasks.Select(x => x.Copy()).ToList();
+            copy.Options = Options.Copy();
+            return copy;
+        }
+
+        public TodoItem NewTaskDraft(string listId, DateTime? day, DateTime now)
+        {
+            string targetList = listId ?? Options.DefaultListId;
+            DateTime? due = day ?? Options.DueFrom(now);
+            return new TodoItem {
+                Created = now, ListId = Lists.Any(l => l.Id == targetList) ? targetList : "inbox",
+                Due = due, Priority = Options.DefaultPriority, ReminderMinutes = due.HasValue ? Options.DefaultReminder : -1
+            };
+        }
+
+        public IEnumerable<TodoItem> PendingReminders(DateTime now)
+        {
+            if (!Options.RemindersEnabled) return Enumerable.Empty<TodoItem>();
+            return Tasks.Where(t => t.ReminderReady(now, Options.AllDayReminderHour));
+        }
+
+        public void RemoveList(string id)
+        {
+            if (id == "inbox") return;
+            foreach (var task in Tasks.Where(t => t.ListId == id)) task.ListId = "inbox";
+            Lists.RemoveAll(l => l.Id == id);
+            if (Options.DefaultListId == id) Options.DefaultListId = "inbox";
+        }
+
+        public void Toggle(string id, DateTime now)
+        {
+            var task = Tasks.FirstOrDefault(t => t.Id == id);
+            if (task == null) return;
+            task.Done = !task.Done;
+            task.Completed = task.Done ? (DateTime?)now : null;
+            if (!task.Done || !task.Due.HasValue || task.Repeat == "none" ||
+                Tasks.Any(t => t.PreviousOccurrence == id)) return;
+            DateTime due = task.Due.Value;
+            var anchor = task.Timed ? now : now.Date;
+            DateTime next;
+            try
+            {
+                if (task.Repeat == "monthly")
+                {
+                    if (task.RepeatDay == 0) task.RepeatDay = due.Day;
+                    var months = Math.Max(1, (anchor.Year - due.Year) * 12 + anchor.Month - due.Month);
+                    next = MonthOccurrence(due, months, task.RepeatDay);
+                    if (next <= anchor) next = MonthOccurrence(due, months + 1, task.RepeatDay);
+                }
+                else
+                {
+                    var period = task.Repeat == "weekly" ? 7 : 1;
+                    long interval = period * TimeSpan.TicksPerDay;
+                    long periods = Math.Max(1L, (anchor.Ticks - due.Ticks) / interval + 1);
+                    next = due.AddTicks(periods * interval);
+                }
+            }
+            catch (ArgumentOutOfRangeException) { return; } // Last representable calendar date.
+            var occurrence = task.Copy();
+            occurrence.Id = Guid.NewGuid().ToString("N");
+            occurrence.PreviousOccurrence = id;
+            occurrence.Due = next;
+            occurrence.Created = now;
+            occurrence.Completed = null;
+            occurrence.Done = occurrence.ReminderSent = false;
+            foreach (var step in occurrence.Steps) step.Done = false;
+            Tasks.Add(occurrence);
+        }
+
+        private static DateTime MonthOccurrence(DateTime due, int months, int day)
+        {
+            var month = new DateTime(due.Year, due.Month, 1, 0, 0, 0, due.Kind).AddMonths(months);
+            return month.AddDays(Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)) - 1).Add(due.TimeOfDay);
+        }
+    }
+
+    public sealed class StoreRecoveryException : IOException
+    {
+        internal StoreRecoveryException(string message, Exception cause) : base(message, cause) {}
+    }
+
+    public sealed class Store
+    {
+        private const long MaxBytes = 64L * 1024 * 1024;
+        private const int MaxElements = 750000;
+        private const int MaxDepth = 32;
+        private static readonly XmlSerializer Format = new XmlSerializer(typeof(AppState));
+        public string DirectoryPath { get; private set; }
+        public string DataFile { get { return Path.Combine(DirectoryPath, "planner.xml"); } }
+        public string RecoveryNotice { get; private set; }
+        public Store(string directory) { DirectoryPath = Path.GetFullPath(directory); }
+
+        public AppState Load()
+        {
+            RecoveryNotice = null;
+            Directory.CreateDirectory(DirectoryPath);
+            InvalidDataException damaged = null;
+            try
+            {
+                var primary = ReadIfPresent(DataFile);
+                if (primary != null) return primary;
+            }
+            catch (InvalidDataException e) { damaged = e; }
+
+            AppState backup;
+            try { backup = ReadIfPresent(DataFile + ".bak"); }
+            catch (InvalidDataException e)
+            {
+                throw new StoreRecoveryException("自动备份也无法读取。原文件保存在 " + DirectoryPath,
+                    damaged == null ? (Exception)e : new AggregateException(damaged, e));
+            }
+            if (backup == null)
+            {
+                if (damaged != null)
+                    throw new StoreRecoveryException("本机数据文件损坏，且没有自动备份。原文件保存在 " + DirectoryPath, damaged);
+                return AppState.Fresh();
+            }
+            return Restore(backup, damaged != null);
+        }
+
+        private static AppState ReadIfPresent(string path)
+        {
+            try { return Read(path); }
+            catch (FileNotFoundException) { return null; }
+        }
+
+        public AppState RestoreFromBackup(string path)
+        {
+            AppState candidate = Read(path);
+            Directory.CreateDirectory(DirectoryPath);
+            bool damaged = false;
+            try
+            {
+                if (ReadIfPresent(DataFile) != null)
+                    throw new IOException("主数据文件已可读取，请重新打开应用。");
+            }
+            catch (InvalidDataException) { damaged = true; }
+            return Restore(candidate, damaged);
+        }
+
+        private AppState Restore(AppState validated, bool damaged)
+        {
+            // Replace a corrupt primary in one filesystem operation. The normal .bak stays untouched.
+            string archive = damaged ? DataFile + ".unreadable-" + Guid.NewGuid().ToString("N") : null;
+            WriteFile(DataFile, validated, archive, !damaged);
+            RecoveryNotice = damaged ? "已从备份恢复。原文件保存在数据文件夹内。" : "已从备份恢复缺失的主数据文件。";
+            return validated;
+        }
+
+        public void Save(AppState state) { Write(DataFile, state, true); }
+
+        public static AppState Read(string path)
+        {
+            // Resolve only the chosen filesystem path. The XML reader never opens a URI.
+            using (var input = new FileStream(Path.GetFullPath(path), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try
+                {
+                    CheckDocument(input);
+                    input.Position = 0;
+                    using (var reader = XmlReader.Create(input, ReaderSettings()))
+                    {
+                        var state = (AppState)Format.Deserialize(reader);
+                        Validate(state, true);
+                        return state;
+                    }
+                }
+                catch (XmlException e) { throw new InvalidDataException("数据文件的 XML 不完整或格式无效。", e); }
+                catch (InvalidOperationException e)
+                {
+                    Exception cause = e.GetBaseException();
+                    if (cause is IOException || cause is UnauthorizedAccessException)
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cause).Throw();
+                    if (cause is FormatException || cause is OverflowException || cause is XmlException)
+                        throw new InvalidDataException("数据文件中的字段格式无效。", e);
+                    throw;
+                }
+            }
+        }
+
+        private static XmlReaderSettings ReaderSettings()
+        {
+            return new XmlReaderSettings {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxBytes,
+                MaxCharactersFromEntities = 1024, CloseInput = false
+            };
+        }
+
+        private static void CheckDocument(Stream source)
+        {
+            if (source.Length > MaxBytes) throw new NotSupportedException("数据文件超出当前支持的 64 MiB 大小限制。");
+            using (var reader = XmlReader.Create(source, ReaderSettings()))
+            {
+                if (reader.MoveToContent() != XmlNodeType.Element) throw new InvalidDataException("数据文件缺少根元素。");
+                if (reader.LocalName != "Dayfold" || reader.NamespaceURI.Length != 0)
+                    throw new NotSupportedException("此文件不是受支持的 CKYTODO 或拾日备份。");
+                string version = reader.GetAttribute("Version");
+                int number;
+                if (version != null)
+                {
+                    if (!int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+                        throw new InvalidDataException("备份版本字段无效。");
+                    if (number != 1) throw new NotSupportedException("当前应用无法读取版本 " + number + " 的数据。请使用兼容版本打开。");
+                }
+                int elements = 0;
+                do
+                {
+                    if (reader.NodeType == XmlNodeType.Element && (++elements > MaxElements || reader.Depth > MaxDepth))
+                        throw new NotSupportedException("数据文件的项目数量或层级超过当前支持的范围。");
+                } while (reader.Read());
+            }
+        }
+
+        private static void Validate(AppState state, bool normalize)
+        {
+            if (state == null || state.Tasks == null || state.Lists == null)
+                throw new InvalidDataException("数据文件缺少清单或任务集合。");
+            if (state.Version != 1) throw new NotSupportedException("备份版本不受支持。");
+            var listIds = new HashSet<string>();
+            foreach (var list in state.Lists)
+            {
+                if (list == null || string.IsNullOrWhiteSpace(list.Id) || string.IsNullOrWhiteSpace(list.Title) || !listIds.Add(list.Id))
+                    throw new InvalidDataException("备份中的清单名称或编号无效。");
+                if (normalize && (list.Color == null || !System.Text.RegularExpressions.Regex.IsMatch(list.Color, @"^#[0-9A-Fa-f]{6}$")))
+                    list.Color = "#788374";
+            }
+            if (!listIds.Contains("inbox")) throw new InvalidDataException("备份缺少收集箱。");
+            if (normalize) state.Options.Normalize(listIds);
+            var taskIds = new HashSet<string>();
+            foreach (var t in state.Tasks)
+            {
+                if (t == null || string.IsNullOrWhiteSpace(t.Id) || !taskIds.Add(t.Id) ||
+                    string.IsNullOrWhiteSpace(t.Title) || !listIds.Contains(t.ListId))
+                    throw new InvalidDataException("备份中的任务或所属清单无效。");
+                if (!normalize) continue;
+                t.Priority = Math.Max(0, Math.Min(t.Priority, 2));
+                if (t.Repeat != "daily" && t.Repeat != "weekly" && t.Repeat != "monthly") t.Repeat = "none";
+                t.RepeatDay = Math.Max(0, Math.Min(t.RepeatDay, 31));
+                if (t.Steps == null) t.Steps = new List<TodoStep>();
+                else t.Steps.RemoveAll(s => s == null || string.IsNullOrWhiteSpace(s.Title));
+                t.Notes = t.Notes ?? ""; t.Tags = t.Tags ?? "";
+            }
+            if (normalize && (Double.IsInfinity(state.WidgetX) || Double.IsInfinity(state.WidgetY) ||
+                Math.Abs(state.WidgetX) > int.MaxValue || Math.Abs(state.WidgetY) > int.MaxValue ||
+                Double.IsNaN(state.WidgetX) != Double.IsNaN(state.WidgetY)))
+                state.WidgetX = state.WidgetY = double.NaN;
+        }
+
+        public static void Write(string path, AppState state, bool backup)
+        {
+            string target = Path.GetFullPath(path);
+            WriteFile(target, state, backup ? target + ".bak" : null, false);
+        }
+
+        private static void WriteFile(string target, AppState state, string priorCopy, bool createOnly)
+        {
+            Validate(state, false);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+                {
+                    using (var writer = XmlWriter.Create(output, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
+                        Format.Serialize(writer, state);
+                    output.Position = 0;
+                    CheckDocument(output);
+                    output.Flush(true);
+                }
+                if (createOnly) File.Move(temp, target);
+                else if (RegularFileExists(target)) File.Replace(temp, target, priorCopy);
+                else
+                {
+                    // A user who has only saved once still has an independent recovery copy.
+                    if (priorCopy == target + ".bak" && !RegularFileExists(priorCopy))
+                    {
+                        using (var original = File.OpenRead(temp))
+                        using (var duplicate = new FileStream(temp + ".bak", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        {
+                            original.CopyTo(duplicate);
+                            duplicate.Flush(true);
+                        }
+                        File.Move(temp + ".bak", priorCopy);
+                    }
+                    File.Move(temp, target);
+                }
+            }
+            finally
+            {
+                try { File.Delete(temp); File.Delete(temp + ".bak"); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private static bool RegularFileExists(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
+                    throw new IOException("文件位置已被文件夹占用：" + path);
+                return true;
+            }
+            catch (FileNotFoundException) { return false; }
+        }
+    }
+}
