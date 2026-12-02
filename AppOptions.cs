@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
+using System.Xml.Serialization;
 
 namespace Dayfold
 {
@@ -9,6 +11,8 @@ namespace Dayfold
     {
         public const int DefaultAllDayHour = 9;
         public const int DefaultFontScale = 100;
+        public const int MinWidgetWidth = 220, MaxWidgetWidth = 1600;
+        public const int MinWidgetHeight = 160, MaxWidgetHeight = 1400;
         public static readonly ReadOnlyCollection<int> FontScaleChoices =
             Array.AsReadOnly(new[] { 85, DefaultFontScale, 115, 130, 150 });
         public static readonly ReadOnlyCollection<int> ReminderChoices =
@@ -26,6 +30,22 @@ namespace Dayfold
         public bool CompactRows { get; set; }
         public int FontScalePercent { get; set; }
         public int WidgetRows { get; set; }
+        // Zero leaves the corresponding axis under automatic layout; other values are DIPs.
+        [XmlIgnore] public int WidgetWidthDip { get; set; }
+        [XmlIgnore] public int WidgetHeightDip { get; set; }
+        // A bad optional dimension in an imported XML file must not discard the user's tasks.
+        [XmlElement("WidgetWidthDip")]
+        public string SerializedWidgetWidth
+        {
+            get { return WidgetWidthDip.ToString(CultureInfo.InvariantCulture); }
+            set { WidgetWidthDip = ReadDimension(value, MinWidgetWidth, MaxWidgetWidth); }
+        }
+        [XmlElement("WidgetHeightDip")]
+        public string SerializedWidgetHeight
+        {
+            get { return WidgetHeightDip.ToString(CultureInfo.InvariantCulture); }
+            set { WidgetHeightDip = ReadDimension(value, MinWidgetHeight, MaxWidgetHeight); }
+        }
         public string WidgetScope { get; set; }
         public bool WidgetImportantOnly { get; set; }
         public bool WidgetListDeadlines { get; set; }
@@ -56,6 +76,8 @@ namespace Dayfold
             DefaultDue = Choice(DefaultDue, DueChoices);
             if (!FontScaleChoices.Contains(FontScalePercent)) FontScalePercent = DefaultFontScale;
             WidgetRows = Math.Max(1, Math.Min(10, WidgetRows));
+            if (WidgetWidthDip < MinWidgetWidth || WidgetWidthDip > MaxWidgetWidth) WidgetWidthDip = 0;
+            if (WidgetHeightDip < MinWidgetHeight || WidgetHeightDip > MaxWidgetHeight) WidgetHeightDip = 0;
             DefaultPriority = Math.Max(0, Math.Min(2, DefaultPriority));
             AllDayReminderHour = Math.Max(0, Math.Min(23, AllDayReminderHour));
             if (!ReminderChoices.Contains(DefaultReminder)) DefaultReminder = -1;
@@ -66,6 +88,13 @@ namespace Dayfold
         {
             string key = (value ?? "").Trim().ToLowerInvariant();
             return Array.IndexOf(choices, key) >= 0 ? key : choices[0];
+        }
+
+        private static int ReadDimension(string value, int minimum, int maximum)
+        {
+            int result;
+            return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result) &&
+                result >= minimum && result <= maximum ? result : 0;
         }
 
         internal DateTime? DueFrom(DateTime today)

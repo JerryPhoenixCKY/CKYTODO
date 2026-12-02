@@ -407,7 +407,8 @@ namespace Dayfold.Tests
             AppOptions options = state.Options;
             Require(options.FontScalePercent == 100 && options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
                 && options.CalendarCompleted && options.CalendarListDeadlines && !options.CompactRows
-                && options.WidgetRows == 4 && options.WidgetScope == "all" && !options.WidgetImportantOnly && options.WidgetListDeadlines
+                && options.WidgetRows == 4 && options.WidgetWidthDip == 0 && options.WidgetHeightDip == 0
+                && options.WidgetScope == "all" && !options.WidgetImportantOnly && options.WidgetListDeadlines
                 && options.DefaultPriority == 0 && options.DefaultDue == "none" && options.DefaultReminder == -1
                 && options.DefaultListId == "inbox" && options.RemindersEnabled && options.AllDayReminderHour == 9,
                 "older backups without options preserve previous behavior");
@@ -415,6 +416,7 @@ namespace Dayfold.Tests
             var configured = state.Copy();
             var custom = configured.Options;
             custom.FontScalePercent = 130;
+            custom.WidgetWidthDip = 397; custom.WidgetHeightDip = 335;
             custom.StartView = "calendar"; custom.TaskSort = "priority"; custom.SundayFirst = true;
             custom.CalendarCompleted = custom.CalendarListDeadlines = false; custom.CompactRows = true;
             custom.WidgetRows = 8; custom.WidgetScope = "week"; custom.WidgetImportantOnly = true;
@@ -424,7 +426,8 @@ namespace Dayfold.Tests
                 "editing a copy does not alter live preferences");
             store.Save(configured);
             options = new Store(store.DirectoryPath).Load().Options;
-            Require(options.FontScalePercent == 130 && options.StartView == "calendar" && options.TaskSort == "priority" && options.SundayFirst
+            Require(options.FontScalePercent == 130 && options.WidgetWidthDip == 397 && options.WidgetHeightDip == 335
+                && options.StartView == "calendar" && options.TaskSort == "priority" && options.SundayFirst
                 && !options.CalendarCompleted && !options.CalendarListDeadlines && options.CompactRows
                 && options.WidgetRows == 8 && options.WidgetScope == "week" && options.WidgetImportantOnly && !options.WidgetListDeadlines
                 && options.DefaultPriority == 2 && options.DefaultDue == "tomorrow" && options.DefaultReminder == 15
@@ -433,7 +436,8 @@ namespace Dayfold.Tests
             string exported = Path.Combine(store.DirectoryPath, "options.ckytodo");
             Store.Write(exported, configured, false);
             AppOptions exportedOptions = Store.Read(exported).Options;
-            Require(exportedOptions.FontScalePercent == 130 && exportedOptions.WidgetRows == 8 && exportedOptions.DefaultReminder == 15,
+            Require(exportedOptions.FontScalePercent == 130 && exportedOptions.WidgetWidthDip == 397 && exportedOptions.WidgetHeightDip == 335
+                && exportedOptions.WidgetRows == 8 && exportedOptions.DefaultReminder == 15,
                 "exported backups contain preferences");
             legacy.Load(exported);
             var font = legacy.SelectSingleNode("/Dayfold/Options/FontScalePercent");
@@ -443,6 +447,21 @@ namespace Dayfold.Tests
             AppOptions migrated = Store.Read(oldSettings).Options;
             Require(migrated.FontScalePercent == 100 && migrated.StartView == "calendar" && migrated.WidgetRows == 8,
                 "older backups with other settings receive standard font size without discarding preferences");
+            legacy.Load(exported);
+            var legacyOptions = legacy.SelectSingleNode("/Dayfold/Options");
+            legacyOptions.RemoveChild(legacyOptions.SelectSingleNode("WidgetWidthDip"));
+            legacyOptions.RemoveChild(legacyOptions.SelectSingleNode("WidgetHeightDip"));
+            legacy.Save(oldSettings);
+            migrated = Store.Read(oldSettings).Options;
+            Require(migrated.WidgetWidthDip == 0 && migrated.WidgetHeightDip == 0 && migrated.FontScalePercent == 130,
+                "existing font-size preference is preserved when older backups lack explicit widget dimensions");
+            legacy.Load(exported);
+            legacy.SelectSingleNode("/Dayfold/Options/WidgetWidthDip").InnerText = "9999999999999";
+            legacy.SelectSingleNode("/Dayfold/Options/WidgetHeightDip").InnerText = "not a number";
+            legacy.Save(oldSettings);
+            migrated = Store.Read(oldSettings).Options;
+            Require(migrated.WidgetWidthDip == 0 && migrated.WidgetHeightDip == 0 && migrated.FontScalePercent == 130,
+                "invalid numeric input in optional widget fields does not reject the rest of the backup");
             custom.FontScalePercent = 120;
             custom.StartView = "unknown"; custom.TaskSort = " CREATED "; custom.WidgetScope = "invalid";
             custom.WidgetRows = -5; custom.DefaultPriority = 60; custom.DefaultDue = "invalid"; custom.DefaultReminder = 99;
@@ -455,6 +474,21 @@ namespace Dayfold.Tests
                 "unsupported option values normalize and missing lists fall back to inbox");
             var previous = Store.Read(store.DataFile + ".bak").Options;
             Require(previous.FontScalePercent == 130 && previous.StartView == "calendar", "automatic backups retain previous preferences");
+            custom.FontScalePercent = 150;
+            int[,] sizes = {
+                { 220, 1400, 220, 1400 }, { 1600, 160, 1600, 160 },
+                { 219, 335, 0, 335 }, { 1601, 335, 0, 335 },
+                { 397, 159, 397, 0 }, { 397, 1401, 397, 0 }
+            };
+            for (int i = 0; i < sizes.GetLength(0); i++)
+            {
+                custom.WidgetWidthDip = sizes[i, 0];
+                custom.WidgetHeightDip = sizes[i, 1];
+                store.Save(configured);
+                var read = store.Load().Options;
+                Require(read.WidgetWidthDip == sizes[i, 2] && read.WidgetHeightDip == sizes[i, 3] && read.FontScalePercent == 150,
+                    "each widget axis validates independently of the other axis and font size");
+            }
         }
 
         private static void TaskDefaultsAndReminders()

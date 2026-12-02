@@ -43,17 +43,30 @@ namespace Dayfold.Tests
                     Settings(planner, w =>
                     {
                         ChangeFontScale(w, 130);
+                        Tab(w, "桌面与启动");
+                        Selected(w, "小组件宽度", "360 DIP"); Selected(w, "小组件高度", "420 DIP");
+                        Select(w, "小组件宽度", "自动");
+                        Require(store.Load().Options.WidgetWidthDip == 0 && planner.State.Options.WidgetHeightDip == 420
+                            && planner.State.Options.FontScalePercent == 130, "resetting one widget axis preserves the other axis and font");
                         Tab(w, "任务与提醒");
                         Select(w, "默认清单", "工作");
                         Select(w, "默认重要程度", "普通");
                         Select(w, "默认截止日期", "不设日期");
                     });
+                    // A drag can yield dimensions that are not present in the preset list.
+                    Require(planner.UpdateOptions(o => { o.WidgetWidthDip = 397; o.WidgetHeightDip = 335; }),
+                        "store non-preset widget dimensions");
                 }
                 using (var reopened = new Planner(new Store(original)))
                 {
                     Settings(reopened, w =>
                     {
                         CheckFontScale(w, 130);
+                        Tab(w, "桌面与启动");
+                        Selected(w, "小组件宽度", "397 DIP"); Selected(w, "小组件高度", "335 DIP");
+                        Select(w, "小组件高度", "自动");
+                        Require(reopened.State.Options.WidgetWidthDip == 397 && reopened.Storage.Load().Options.WidgetHeightDip == 0,
+                            "height can return to automatic with custom width preserved");
                         Tab(w, "任务与提醒");
                         Selected(w, "默认清单", "工作"); Selected(w, "默认截止日期", "不设日期");
                         Selected(w, "默认重要程度", "普通"); Selected(w, "默认提醒", "提前 15 分钟");
@@ -92,6 +105,7 @@ namespace Dayfold.Tests
                         CheckFontScale(w, 115);
                         Tab(w, "任务与提醒"); Selected(w, "默认清单", "学习"); Selected(w, "默认截止日期", "明天");
                         Tab(w, "桌面与启动"); Selected(w, "最多显示事项", "7 项");
+                        Selected(w, "小组件宽度", "360 DIP"); Selected(w, "小组件高度", "420 DIP");
                     });
                     var explicitDate = DateTime.Today.AddDays(12);
                     AddTask(planner, "选中日新建", "life", explicitDate, "生活", "紧急", explicitDate, "提前 15 分钟");
@@ -144,6 +158,11 @@ namespace Dayfold.Tests
             // The startup switch represents a real Windows setting; only verify it is available.
             Find<CheckBox>(w, "登录 Windows 时在后台启动");
             Require(Find<CheckBox>(w, "显示桌面小组件").IsChecked == false, "isolated widget stays off");
+            Selected(w, "小组件宽度", "自动"); Selected(w, "小组件高度", "自动");
+            Select(w, "小组件宽度", "360 DIP"); Select(w, "小组件高度", "420 DIP");
+            var sized = store.Load().Options;
+            Require(sized.WidgetWidthDip == 360 && sized.WidgetHeightDip == 420 && sized.FontScalePercent == 115,
+                "choosing widget dimensions leaves the current font size unchanged");
             Select(w, "最多显示事项", "7 项"); Select(w, "显示日期范围", "接下来 7 天");
             Toggle(w, "仅显示重要和紧急任务", true); Toggle(w, "显示清单截止日期", false);
             Tab(w, "数据与字体");
@@ -165,7 +184,8 @@ namespace Dayfold.Tests
 
         private static void CheckSelectedProfile(AppOptions o)
         {
-            Require(o.FontScalePercent == 115 && o.StartView == "calendar" && o.TaskSort == "priority" && o.SundayFirst && o.CompactRows &&
+            Require(o.WidgetWidthDip == 360 && o.WidgetHeightDip == 420 && o.FontScalePercent == 115 &&
+                o.StartView == "calendar" && o.TaskSort == "priority" && o.SundayFirst && o.CompactRows &&
                 !o.CalendarCompleted && !o.CalendarListDeadlines && o.WidgetRows == 7 && o.WidgetScope == "week" &&
                 o.WidgetImportantOnly && !o.WidgetListDeadlines && o.DefaultListId == "study" && o.DefaultPriority == 2 &&
                 o.DefaultDue == "tomorrow" && o.DefaultReminder == 15 && !o.RemindersEnabled && o.AllDayReminderHour == 14,

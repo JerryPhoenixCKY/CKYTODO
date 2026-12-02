@@ -33,6 +33,11 @@ namespace Dayfold
         ScrollViewer agendaScroll;
         StackPanel agendaHeading;
         FrameworkElement monthPlot;
+        StackPanel dateLine;
+        FrameworkElement headerGrip;
+        Button openButton;
+        string openCaption;
+        ResizeSession resize;
         IntPtr desktop, preferredMonitor;
         bool requested, dragging, stopped, ownedPopup;
         NativePoint dragMouse;
@@ -76,6 +81,7 @@ namespace Dayfold
 
         public void RestorePosition()
         {
+            resize = null;
             preferredMonitor = IntPtr.Zero;
             screenX = app.State.WidgetX;
             screenY = app.State.WidgetY;
@@ -126,12 +132,17 @@ namespace Dayfold
         void ReleaseWindow()
         {
             dragging = false;
+            if (resize != null) { screenX = resize.Bounds.Left; screenY = resize.Bounds.Top; }
+            resize = null;
             HwndSource previous = source;
             source = null;
             card = null;
             agendaScroll = null;
             agendaHeading = null;
             monthPlot = null;
+            dateLine = null;
+            headerGrip = null;
+            openButton = null;
             desktop = IntPtr.Zero;
             ownedPopup = false;
             lastScaleX = lastScaleY = 0;
@@ -204,7 +215,7 @@ namespace Dayfold
                 catch (COMException e) { RecoverHost(e); }
                 return;
             }
-            if (dragging) return;
+            if (dragging || resize != null) return;
             if (DateTime.Now.Ticks / TimeSpan.TicksPerMinute != renderedMinute) RefreshView();
             else
             {
@@ -341,7 +352,7 @@ namespace Dayfold
         {
             if (!requested || stopped || timer.Dispatcher.HasShutdownStarted ||
                 source == null || source.IsDisposed || source.CompositionTarget == null) return;
-            if (dragging) return;
+            if (dragging || resize != null) return;
             DateTime now = DateTime.Now;
             renderedMinute = now.Ticks / TimeSpan.TicksPerMinute;
             var entries = Entries(now);
@@ -368,20 +379,23 @@ namespace Dayfold
             }
             else
                 foreach (var entry in entries.Preview) rows.Children.Add(BuildRow(entry, now));
-            var foot = new Grid { Background = Paper, Height = 38 };
-            var open = ActionButton(entries.Count > entries.Preview.Count && !entries.IsFiltered ?
-                "查看全部 " + entries.Count + " 项   ↗" : "打开 CKYTODO   ↗",
-                "打开 CKYTODO 主窗口", app.ShowMain, Ink);
-            open.Background = Purple;
-            open.FontSize = 12;
-            open.FontWeight = FontWeights.Bold;
-            open.Margin = new Thickness(8, 5, 0, 5);
-            open.HorizontalAlignment = HorizontalAlignment.Left;
-            foot.Children.Add(open);
+            var foot = new DockPanel { Background = Paper, Height = 38 };
+            var handle = ResizeHandle();
+            DockPanel.SetDock(handle, Dock.Right);
+            foot.Children.Add(handle);
             var hide = ActionButton("收起", "隐藏小组件，可在主窗口或托盘恢复", delegate { app.SetWidget(false); }, Quiet);
-            hide.HorizontalAlignment = HorizontalAlignment.Right;
-            hide.Margin = new Thickness(0, 5, 8, 5);
+            DockPanel.SetDock(hide, Dock.Right);
+            hide.Margin = new Thickness(0, 5, 2, 5);
             foot.Children.Add(hide);
+            openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
+                "查看全部 " + entries.Count + " 项   ↗" : "打开 CKYTODO   ↗";
+            openButton = ActionButton(openCaption, "打开 CKYTODO 主窗口", app.ShowMain, Ink);
+            openButton.Background = Purple;
+            openButton.FontSize = 12;
+            openButton.FontWeight = FontWeights.Bold;
+            openButton.Margin = new Thickness(8, 5, 2, 5);
+            openButton.HorizontalAlignment = HorizontalAlignment.Left;
+            foot.Children.Add(openButton);
             var footer = new Border { Child = foot, BorderBrush = Ink, BorderThickness = new Thickness(0, 1, 0, 0) };
             DockPanel.SetDock(footer, Dock.Bottom);
             stack.Children.Add(footer);
@@ -428,6 +442,7 @@ namespace Dayfold
             grip.Height = 12;
             grip.Margin = new Thickness(10, 0, 0, 0);
             brand.Children.Add(grip);
+            headerGrip = grip;
             top.Children.Add(brand);
             inner.Children.Add(top);
             var lower = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
@@ -435,6 +450,7 @@ namespace Dayfold
             DockPanel.SetDock(monthPlot, Dock.Right);
             lower.Children.Add(monthPlot);
             var date = new StackPanel { Orientation = Orientation.Horizontal };
+            dateLine = date;
             var number = Label(now.ToString("dd"), 54, Purple, FontWeights.Bold);
             date.Children.Add(number);
             var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2) };
@@ -669,6 +685,113 @@ namespace Dayfold
             return button;
         }
 
+        Thumb ResizeHandle()
+        {
+            var thumb = new Thumb { Width = 28, Height = 26, Margin = new Thickness(2, 5, 5, 4),
+                Cursor = Cursors.SizeNWSE, Focusable = false, IsTabStop = false, Background = Lavender,
+                ToolTip = "拖动调整小组件宽高" };
+            System.Windows.Automation.AutomationProperties.SetName(thumb, "调整小组件大小");
+            var face = new FrameworkElementFactory(typeof(Border), "Grip");
+            face.SetValue(Border.BackgroundProperty, Lavender);
+            face.SetValue(Border.BorderBrushProperty, Ink);
+            face.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            face.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            var lines = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+            lines.SetValue(System.Windows.Shapes.Path.DataProperty,
+                Geometry.Parse("M 2,14 L 14,2 M 7,15 L 15,7 M 12,16 L 16,12"));
+            lines.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Ink);
+            lines.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.7);
+            lines.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            lines.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            face.AppendChild(lines);
+            var template = new ControlTemplate(typeof(Thumb)) { VisualTree = face };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, Purple, "Grip"));
+            template.Triggers.Add(hover);
+            thumb.Template = template;
+            thumb.DragStarted += delegate {
+                NativePoint pointer;
+                if (GetCursorPos(out pointer)) BeginResize(pointer.X, pointer.Y);
+            };
+            thumb.DragDelta += delegate {
+                NativePoint pointer;
+                if (resize != null && GetCursorPos(out pointer)) PreviewResize(pointer.X, pointer.Y);
+            };
+            thumb.DragCompleted += delegate(object sender, DragCompletedEventArgs args) { EndResize(args.Canceled); };
+            return thumb;
+        }
+
+        sealed class ResizeSession
+        {
+            public NativePoint Pointer;
+            public NativeRect Bounds, Work;
+            public double DpiX, DpiY;
+            public int SavedWidth, SavedHeight, FontScale, Width, Height;
+        }
+
+        void BeginResize(int x, int y)
+        {
+            if (dragging || resize != null || !requested || stopped || source == null ||
+                source.IsDisposed || source.CompositionTarget == null) return;
+            var session = new ResizeSession();
+            if (!GetWindowRect(source.Handle, out session.Bounds)) return;
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            var monitor = MonitorFromWindow(source.Handle, 2);
+            if (!GetMonitorInfo(monitor, ref info)) return;
+            uint dpiX, dpiY;
+            var device = source.CompositionTarget.TransformToDevice;
+            bool haveDpi = GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0 && dpiX > 0 && dpiY > 0;
+            session.DpiX = haveDpi ? dpiX / 96.0 : device.M11;
+            session.DpiY = haveDpi ? dpiY / 96.0 : device.M22;
+            if (!(session.DpiX > 0 && session.DpiY > 0)) return;
+            session.Work = info.Work;
+            session.Pointer = new NativePoint(x, y);
+            session.Width = session.SavedWidth = app.State.Options.WidgetWidthDip;
+            session.Height = session.SavedHeight = app.State.Options.WidgetHeightDip;
+            session.FontScale = app.State.Options.FontScalePercent;
+            resize = session;
+        }
+
+        static int ResizeAxis(int saved, int pixels, long delta, double dpi, int room, int minDip, int maxDip)
+        {
+            int max = Math.Max(minDip, Math.Min(maxDip, (int)Math.Floor(room / dpi)));
+            int target = (int)Math.Max(minDip, Math.Min(max, Math.Round((pixels + delta) / dpi)));
+            // Leave the other axis (including automatic sizing) untouched.
+            return delta == 0 || target == (int)Math.Round(pixels / dpi) ? saved : target;
+        }
+
+        void PreviewResize(int x, int y)
+        {
+            var s = resize;
+            if (s == null) return;
+            int width = ResizeAxis(s.SavedWidth, s.Bounds.Right - s.Bounds.Left, (long)x - s.Pointer.X,
+                s.DpiX, s.Work.Right - s.Bounds.Left, AppOptions.MinWidgetWidth, AppOptions.MaxWidgetWidth);
+            int height = ResizeAxis(s.SavedHeight, s.Bounds.Bottom - s.Bounds.Top, (long)y - s.Pointer.Y,
+                s.DpiY, s.Work.Bottom - s.Bounds.Top, AppOptions.MinWidgetHeight, AppOptions.MaxWidgetHeight);
+            if (width == s.Width && height == s.Height) return;
+            s.Width = width; s.Height = height;
+            PositionCard(true);
+        }
+
+        void EndResize(bool canceled)
+        {
+            var s = resize;
+            resize = null;
+            if (s == null || !requested || stopped || timer.Dispatcher.HasShutdownStarted) return;
+            var options = app.State.Options;
+            var original = card;
+            bool saved = false;
+            if (!canceled && options.WidgetWidthDip == s.SavedWidth && options.WidgetHeightDip == s.SavedHeight &&
+                options.FontScalePercent == s.FontScale && (s.Width != s.SavedWidth || s.Height != s.SavedHeight))
+            {
+                // UpdateOptions saves a copy before publishing. A rejected
+                // commit leaves the original preferences available for rollback.
+                saved = app.UpdateOptions(next => { next.WidgetWidthDip = s.Width; next.WidgetHeightDip = s.Height; });
+            }
+            if (!saved) { screenX = s.Bounds.Left; screenY = s.Bounds.Top; }
+            if (ReferenceEquals(original, card)) RefreshView();
+        }
+
         void PositionCard(bool measure)
         {
             var current = source;
@@ -709,10 +832,17 @@ namespace Dayfold
             double layoutX = scaleX / device.M11, layoutY = scaleY / device.M22;
             int workWidth = work.Work.Right - work.Work.Left, workHeight = work.Work.Bottom - work.Work.Top;
             if (workWidth <= 0 || workHeight <= 0) return;
-            double fittingWidth = Math.Max(1, Math.Min(CardWidth, Math.Floor(workWidth / scaleX)));
-            double fittingHeight = Math.Max(1, Math.Floor(workHeight / scaleY));
-            if (card.Width != fittingWidth || card.MaxHeight != fittingHeight)
+            int widthDip = resize == null ? app.State.Options.WidgetWidthDip : resize.Width;
+            int heightDip = resize == null ? app.State.Options.WidgetHeightDip : resize.Height;
+            double fittingWidth = widthDip == 0 ?
+                Math.Max(1, Math.Min(CardWidth, Math.Floor(workWidth / scaleX))) :
+                Math.Min(widthDip * monitorScaleX, workWidth) / scaleX;
+            double fittingHeight = heightDip == 0 ? Math.Max(1, Math.Floor(workHeight / scaleY)) :
+                Math.Min(heightDip * monitorScaleY, workHeight) / scaleY;
+            double layoutHeight = heightDip == 0 ? double.NaN : fittingHeight;
+            if (card.Width != fittingWidth || card.MaxHeight != fittingHeight || !card.Height.Equals(layoutHeight))
             {
+                card.Height = layoutHeight;
                 FitToWorkArea(fittingWidth, fittingHeight);
                 measure = true;
             }
@@ -725,8 +855,10 @@ namespace Dayfold
             if (measure || width <= 1 || height <= 1)
             {
                 card.Measure(new Size(fittingWidth * layoutX, fittingHeight * layoutY));
-                width = Math.Min(workWidth, (int)Math.Ceiling(fittingWidth * scaleX));
-                height = Math.Min(workHeight, (int)Math.Ceiling(card.DesiredSize.Height * device.M22));
+                width = widthDip == 0 ? Math.Min(workWidth, (int)Math.Ceiling(fittingWidth * scaleX)) :
+                    Math.Min(workWidth, (int)Math.Round(widthDip * monitorScaleX));
+                height = heightDip == 0 ? Math.Min(workHeight, (int)Math.Ceiling(card.DesiredSize.Height * device.M22)) :
+                    Math.Min(workHeight, (int)Math.Round(heightDip * monitorScaleY));
                 lastScaleX = scaleX;
                 lastScaleY = scaleY;
             }
@@ -770,6 +902,9 @@ namespace Dayfold
             card.Width = width;
             card.MaxHeight = height;
             bool narrow = width < 260;
+            openButton.Content = narrow ? "打开" : openCaption;
+            headerGrip.Visibility = width < 210 ? Visibility.Collapsed : Visibility.Visible;
+            dateLine.Orientation = width < 185 ? Orientation.Vertical : Orientation.Horizontal;
             DockPanel.SetDock(monthPlot, narrow ? Dock.Bottom : Dock.Right);
             monthPlot.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             agendaHeading.Measure(new Size(Math.Max(1, width - 5), double.PositiveInfinity));

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -58,6 +59,7 @@ namespace Dayfold.Tests
                     Check(FindWidget() != null, "recreates the widget after native destruction");
                     VerifyDragRefresh(planner);
                     VerifyWidgetOptions(planner);
+                    VerifyManualSize(planner);
 
                     var firstDay = DateTime.Today.AddDays(-1);
                     planner.State.Lists[0].Due = firstDay.AddHours(7);
@@ -94,7 +96,7 @@ namespace Dayfold.Tests
                         .Invoke(null, new object[] { closed, true });
                     Check(!closed.IsVisible, "late activation of a closed window");
                 }
-                Console.WriteLine("PASS  Explorer host recovery, drag refresh, agenda settings, five widget zoom levels, small-screen scroll, 20,000 tasks, actual rendered typeface and logo, and shutdown.");
+                Console.WriteLine("PASS  Explorer host recovery, drag refresh, agenda settings, font scaling, independent widget size, resize commit/cancel/rollback, small-screen scroll, 20,000 tasks, actual rendered typeface and logo, and shutdown.");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -108,6 +110,150 @@ namespace Dayfold.Tests
                     Directory.Delete(isolated.DirectoryPath);
                 }
             }
+        }
+
+        static void VerifyManualSize(Planner planner)
+        {
+            var originalOptions = planner.State.Options.Copy();
+            double originalX = planner.State.WidgetX, originalY = planner.State.WidgetY;
+            int publications = 0;
+            Action publish = delegate { publications++; Run("RefreshView"); };
+            planner.Changed += publish;
+            var work = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+            IntPtr monitor = MonitorFromWindow(FindWidget().Handle, 2);
+            uint dpiX, dpiY;
+            Check(GetMonitorInfo(monitor, ref work), "resize work area available");
+            Check(GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0, "resize monitor DPI available");
+            double dx = dpiX / 96.0, dy = dpiY / 96.0;
+            try
+            {
+                planner.State.WidgetX = work.Work.Left + 8;
+                planner.State.WidgetY = work.Work.Top + 8;
+                Run("RestorePosition");
+                Check(planner.UpdateOptions(o => { o.WidgetWidthDip = 300; o.WidgetHeightDip = 250; o.FontScalePercent = 100; }),
+                    "save two explicit axes");
+                RectPx start = NativeBounds();
+                Check(Math.Abs(start.Right - start.Left - 300 * dx) <= 1 && Math.Abs(start.Bottom - start.Top - 250 * dy) <= 1,
+                    "custom size in actual monitor DIPs");
+                double gripWidth = ScreenWidth(Grip());
+                planner.UpdateOptions(o => o.FontScalePercent = 150);
+                RectPx zoomed = NativeBounds();
+                Check(start.Right - start.Left == zoomed.Right - zoomed.Left && start.Bottom - start.Top == zoomed.Bottom - zoomed.Top &&
+                    Math.Abs(ScreenWidth(Grip()) - gripWidth * 1.5) <= 3, "custom frame stays fixed while the grip and content scale");
+
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 220; o.WidgetHeightDip = 160; });
+                var grip = Grip();
+                var root = (FrameworkElement)FindWidget().RootVisual;
+                var hit = grip.PointToScreen(new Point(grip.ActualWidth / 2, grip.ActualHeight / 2));
+                var tiny = NativeBounds();
+                Check(hit.X > tiny.Left && hit.X < tiny.Right && hit.Y > tiny.Top && hit.Y < tiny.Bottom &&
+                    grip.InputHitTest(new Point(grip.ActualWidth / 2, grip.ActualHeight / 2)) != null, "minimum-size grip is reachable at 150%");
+                Check(Visuals(root).OfType<ScrollViewer>().Single().ViewportHeight > 0, "minimum-size agenda remains accessible");
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 300; o.WidgetHeightDip = 250; o.FontScalePercent = 115; });
+                start = NativeBounds();
+                byte[] initialFile = File.ReadAllBytes(planner.Storage.DataFile);
+                int prior = publications;
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right + (int)Math.Round(20 * dx), start.Bottom + (int)Math.Round(10 * dy));
+                ResizeCall("PreviewResize", start.Right + (int)Math.Round(60 * dx), start.Bottom + (int)Math.Round(40 * dy));
+                RectPx preview = NativeBounds();
+                Check(preview.Left == start.Left && preview.Top == start.Top &&
+                    Math.Abs(preview.Right - start.Right - 60 * dx) <= 1 && Math.Abs(preview.Bottom - start.Bottom - 40 * dy) <= 1,
+                    "continuous native preview with fixed origin");
+                Check(publications == prior && initialFile.SequenceEqual(File.ReadAllBytes(planner.Storage.DataFile)),
+                    "preview never writes settings");
+                CompleteGrip(false);
+                var loaded = planner.Storage.Load().Options;
+                Check(publications == prior + 1 && loaded.WidgetWidthDip == 360 && loaded.WidgetHeightDip == 290 &&
+                    loaded.FontScalePercent == 115, "release persists both axes exactly once");
+
+                start = NativeBounds();
+                prior = publications;
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right - 30, start.Bottom + 50);
+                CompleteGrip(true);
+                Check(NativeBounds().Equals(start) && publications == prior, "canceled capture restores the saved frame");
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right - 30, start.Bottom + 50);
+                // Exercise the controller's actual rejected-transaction path
+                // without opening a native error dialog over the user's work.
+                var exiting = typeof(Planner).GetField("exiting", BindingFlags.NonPublic | BindingFlags.Instance);
+                exiting.SetValue(planner, true);
+                try { CompleteGrip(false); } finally { exiting.SetValue(planner, false); }
+                Check(NativeBounds().Equals(start) && publications == prior, "rejected save rolls native geometry back");
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right - 30, start.Bottom + 50);
+                Run("SetVisible", false);
+                Run("SetVisible", true);
+                Check(NativeBounds().Equals(start) && publications == prior, "hiding cancels the uncommitted resize");
+
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 0; o.WidgetHeightDip = 200; });
+                start = NativeBounds();
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right, start.Bottom + (int)Math.Round(30 * dy));
+                CompleteGrip(false);
+                Check(planner.State.Options.WidgetWidthDip == 0 && planner.State.Options.WidgetHeightDip == 230,
+                    "vertical drag preserves automatic width");
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 280; o.WidgetHeightDip = 0; });
+                start = NativeBounds();
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right + (int)Math.Round(20 * dx), start.Bottom);
+                CompleteGrip(false);
+                Check(planner.State.Options.WidgetWidthDip == 300 && planner.State.Options.WidgetHeightDip == 0,
+                    "horizontal drag preserves automatic height");
+                // Expanding a preference near the edge may move the card inwards;
+                // dragging at that same edge must not move the original corner.
+                planner.State.WidgetX = work.Work.Right - 3;
+                planner.State.WidgetY = work.Work.Bottom - 3;
+                Run("RestorePosition");
+                start = NativeBounds();
+                ResizeCall("BeginResize", start.Right, start.Bottom);
+                ResizeCall("PreviewResize", start.Right + 500, start.Bottom + 500);
+                ResizeCall("PreviewResize", start.Right + 900, start.Bottom + 900);
+                preview = NativeBounds();
+                Check(preview.Left == start.Left && preview.Top == start.Top && preview.Right <= work.Work.Right && preview.Bottom <= work.Work.Bottom,
+                    "drag at the work-area edge stays anchored");
+                CompleteGrip(true);
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 640; o.WidgetHeightDip = 420; });
+                var expanded = NativeBounds();
+                Check(expanded.Left < start.Left && expanded.Right <= work.Work.Right && expanded.Bottom <= work.Work.Bottom,
+                    "settings can expand inward from a screen edge");
+                Check(planner.Storage.Load().Options.WidgetWidthDip == 640, "saved size survives reload");
+            }
+            finally
+            {
+                planner.State.WidgetX = originalX; planner.State.WidgetY = originalY;
+                planner.UpdateOptions(o => { o.WidgetWidthDip = originalOptions.WidgetWidthDip;
+                    o.WidgetHeightDip = originalOptions.WidgetHeightDip; o.FontScalePercent = originalOptions.FontScalePercent; });
+                Run("RestorePosition");
+                planner.Changed -= publish;
+            }
+        }
+
+        static RectPx NativeBounds()
+        {
+            var source = FindWidget();
+            ((FrameworkElement)source.RootVisual).UpdateLayout();
+            RectPx rect;
+            Check(GetWindowRect(source.Handle, out rect), "read widget bounds");
+            return rect;
+        }
+
+        static Thumb Grip()
+        {
+            var root = (FrameworkElement)FindWidget().RootVisual;
+            root.UpdateLayout();
+            return Visuals(root).OfType<Thumb>().Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == "调整小组件大小");
+        }
+
+        static void CompleteGrip(bool canceled)
+        {
+            Grip().RaiseEvent(new DragCompletedEventArgs(0, 0, canceled) { RoutedEvent = Thumb.DragCompletedEvent });
+        }
+
+        static void ResizeCall(string name, int x, int y)
+        {
+            WidgetType.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(widget, new object[] { x, y });
         }
 
         static void VerifyWidgetOptions(Planner planner)

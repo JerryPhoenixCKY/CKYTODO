@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -22,6 +23,7 @@ namespace Dayfold
 
         void SelectSection(int selected, Action draw)
         {
+            syncWidgetSize = null;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
                 tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
@@ -68,6 +70,22 @@ namespace Dayfold
 
         void WidgetChoices()
         {
+            Detail("宽高使用 Windows 逻辑像素（DIP），会按显示器的缩放比例换算。也可拖动小组件右下角调整尺寸，字号保持当前设置。");
+            Func<int, string> sizeLabel = n => n == 0 ? "自动" : n + " DIP";
+            int[] widths = { 0, AppOptions.MinWidgetWidth, 260, 320, 360, 420, 520, 680, 840, 1200, AppOptions.MaxWidgetWidth };
+            int[] heights = { 0, AppOptions.MinWidgetHeight, 220, 300, 360, 420, 520, 680, 900, 1100, AppOptions.MaxWidgetHeight };
+            var syncWidth = Choice("小组件宽度", "", widths, widths.Select(sizeLabel).ToArray(),
+                o => o.WidgetWidthDip, (o, v) => o.WidgetWidthDip = v, sizeLabel);
+            var syncHeight = Choice("小组件高度", "", heights, heights.Select(sizeLabel).ToArray(),
+                o => o.WidgetHeightDip, (o, v) => o.WidgetHeightDip = v, sizeLabel);
+            syncWidgetSize = delegate { syncWidth(); syncHeight(); };
+            var reset = Button("恢复自动大小", delegate {
+                if (app.State.Options.WidgetWidthDip == 0 && app.State.Options.WidgetHeightDip == 0) return;
+                if (app.UpdateOptions(o => { o.WidgetWidthDip = 0; o.WidgetHeightDip = 0; })) Report("小组件已恢复自动大小");
+            });
+            reset.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetName(reset, "恢复自动大小");
+            body.Children.Add(reset);
             var rows = Enumerable.Range(1, 10).ToArray();
             Choice("最多显示事项", "", rows, rows.Select(n => n + " 项").ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
             Choice("显示日期范围", "接下来 7 天包含今天。", new[] { "all", "today", "week" }, new[] { "全部日期", "仅今天", "接下来 7 天" },
@@ -87,7 +105,8 @@ namespace Dayfold
             };
         }
 
-        void Choice<T>(string label, string help, T[] values, string[] labels, Func<AppOptions, T> read, Action<AppOptions, T> write)
+        Action Choice<T>(string label, string help, T[] values, string[] labels, Func<AppOptions, T> read, Action<AppOptions, T> write,
+            Func<T, string> customLabel = null)
         {
             var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
@@ -95,23 +114,40 @@ namespace Dayfold
             var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
             caption.Children.Add(new TextBlock { Text = label, Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
             if (!String.IsNullOrEmpty(help)) caption.Children.Add(new TextBlock { Text = help, Foreground = DialogTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
-            var box = new ComboBox { ItemsSource = labels, SelectedIndex = Array.IndexOf(values, read(app.State.Options)), Height = 34, VerticalAlignment = VerticalAlignment.Center,
+            var box = new ComboBox { ItemsSource = labels, Height = 34, VerticalAlignment = VerticalAlignment.Center,
                 Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem"), Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.Line };
             box.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
             VirtualizingPanel.SetIsVirtualizing(box, true);
             VirtualizingPanel.SetVirtualizationMode(box, VirtualizationMode.Recycling);
             AutomationProperties.SetName(box, label); AutomationProperties.SetHelpText(box, help);
-            bool updating = false;
+            var customItems = customLabel == null ? null : new ObservableCollection<string>(labels);
+            if (customItems != null) box.ItemsSource = customItems;
+            T customValue = default(T);
+            bool syncing = false;
+            Action sync = delegate {
+                syncing = true;
+                try {
+                    T current = read(app.State.Options);
+                    int index = Array.IndexOf(values, current);
+                    if (index < 0 && customItems != null) {
+                        index = values.Length;
+                        if (customItems.Count == index) customItems.Add(customLabel(current));
+                        else if (!Object.Equals(customValue, current)) customItems[index] = customLabel(current);
+                        customValue = current;
+                    }
+                    if (box.SelectedIndex != index) box.SelectedIndex = index;
+                } finally { syncing = false; }
+            };
+            sync();
             box.SelectionChanged += delegate {
                 int i = box.SelectedIndex;
-                if (updating || i < 0 || i >= values.Length) return;
-                updating = true;
-                try {
-                    if (app.UpdateOptions(o => write(o, values[i]))) Report("更改已保存");
-                    box.SelectedIndex = Array.IndexOf(values, read(app.State.Options));
-                } finally { updating = false; }
+                if (syncing || i < 0) return;
+                T value = i < values.Length ? values[i] : customValue;
+                if (!Object.Equals(value, read(app.State.Options)) && app.UpdateOptions(o => write(o, value))) Report("更改已保存");
+                sync();
             };
             row.Children.Add(caption); Grid.SetColumn(box, 1); row.Children.Add(box); body.Children.Add(row);
+            return sync;
         }
     }
 }

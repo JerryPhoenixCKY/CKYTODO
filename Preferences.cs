@@ -20,6 +20,7 @@ namespace Dayfold
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
         readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(22, 12, 14, 4) };
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Action syncWidgetSize;
         public Preferences(Planner app, Window owner)
         {
             this.app = app;
@@ -55,17 +56,18 @@ namespace Dayfold
             scroll.Content = body; layout.Children.Add(scroll);
             Content = layout;
             MakeSections();
-            ApplyFontScale();
-            app.Changed += ApplyFontScale;
-            Closed += delegate { app.Changed -= ApplyFontScale; };
+            RefreshOptions();
+            app.Changed += RefreshOptions;
+            Closed += delegate { app.Changed -= RefreshOptions; };
         }
 
-        void ApplyFontScale()
+        void RefreshOptions()
         {
             double scale = TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
             var area = SystemParameters.WorkArea;
             MinWidth = Math.Min(area.Width, 340 * scale);
             MinHeight = Math.Min(area.Height, 290 * scale);
+            if (syncWidgetSize != null) syncWidgetSize();
         }
 
         void Desktop()
