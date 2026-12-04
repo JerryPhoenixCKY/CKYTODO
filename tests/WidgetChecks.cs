@@ -78,6 +78,8 @@ namespace Dayfold.Tests
                         .ThenByDescending(t => t.Priority).ThenBy(t => t.Created).ThenBy(t => t.Title).Take(3).Select(t => t.Title);
                     Check(displayed.SequenceEqual(expected), "first four entries match the full ordering");
                     VerifyRendering(full, args.Length == 0 ? null : args[0]);
+                    VerifyIdleRefresh(planner);
+                    VerifyDeadlineTransitions(planner);
 
                     planner.State.WidgetX = double.PositiveInfinity;
                     planner.State.WidgetY = double.NaN;
@@ -96,7 +98,7 @@ namespace Dayfold.Tests
                         .Invoke(null, new object[] { closed, true });
                     Check(!closed.IsVisible, "late activation of a closed window");
                 }
-                Console.WriteLine("PASS  Explorer host recovery, drag refresh, agenda settings, font scaling, independent widget size, resize commit/cancel/rollback, small-screen scroll, 20,000 tasks, actual rendered typeface and logo, and shutdown.");
+                Console.WriteLine("PASS  Explorer host recovery, cross-monitor native DPI, drag and resize, agenda filters, clock boundaries and idle refresh, 20,000 tasks, rendered typeface and logo, and shutdown.");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -329,6 +331,34 @@ namespace Dayfold.Tests
                     state.WidgetX = work.Left + 8;
                     state.WidgetY = work.Top + 8;
                     Run("RestorePosition");
+                    // Inspect the first frame, before a subsequent layout or desktop poll can repair it.
+                    var source = FindWidget();
+                    var root = (FrameworkElement)source.RootVisual;
+                    var frame = NativeBounds();
+                    uint dpiX, dpiY;
+                    Check(GetDpiForMonitor(MonitorFromWindow(source.Handle, 2), 0, out dpiX, out dpiY) == 0, "destination monitor DPI");
+                    int expected = Math.Min(work.Right - work.Left, (int)Math.Round(326 * dpiX / 96.0));
+                    Check(frame.Left == work.Left + 8 && Math.Abs(frame.Right - frame.Left - expected) <= 1 &&
+                        Math.Abs(ScreenWidth(root) - expected) <= 1 && frame.Top >= work.Top && frame.Bottom <= work.Bottom,
+                        "native and rendered bounds immediately match after crossing a display");
+                    var region = CreateRectRgn(0, 0, 0, 0);
+                    try
+                    {
+                        RectPx clip;
+                        Check(region != IntPtr.Zero && GetWindowRgn(source.Handle, region) > 1 && GetRgnBox(region, out clip) > 1 &&
+                            clip.Left == 0 && clip.Top == 0 && Math.Abs(clip.Right - expected) <= 1 &&
+                            Math.Abs(clip.Bottom - (frame.Bottom - frame.Top)) <= 1, "rounded native region follows the very first frame");
+                    }
+                    finally { if (region != IntPtr.Zero) DeleteObject(region); }
+                    Check(Math.Abs(source.CompositionTarget.TransformToDevice.M11 * 96 - GetDpiForWindow(source.Handle)) <= 1 &&
+                        Visuals(root).OfType<UIElement>().All(v => v.CacheMode == null && v.Effect == null),
+                        "native DPI and live WPF visual tree with no bitmap-cached card or shadow");
+                    var title = Visuals(root).OfType<TextBlock>().First(t => t.Text == "CKYTODO");
+                    var glyphs = Glyphs(VisualTreeHelper.GetDrawing(title)).ToList();
+                    Check(glyphs.Count > 0 && glyphs.All(g => Math.Abs(g.PixelsPerDip - VisualTreeHelper.GetDpi(title).PixelsPerDip) < 0.01),
+                        "title glyph runs use the current WPF device DPI");
+                    Console.WriteLine("After move to {0} DPI: native {1} px, rendered {2:F0} px, glyph pixels/DIP {3:F2}.",
+                        dpiX, frame.Right - frame.Left, ScreenWidth(root), glyphs[0].PixelsPerDip);
                     VerifyScale(state.Options);
                 }
             }
@@ -384,6 +414,81 @@ namespace Dayfold.Tests
         static double ScreenWidth(FrameworkElement element)
         {
             return element.PointToScreen(new Point(element.ActualWidth, 0)).X - element.PointToScreen(new Point(0, 0)).X;
+        }
+
+        static void VerifyIdleRefresh(Planner planner)
+        {
+            var tick = WidgetType.GetMethod("MaintainDesktop", BindingFlags.NonPublic | BindingFlags.Instance);
+            var now = DateTime.Today.AddHours(8);
+            var source = FindWidget();
+            var original = source.RootVisual;
+            // Unpublished model changes let us distinguish a clock check from a data refresh.
+            var unpublished = new TodoItem { Id = "idle-probe", ListId = "inbox", Title = "未发布的测试任务", Due = now.AddYears(-1) };
+            planner.State.Tasks.Add(unpublished);
+            try
+            {
+                var watch = Stopwatch.StartNew();
+                for (int minute = 0; minute < 60; minute++)
+                    tick.Invoke(widget, new object[] { now.AddMinutes(minute) });
+                watch.Stop();
+                Check(ReferenceEquals(original, source.RootVisual) && !TextIn(source).Contains(unpublished.Title),
+                    "sixty idle minutes retain the tree and do not scan unpublished changes");
+                Console.WriteLine("60 idle minute boundaries with {0:N0} tasks on a live desktop host: {1:F2} ms.",
+                    planner.State.Tasks.Count - 1, watch.Elapsed.TotalMilliseconds);
+                Run("RefreshView");
+                Check(TextIn(source).Contains(unpublished.Title), "published agenda changes become visible");
+                var refreshed = source.RootVisual;
+                Run("RefreshView");
+                Check(ReferenceEquals(refreshed, source.RootVisual), "unchanged published preview keeps controls and scroll state");
+            }
+            finally { planner.State.Tasks.Remove(unpublished); Run("RefreshView"); }
+        }
+
+        static void VerifyDeadlineTransitions(Planner planner)
+        {
+            var tasks = planner.State.Tasks;
+            var lists = planner.State.Lists;
+            var options = planner.State.Options;
+            var day = new DateTime(2031, 12, 31);
+            var due = day.AddHours(12);
+            var source = FindWidget();
+            var tick = WidgetType.GetMethod("MaintainDesktop", BindingFlags.NonPublic | BindingFlags.Instance);
+            Action<DateTime> setClock = t => tick.Invoke(widget, new object[] { t });
+            try
+            {
+                planner.State.Options = new AppOptions { WidgetScope = "today" };
+                planner.State.Lists = new List<TodoList> { new TodoList { Id = "inbox", Title = "收集箱", Due = due, HasDueTime = true } };
+                planner.State.Tasks = new List<TodoItem> {
+                    new TodoItem { Id = "timed", ListId = "inbox", Title = "计时", Due = due, HasDueTime = true },
+                    new TodoItem { Id = "day", ListId = "inbox", Title = "全天", Due = day },
+                    new TodoItem { Id = "next", ListId = "inbox", Title = "新年", Due = day.AddDays(1), HasDueTime = true }
+                };
+                setClock(due.AddMinutes(-1));
+                var original = source.RootVisual;
+                TextIn(source);
+                var timed = Visuals(original).OfType<TextBlock>().Where(t => t.Text == "今天 12:00").ToList();
+                Check(timed.Count == 2, "both task and list deadline labels present");
+                setClock(due);
+                Check(timed.All(t => t.Text == "今天 12:00"), "the precise cutoff retains the existing strict overdue rule");
+                setClock(due.AddTicks(1));
+                Check(ReferenceEquals(original, source.RootVisual) && timed.All(t => t.Text == "已逾期 今天 12:00" &&
+                    t.FontWeight == FontWeights.Bold) && TextIn(source).Contains("今天 全天"), "only due timed labels update in place");
+                setClock(due.AddMinutes(-1));
+                Check(timed.All(t => t.Text == "今天 12:00" && t.FontWeight == FontWeights.Normal),
+                    "clock adjustment restores future deadlines in the same controls");
+                var tomorrow = day.AddDays(1);
+                setClock(tomorrow);
+                Check(!ReferenceEquals(original, source.RootVisual) && TextIn(source).Contains("2032 / 01") &&
+                    TextIn(source).Contains("新年") && !TextIn(source).Contains("计时") &&
+                    TextIn(source).Contains("今天 00:00"), "midnight advances heading, filter and all-day semantics");
+                setClock(tomorrow.AddSeconds(1));
+                Check(TextIn(source).Contains("已逾期 今天 00:00"), "midnight timed deadline changes after the exact boundary");
+            }
+            finally
+            {
+                planner.State.Tasks = tasks; planner.State.Lists = lists; planner.State.Options = options;
+                Run("RefreshView");
+            }
         }
 
         static void VerifyConstrainedLayout(FrameworkElement root, double zoom)
@@ -543,6 +648,11 @@ namespace Dayfold.Tests
         delegate bool MonitorVisitor(IntPtr monitor, IntPtr dc, ref RectPx bounds, IntPtr data);
         [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorVisitor visitor, IntPtr data);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr handle, uint flags);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr handle);
+        [DllImport("user32.dll")] static extern int GetWindowRgn(IntPtr handle, IntPtr region);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+        [DllImport("gdi32.dll")] static extern int GetRgnBox(IntPtr region, out RectPx rect);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr handle, out RectPx rect);

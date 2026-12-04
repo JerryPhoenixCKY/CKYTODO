@@ -8,6 +8,7 @@ if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET
 $refs = @('System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Windows.Forms') | ForEach-Object { '/r:' + (Join-Path $framework ($_ + '.dll')) }
 $refs += @('PresentationFramework','PresentationCore','WindowsBase','UIAutomationTypes','UIAutomationProvider') | ForEach-Object { '/r:' + (Join-Path $framework ('WPF\' + $_ + '.dll')) }
 $files = @(Get-ChildItem -LiteralPath $project -Filter '*.cs' -File | ForEach-Object FullName)
+$files += Join-Path $PSScriptRoot 'FrameworkTarget.cs'
 $resource = Join-Path $env:TEMP ('CKYTODO-' + [guid]::NewGuid().ToString('N') + '.resources')
 try {
     $writer = [Resources.ResourceWriter]::new($resource)

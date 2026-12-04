@@ -43,7 +43,11 @@ namespace Dayfold
         NativePoint dragMouse;
         NativeRect dragWindow;
         double screenX, screenY, lastScaleX, lastScaleY;
-        long renderedMinute = -1;
+        int regionWidth, regionHeight, regionRadius;
+        bool positioning, refreshPending;
+        Agenda renderedAgenda;
+        DateTime renderedAt, nextDeadline;
+        readonly Dictionary<TextBlock, Entry> timedLabels = new Dictionary<TextBlock, Entry>();
 
         public DesktopWidget(Planner app)
         {
@@ -52,7 +56,7 @@ namespace Dayfold
             screenY = app.State.WidgetY;
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromSeconds(3);
-            timer.Tick += delegate { MaintainDesktop(); };
+            timer.Tick += delegate { MaintainDesktop(DateTime.Now); };
         }
 
         public void SetVisible(bool visible)
@@ -61,7 +65,7 @@ namespace Dayfold
             requested = visible;
             if (visible)
             {
-                MaintainDesktop();
+                MaintainDesktop(DateTime.Now);
                 if (requested && !stopped) timer.Start();
             }
             else
@@ -85,7 +89,8 @@ namespace Dayfold
             preferredMonitor = IntPtr.Zero;
             screenX = app.State.WidgetX;
             screenY = app.State.WidgetY;
-            RefreshView();
+            if (refreshPending || card == null) RefreshView();
+            else PositionCard(true);
         }
 
         public void RevealOnCurrentDisplay()
@@ -143,12 +148,17 @@ namespace Dayfold
             dateLine = null;
             headerGrip = null;
             openButton = null;
+            renderedAgenda = null;
+            timedLabels.Clear();
+            refreshPending = false;
             desktop = IntPtr.Zero;
             ownedPopup = false;
             lastScaleX = lastScaleY = 0;
+            regionWidth = regionHeight = regionRadius = 0;
             if (previous != null)
             {
                 previous.Disposed -= SourceDisposed;
+                previous.DpiChanged -= SourceDpiChanged;
                 if (!previous.IsDisposed) previous.Dispose();
             }
         }
@@ -163,7 +173,7 @@ namespace Dayfold
             ReleaseWindow();
         }
 
-        void MaintainDesktop()
+        void MaintainDesktop(DateTime now)
         {
             if (!requested || stopped || timer.Dispatcher.HasShutdownStarted) return;
             if (source == null || source.IsDisposed || source.CompositionTarget == null || !IsWindow(desktop) ||
@@ -198,6 +208,7 @@ namespace Dayfold
                     p.HwndSourceHook = WidgetProc;
                     source = new HwndSource(p);
                     source.Disposed += SourceDisposed;
+                    source.DpiChanged += SourceDpiChanged;
                     // Explorer may have destroyed the owner during CreateWindowEx.
                     if (source.IsDisposed || source.CompositionTarget == null || !IsWindow(source.Handle) ||
                         GetParent(source.Handle) != desktop)
@@ -216,11 +227,18 @@ namespace Dayfold
                 return;
             }
             if (dragging || resize != null) return;
-            if (DateTime.Now.Ticks / TimeSpan.TicksPerMinute != renderedMinute) RefreshView();
-            else
-            {
-                PositionCard(false);
-            }
+            RefreshClock(now);
+            PositionCard(false);
+        }
+
+        void SourceDpiChanged(object sender, HwndDpiChangedEventArgs args)
+        {
+            // WPF applies the new device transform after this event returns.
+            // A move we initiated reconciles synchronously in PositionCard.
+            if (!positioning && !stopped && !timer.Dispatcher.HasShutdownStarted)
+                timer.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate {
+                    if (sender == source) PositionCard(true);
+                }));
         }
 
         static bool RequiresDesktopPopup(IntPtr host)
@@ -326,6 +344,12 @@ namespace Dayfold
                 Preview.Insert(index, entry);
                 if (Preview.Count > rowLimit) Preview.RemoveAt(rowLimit);
             }
+
+            public bool Matches(Agenda other)
+            {
+                return other != null && Count == other.Count && Heading == other.Heading &&
+                    IsFiltered == other.IsFiltered && DueDays.SetEquals(other.DueDays) && Preview.SequenceEqual(other.Preview);
+            }
         }
 
         Agenda Entries(DateTime now)
@@ -352,10 +376,46 @@ namespace Dayfold
         {
             if (!requested || stopped || timer.Dispatcher.HasShutdownStarted ||
                 source == null || source.IsDisposed || source.CompositionTarget == null) return;
-            if (dragging || resize != null) return;
-            DateTime now = DateTime.Now;
-            renderedMinute = now.Ticks / TimeSpan.TicksPerMinute;
+            if (dragging || resize != null) { refreshPending = true; return; }
+            RefreshAgenda(DateTime.Now);
+        }
+
+        void RefreshClock(DateTime now)
+        {
+            if (now.Date != renderedAt.Date) { RefreshAgenda(now); return; }
+            if (now < renderedAt || now > nextDeadline)
+            {
+                nextDeadline = DateTime.MaxValue;
+                foreach (var pair in timedLabels)
+                {
+                    var entry = pair.Value;
+                    bool late = entry.IsOverdue(now);
+                    if (late != entry.IsOverdue(renderedAt))
+                    {
+                        pair.Key.Text = Deadline(entry, now);
+                        pair.Key.Foreground = late ? Overdue : Quiet;
+                        pair.Key.FontWeight = late ? FontWeights.Bold : FontWeights.Normal;
+                    }
+                    if (!late && entry.Due.Value < nextDeadline) nextDeadline = entry.Due.Value;
+                }
+            }
+            renderedAt = now;
+        }
+
+        void RefreshAgenda(DateTime now)
+        {
+            refreshPending = false;
             var entries = Entries(now);
+            if (renderedAt.Date == now.Date && entries.Matches(renderedAgenda))
+            {
+                RefreshClock(now);
+                PositionCard(false);
+                return;
+            }
+            renderedAgenda = entries;
+            renderedAt = now;
+            nextDeadline = DateTime.MaxValue;
+            timedLabels.Clear();
             var stack = new DockPanel();
             var header = BuildHeader(now, entries.DueDays);
             agendaHeading = new StackPanel();
@@ -409,6 +469,7 @@ namespace Dayfold
                 CornerRadius = new CornerRadius(4), Child = face,
                 UseLayoutRounding = true, SnapsToDevicePixels = true };
             card.Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+            TextOptions.SetTextFormattingMode(card, TextFormattingMode.Display);
             card.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, Brand.Font);
             source.RootVisual = card;
             PositionCard(true);
@@ -489,11 +550,8 @@ namespace Dayfold
                 dragging = false;
                 if (requested && !stopped && !timer.Dispatcher.HasShutdownStarted)
                 {
-                    // Saving can replace the entire tree through app.Changed,
-                    // while loss of capture can also occur without movement.
-                    var before = card;
                     app.SaveWidgetPosition(screenX, screenY);
-                    if (ReferenceEquals(before, card)) RefreshView();
+                    if (refreshPending) RefreshView();
                 }
             };
             return header;
@@ -605,6 +663,11 @@ namespace Dayfold
             bool late = entry.IsOverdue(now);
             var when = Label(Deadline(entry, now), 10.8, late ? Overdue : Quiet,
                 late ? FontWeights.Bold : FontWeights.Normal);
+            if (entry.Timed && entry.Due.HasValue && entry.Due.Value.Date == now.Date)
+            {
+                timedLabels.Add(when, entry);
+                if (!late && entry.Due.Value < nextDeadline) nextDeadline = entry.Due.Value;
+            }
             DockPanel.SetDock(when, Dock.Left);
             meta.Children.Add(when);
             var dot = new Border { Width = 5, Height = 5, Background = ListBrush(entry.Color),
@@ -779,7 +842,6 @@ namespace Dayfold
             resize = null;
             if (s == null || !requested || stopped || timer.Dispatcher.HasShutdownStarted) return;
             var options = app.State.Options;
-            var original = card;
             bool saved = false;
             if (!canceled && options.WidgetWidthDip == s.SavedWidth && options.WidgetHeightDip == s.SavedHeight &&
                 options.FontScalePercent == s.FontScale && (s.Width != s.SavedWidth || s.Height != s.SavedHeight))
@@ -789,10 +851,28 @@ namespace Dayfold
                 saved = app.UpdateOptions(next => { next.WidgetWidthDip = s.Width; next.WidgetHeightDip = s.Height; });
             }
             if (!saved) { screenX = s.Bounds.Left; screenY = s.Bounds.Top; }
-            if (ReferenceEquals(original, card)) RefreshView();
+            if (refreshPending) RefreshView();
+            else PositionCard(false);
         }
 
         void PositionCard(bool measure)
+        {
+            var current = source;
+            if (positioning || current == null || current.IsDisposed || current.CompositionTarget == null) return;
+            positioning = true;
+            try
+            {
+                var device = current.CompositionTarget.TransformToDevice;
+                ApplyPosition(measure);
+                // SetWindowPos may synchronously deliver WM_DPICHANGED. WPF changes its
+                // transform and applies the suggested (scaled) rectangle before returning.
+                if (source == current && !current.IsDisposed && current.CompositionTarget != null &&
+                    current.CompositionTarget.TransformToDevice != device) ApplyPosition(true);
+            }
+            finally { positioning = false; }
+        }
+
+        void ApplyPosition(bool measure)
         {
             var current = source;
             if (!requested || stopped || current == null || current.IsDisposed || card == null) return;
@@ -887,13 +967,26 @@ namespace Dayfold
                 if (!ScreenToClient(desktop, ref client)) return;
                 reposition = GetWindow(handle, 3) != IntPtr.Zero;
             }
-            if (measure || prev.Left != x || prev.Top != y || reposition || !IsWindowVisible(handle))
-                SetWindowPos(handle, preceding, client.X, client.Y, width, height, 0x0010 | 0x0040 | 0x0200);
-            if (measure && current == source && !current.IsDisposed && IsWindow(handle))
+            bool move = prev.Left != x || prev.Top != y;
+            bool size = width != prev.Right - prev.Left || height != prev.Bottom - prev.Top;
+            bool show = !IsWindowVisible(handle);
+            if (move || size || reposition || show)
             {
-                int radius = (int)Math.Round(8 * scaleX);
+                uint flags = 0x0010 | 0x0200; // NOACTIVATE, NOOWNERZORDER
+                if (!move) flags |= 0x0002; // NOMOVE
+                if (!size) flags |= 0x0001; // NOSIZE
+                if (!reposition) flags |= 0x0004; // NOZORDER
+                if (show) flags |= 0x0040; // SHOWWINDOW
+                if (!SetWindowPos(handle, preceding, client.X, client.Y, width, height, flags)) return;
+            }
+            int radius = (int)Math.Round(8 * scaleX);
+            if ((width != regionWidth || height != regionHeight || radius != regionRadius) &&
+                current == source && !current.IsDisposed && IsWindow(handle))
+            {
                 IntPtr region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius);
-                if (region != IntPtr.Zero && SetWindowRgn(handle, region, true) == 0) DeleteObject(region);
+                if (region == IntPtr.Zero) return;
+                if (SetWindowRgn(handle, region, true) == 0) DeleteObject(region);
+                else { regionWidth = width; regionHeight = height; regionRadius = radius; }
             }
         }
 

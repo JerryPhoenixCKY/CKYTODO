@@ -111,6 +111,8 @@ namespace Dayfold
             var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
             caption.Children.Add(new TextBlock { Text = label, Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
             if (!String.IsNullOrEmpty(help)) caption.Children.Add(new TextBlock { Text = help, Foreground = DialogTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
@@ -147,6 +149,17 @@ namespace Dayfold
                 sync();
             };
             row.Children.Add(caption); Grid.SetColumn(box, 1); row.Children.Add(box); body.Children.Add(row);
+            bool stacked = false;
+            row.SizeChanged += delegate {
+                bool narrow = row.ActualWidth < 310;
+                if (narrow == stacked) return;
+                stacked = narrow;
+                Grid.SetColumnSpan(caption, narrow ? 2 : 1);
+                Grid.SetColumnSpan(box, narrow ? 2 : 1);
+                Grid.SetColumn(box, narrow ? 0 : 1);
+                Grid.SetRow(box, narrow ? 1 : 0);
+                caption.Margin = narrow ? new Thickness(0, 1, 0, 5) : new Thickness(0, 2, 10, 2);
+            };
             return sync;
         }
     }

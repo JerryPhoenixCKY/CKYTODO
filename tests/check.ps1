@@ -8,9 +8,9 @@ $scratch = Join-Path $env:TEMP ('DayfoldCheck-' + [guid]::NewGuid().ToString('N'
 [void](New-Item -ItemType Directory -Path $scratch)
 try {
     Copy-Item -LiteralPath (Join-Path $project 'release\CKYTODO.exe') -Destination $scratch
-    foreach($name in @('ModelChecks','DesktopFlow','WidgetChecks','PreferencesFlow','SidebarFlow','TypingFlow')) {
+    foreach($name in @('ModelChecks','DisplayChecks','MainWindowFlow','DesktopFlow','WidgetChecks','PreferencesFlow','SidebarFlow','TypingFlow')) {
         $out = Join-Path $scratch ($name + '.exe')
-        & $compiler /nologo /codepage:65001 /langversion:5 "/out:$out" "/win32manifest:$project\build\app.manifest" "/r:$scratch\CKYTODO.exe" "/r:$framework\System.Xaml.dll" @refs (Join-Path $PSScriptRoot ($name + '.cs'))
+        & $compiler /nologo /codepage:65001 /langversion:5 "/out:$out" "/win32manifest:$project\build\app.manifest" "/r:$scratch\CKYTODO.exe" "/r:$framework\System.Xaml.dll" @refs (Join-Path $project 'build\FrameworkTarget.cs') (Join-Path $PSScriptRoot ($name + '.cs'))
         if ($LASTEXITCODE) { throw "$name did not compile" }
         & $out
         if ($LASTEXITCODE) { throw "$name failed" }

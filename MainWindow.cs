@@ -9,19 +9,19 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace Dayfold
 {
-    public sealed class MainWindow : Window
+    public sealed partial class MainWindow : Window
     {
         const string Ink = "#241637", Soft = "#584A6B", Muted = "#6E607C", Rule = "#BCACC9";
         const string Paper = "#F7F3FF", White = "#FFFFFF", Side = "#302044", Violet = Brand.Accent, Link = "#563193", Lavender = "#E4D7FC", Lime = "#DCFA86", Urgent = "#A32650";
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
         static readonly string[] Week = { "日", "一", "二", "三", "四", "五", "六" };
         static readonly Dictionary<string, Brush> BrushesByColor = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, Geometry> Geometries = new Dictionary<string, Geometry>();
         static readonly Style PageScroll = ScrollStyle("#B3A0C1"), SideScroll = ScrollStyle("#826D94");
         static readonly ControlTemplate ButtonSkin = (ControlTemplate)XamlReader.Parse(
             "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Border x:Name='frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='3'><Grid><ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/><Border x:Name='tint' CornerRadius='3' IsHitTestVisible='False'/></Grid></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='tint' Property='Background' Value='#187C58B2'/></Trigger><Trigger Property='IsPressed' Value='True'><Setter TargetName='tint' Property='Background' Value='#357C58B2'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='frame' Property='BorderBrush' Value='#9B66EA'/><Setter TargetName='frame' Property='BorderThickness' Value='1'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
@@ -36,7 +36,10 @@ namespace Dayfold
         readonly Button clearSearch;
         readonly ColumnDefinition sideWidth = new ColumnDefinition();
         readonly DispatcherTimer clock = new DispatcherTimer();
+        DispatcherOperation searchRefresh;
         readonly Dictionary<string, int> pageNumbers = new Dictionary<string, int>();
+        readonly Dictionary<string, Action<bool>> workspaceSelection = new Dictionary<string, Action<bool>>();
+        readonly Dictionary<string, Action<bool>> listSelection = new Dictionary<string, Action<bool>>();
         int listPage;
         ScrollViewer contentScroll, listScroll;
         FrameworkElement agendaHeading;
@@ -45,8 +48,10 @@ namespace Dayfold
         DateTime? nextDeadline;
         string view, listId, sort, configuredSort;
         bool compact, narrow, navExpanded, rebuilding, refreshAfterEditor;
-        List<Entry> entries = new List<Entry>();
-        Dictionary<DateTime, List<Entry>> dated = new Dictionary<DateTime, List<Entry>>();
+        bool sidebarExpanded;
+        FrameworkElement aside;
+        DateTime asideMonth;
+        bool asideSundayFirst;
 
         sealed class Entry
         {
@@ -56,7 +61,7 @@ namespace Dayfold
             public string Color { get { return List == null || String.IsNullOrEmpty(List.Color) ? "#8877A9" : List.Color; } }
             public DateTime? Due { get { return Task == null ? List.Due : Task.Due; } }
             public bool Timed { get { return Task == null ? List.Timed : Task.Timed; } }
-            public bool Overdue { get { return !Done && Due.HasValue && (Timed ? Due.Value <= DateTime.Now : Due.Value.Date < DateTime.Today); } }
+            public bool Overdue;
             public bool Done { get { return Task != null && Task.Done; } }
         }
 
@@ -67,10 +72,12 @@ namespace Dayfold
             view = options.StartView;
             sort = configuredSort = options.TaskSort;
             Title = "CKYTODO";
-            Width = Math.Min(1250, SystemParameters.WorkArea.Width);
-            Height = Math.Min(840, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(680, SystemParameters.WorkArea.Width);
-            MinHeight = Math.Min(510, SystemParameters.WorkArea.Height);
+            var workArea = WindowWorkArea.For(this);
+            Width = Math.Min(1250, workArea.Width); Height = Math.Min(840, workArea.Height);
+            Action<Size> setMinimums = area => {
+                MinWidth = Math.Min(680, area.Width); MinHeight = Math.Min(510, area.Height);
+            };
+            setMinimums(workArea); WindowWorkArea.Track(this, setMinimums);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = Brand.Font;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
@@ -120,8 +127,16 @@ namespace Dayfold
             input.Children.Add(hint);
             input.Children.Add(search);
             clearSearch = Btn(Glyph("close", Muted, 12), delegate { search.Clear(); search.Focus(); }, "清空搜索");
+            clearSearch.Visibility = Visibility.Hidden;
             Put(searchGrid, clearSearch, 0, 2);
-            search.TextChanged += delegate { RefreshView(); };
+            search.TextChanged += delegate {
+                hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                clearSearch.Visibility = search.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
+                if (app.State.Tasks.Count < 250) { RefreshView(); return; }
+                if (searchRefresh == null) searchRefresh = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate {
+                    searchRefresh = null; RefreshView();
+                }));
+            };
             var add = ActionButton("plus", "新建任务", delegate { NewTask(); }, true);
             add.ToolTip = "新建任务  Ctrl+N";
             Put(commands, add, 0, 2);
@@ -130,7 +145,7 @@ namespace Dayfold
                 if (shell.ActualWidth > 0 && (compact != (shell.ActualWidth < 940) || narrow != (shell.ActualWidth < 610))) RefreshView();
             };
             PreviewKeyDown += OnKey;
-            app.Changed += delegate { RefreshView(); };
+            app.Changed += RefreshView;
             clock.Interval = TimeSpan.FromMinutes(1);
             clock.Tick += delegate {
                 if (lastToday == DateTime.Today) { if (nextDeadline.HasValue && nextDeadline <= DateTime.Now) RefreshView(); return; }
@@ -138,7 +153,7 @@ namespace Dayfold
                 lastToday = DateTime.Today; RefreshView();
             };
             clock.Start();
-            Closed += delegate { clock.Stop(); };
+            Closed += delegate { clock.Stop(); app.Changed -= RefreshView; if (searchRefresh != null) searchRefresh.Abort(); };
             RefreshView();
         }
 
@@ -165,10 +180,13 @@ namespace Dayfold
             return new Border { Background = B(color), CornerRadius = new CornerRadius(radius), BorderBrush = line == null ? null : B(line),
                 BorderThickness = stroke ?? new Thickness(0) };
         }
-        static DropShadowEffect HardShadow(double distance)
+        static Geometry GeometryFor(string path)
         {
-            var effect = new DropShadowEffect { Color = (Color)ColorConverter.ConvertFromString(Ink), Direction = 315, Opacity = 1, BlurRadius = 0, ShadowDepth = distance * Math.Sqrt(2) };
-            effect.Freeze(); return effect;
+            Geometry geometry;
+            if (!Geometries.TryGetValue(path, out geometry)) {
+                geometry = Geometry.Parse(path); geometry.Freeze(); Geometries[path] = geometry;
+            }
+            return geometry;
         }
         static Border ShadowBox(Border face, double offset)
         {
@@ -183,7 +201,7 @@ namespace Dayfold
         }
         static Path Shape(string geometry, string fill, string stroke = null, double weight = 1)
         {
-            return new Path { Data = Geometry.Parse(geometry), Fill = fill == null ? null : B(fill), Stroke = stroke == null ? null : B(stroke), StrokeThickness = weight, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+            return new Path { Data = GeometryFor(geometry), Fill = fill == null ? null : B(fill), Stroke = stroke == null ? null : B(stroke), StrokeThickness = weight, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         }
         static ColumnDefinition Star() { return new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }; }
         static Grid Columns(params double[] widths)
@@ -232,7 +250,6 @@ namespace Dayfold
             button.Background = B(primary ? Violet : White);
             button.BorderBrush = B(Ink);
             button.BorderThickness = new Thickness(primary ? 1.7 : 1.2); button.Padding = new Thickness(12, 7, 12, 7);
-            if (primary) button.Effect = HardShadow(3);
             return button;
         }
         static Viewbox Glyph(string key, string color, double size)
@@ -261,7 +278,7 @@ namespace Dayfold
                 default: geometry = "M5 5 H19 V19 H5 Z"; break;
             }
             var canvas = new Canvas { Width = 24, Height = 24 };
-            canvas.Children.Add(new Path { Data = Geometry.Parse(geometry), Stroke = B(color), StrokeThickness = 1.65,
+            canvas.Children.Add(new Path { Data = GeometryFor(geometry), Stroke = B(color), StrokeThickness = 1.65,
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
             return new Viewbox { Child = canvas, Height = size, Width = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         }
@@ -293,7 +310,10 @@ namespace Dayfold
         void Go(string target, string id = null)
         {
             view = target; listId = id; navExpanded = false;
-            if (search.Text.Length > 0) search.Clear(); else RefreshView();
+            if (search.Text.Length > 0) {
+                search.Clear();
+                if (searchRefresh != null) RefreshView();
+            } else RefreshView();
         }
         void SelectDate(DateTime date)
         {
@@ -321,6 +341,7 @@ namespace Dayfold
             if (app.IsEditingItem) { refreshAfterEditor = true; return; }
             if (sidebarDrag.DeferRefresh()) return;
             if (rebuilding) return;
+            if (searchRefresh != null) { searchRefresh.Abort(); searchRefresh = null; }
             refreshAfterEditor = false;
             rebuilding = true;
             try
@@ -331,34 +352,38 @@ namespace Dayfold
                 double available = host == null ? 0 : host.ActualWidth;
                 if (available <= 0) available = ActualWidth > 0 ? ActualWidth : Width;
                 available /= factor;
+                bool newIndex = UpdateIndex(DateTime.Now);
+                bool sidebarLayoutChanged = compact != (available < 940) || narrow != (available < 610);
                 compact = available < 940; narrow = available < 610;
                 if (!narrow) navExpanded = false;
+                if (newIndex) aside = null;
                 string savedSort = options.TaskSort;
                 if (configuredSort != savedSort) { sort = configuredSort = savedSort; pageNumbers.Clear(); }
-                double navOffset = listScroll == null ? 0 : listScroll.VerticalOffset;
-                if (view == "list" && !app.State.Lists.Any(l => l.Id == listId)) { view = "all"; listId = null; }
+                if (view == "list" && (listId == null || !listsById.ContainsKey(listId))) { view = "all"; listId = null; }
                 string query = search.Text.Trim();
                 string pageKey = view + "|" + listId + "|" + query + "|" + (view == "calendar" ? month.ToString("yyyyMM") : "");
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
                 if (lastPageKey != pageKey) pageNumbers.Clear();
                 lastPageKey = pageKey; agendaHeading = null;
-                var lists = app.State.Lists.ToDictionary(l => l.Id);
-                entries = app.State.Tasks.Select(t => new Entry { Task = t, List = lists.ContainsKey(t.ListId ?? "") ? lists[t.ListId] : null })
-                    .Concat(app.State.Lists.Where(l => l.Due.HasValue).Select(l => new Entry { List = l })).ToList();
-                dated = entries.Where(e => e.Due.HasValue && (options.CalendarCompleted || !e.Done) && (options.CalendarListDeadlines || e.Task != null))
-                    .OrderBy(e => e.Done).ThenBy(e => e.Due).ThenBy(e => e.Task == null ? 0 : 1).ThenBy(e => e.Title)
-                    .GroupBy(e => e.Due.Value.Date).ToDictionary(g => g.Key, g => g.ToList());
-                nextDeadline = entries.Where(e => e.Timed && !e.Done && e.Due > DateTime.Now).Select(e => e.Due).Min();
                 sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 195);
                 Grid.SetColumnSpan(sideFrame, navExpanded ? 2 : 1);
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
                 sideFrame.Width = navExpanded ? 185 : Double.NaN;
                 shade.Visibility = navExpanded ? Visibility.Visible : Visibility.Collapsed;
-                BuildSidebar();
-                if (navOffset > 0 && listScroll != null) listScroll.ScrollToVerticalOffset(navOffset);
-                hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                clearSearch.Visibility = search.Text.Length == 0 ? Visibility.Hidden : Visibility.Visible;
-                page.Children.Clear(); page.ColumnDefinitions.Clear();
+                if (newIndex || sidebarLayoutChanged || sidebarExpanded != navExpanded) {
+                    double navOffset = listScroll == null ? 0 : listScroll.VerticalOffset;
+                    sidebarExpanded = navExpanded; BuildSidebar();
+                    if (navOffset > 0 && listScroll != null) listScroll.ScrollToVerticalOffset(navOffset);
+                } else {
+                    foreach (var pair in workspaceSelection) pair.Value(query.Length == 0 && pair.Key == view);
+                    foreach (var pair in listSelection) pair.Value(query.Length == 0 && view == "list" && pair.Key == listId);
+                }
+                if (page.ColumnDefinitions.Count == 0) page.ColumnDefinitions.Add(Star());
+                if (compact && page.ColumnDefinitions.Count > 1) page.ColumnDefinitions.RemoveAt(1);
+                if (!compact && page.ColumnDefinitions.Count == 1) page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(258) });
+                bool keepAside = !compact && (view != "calendar" || query.Length > 0) && asideMonth == month && asideSundayFirst == options.SundayFirst;
+                for (int i = page.Children.Count - 1; i >= 0; i--)
+                    if (!keepAside || page.Children[i] != aside) page.Children.RemoveAt(i);
                 if (query.Length == 0 && view == "calendar") BuildCalendarPage(); else BuildTasksPage(query);
                 if (offset > 0) contentScroll.ScrollToVerticalOffset(offset);
             }
@@ -372,6 +397,7 @@ namespace Dayfold
 
         void BuildSidebar()
         {
+            workspaceSelection.Clear(); listSelection.Clear();
             sidebarDrag.SetPageNavigation(null, null);
             sidebarDrag.Scroll = null;
             sidebar.Children.Clear(); sidebar.LastChildFill = true;
@@ -426,18 +452,19 @@ namespace Dayfold
                     case "calendar": title = "日历"; break;
                     default: continue;
                 }
-                int? count = id == "calendar" ? (int?)null : Filter(id, "").Count(e => e.Task != null);
-                menu.Children.Add(sidebarDrag.Row(Nav(id, title, active && view == id, count, delegate { Go(id); }), true, id));
+                int? count = id == "calendar" ? (int?)null : workspaceCounts[id];
+                menu.Children.Add(sidebarDrag.Row(Nav(id, title, active && view == id, count, delegate { Go(id); }, null, paint => workspaceSelection[id] = paint), true, id));
             }
             menu.Children.Add(Line(new Thickness(6, 16, 6, 13), "#604D72"));
             var listTitle = Columns(-1, 28); listTitle.Margin = new Thickness(0, 0, 0, 5);
             listTitle.Children.Add(SideLabel("我的清单"));
             Put(listTitle, Btn(Glyph("plus", Lavender, 14), delegate { app.EditList(); }, "新建清单  Ctrl+Shift+N"), 0, 1); menu.Children.Add(listTitle);
-            var counts = app.State.Tasks.Where(t => !t.Done).GroupBy(t => t.ListId).ToDictionary(g => g.Key, g => g.Count());
             Paged(menu, app.State.Lists.Count, "清单导航", 30, delegate(Panel parent, int start, int end) {
+                listSelection.Clear();
                 for (int i = start; i < end; i++) {
-                    var l = app.State.Lists[i]; int count; counts.TryGetValue(l.Id, out count);
-                    parent.Children.Add(sidebarDrag.Row(Nav(null, l.Title, active && view == "list" && l.Id == listId, count, delegate { Go("list", l.Id); }, l.Color), false, l.Id));
+                    var l = app.State.Lists[i]; int count = tasksByList[l.Id].Count(e => !e.Done);
+                    parent.Children.Add(sidebarDrag.Row(Nav(null, l.Title, search.Text.Trim().Length == 0 && view == "list" && l.Id == listId, count,
+                        delegate { Go("list", l.Id); }, l.Color, paint => listSelection[l.Id] = paint), false, l.Id));
                 }
             }, true);
             listScroll = Scroll(menu, true); sidebar.Children.Add(listScroll); sidebarDrag.Scroll = listScroll;
@@ -450,56 +477,46 @@ namespace Dayfold
         {
             var line = Surface(color, 0); line.Height = 1; line.Margin = margin; return line;
         }
-        Button Nav(string glyph, string title, bool current, int? count, Action action, string color = null)
+        Button Nav(string glyph, string title, bool current, int? count, Action action, string color = null, Action<Action<bool>> register = null)
         {
-            var node = Columns(27, -1, -2);
-            if (glyph != null) node.Children.Add(Glyph(glyph, current ? Ink : "#D8C9EB", 17));
-            else { var swatch = Surface(color ?? "#8877A9", 2, current ? Ink : "#D6C6E1", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
-            Put(node, Text(title, 13, current ? Ink : "#F6F2FC", current), 0, 1);
-            if (count.GetValueOrDefault() > 0)
-            {
-                var n = Number(count.Value.ToString(), 12, current ? White : "#D5C1E8", true);
-                var badge = Surface(current ? Ink : "#493458", 3); badge.Padding = new Thickness(5, 0, 5, 0); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
-            }
-            var btn = Btn(node, action, title); btn.Padding = new Thickness(5, 0, 5, 0); btn.Height = 36;
-            btn.Margin = new Thickness(0, 1, 0, 1); if (current) { btn.Background = B(Lavender); btn.BorderBrush = B(Ink); btn.BorderThickness = new Thickness(1); } return btn;
-        }
-        IEnumerable<Entry> Filter(string target, string query)
-        {
-            DateTime now = DateTime.Today;
-            if (query.Length > 0)
-            {
-                var tasks = entries.Where(e => e.Task != null && (Has(e.Title, query) || Has(e.Task.Notes, query) || Has(e.Task.Tags, query) || (e.List != null && Has(e.List.Title, query))));
-                return tasks.Concat(app.State.Lists.Where(l => Has(l.Title, query)).Select(l => new Entry { List = l }));
-            }
-            switch (target)
-            {
-                case "today": return entries.Where(e => e.Due.HasValue && (e.Due.Value.Date == now || (!e.Done && e.Task != null && e.Due.Value.Date < now)));
-                case "upcoming": return entries.Where(e => !e.Done && e.Due >= now && e.Due < now.AddDays(7));
-                case "important": return entries.Where(e => e.Task != null && !e.Done && e.Task.Priority > 0);
-                case "completed": return entries.Where(e => e.Done);
-                case "list": return entries.Where(e => e.Task != null && e.Task.ListId == listId);
-                default: return entries.Where(e => e.Task != null);
-            }
+            var btn = Btn(null, action, title); btn.Padding = new Thickness(5, 0, 5, 0); btn.Height = 36;
+            btn.Margin = new Thickness(0, 1, 0, 1);
+            bool? painted = null;
+            Action<bool> paint = delegate(bool selectedRow) {
+                if (painted == selectedRow) return;
+                painted = selectedRow;
+                var node = Columns(27, -1, -2);
+                if (glyph != null) node.Children.Add(Glyph(glyph, selectedRow ? Ink : "#D8C9EB", 17));
+                else { var swatch = Surface(color ?? "#8877A9", 2, selectedRow ? Ink : "#D6C6E1", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
+                Put(node, Text(title, 13, selectedRow ? Ink : "#F6F2FC", selectedRow), 0, 1);
+                if (count.GetValueOrDefault() > 0) {
+                    var n = Number(count.Value.ToString(), 12, selectedRow ? White : "#D5C1E8", true);
+                    var badge = Surface(selectedRow ? Ink : "#493458", 3); badge.Padding = new Thickness(5, 0, 5, 0); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
+                }
+                btn.Content = node; btn.Background = selectedRow ? B(Lavender) : Brushes.Transparent;
+                btn.BorderBrush = selectedRow ? B(Ink) : null; btn.BorderThickness = new Thickness(selectedRow ? 1 : 0);
+            };
+            paint(current); if (register != null) register(paint); return btn;
         }
         void BuildTasksPage(string query)
         {
-            page.ColumnDefinitions.Add(Star());
-            if (!compact) page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(258) });
             var body = new StackPanel { Margin = new Thickness(compact ? 19 : 27, 20, compact ? 19 : 26, 24) };
             contentScroll = Scroll(body); page.Children.Add(contentScroll);
-            var list = app.State.Lists.FirstOrDefault(l => l.Id == listId);
+            TodoList list = null; if (listId != null) listsById.TryGetValue(listId, out list);
             string title = query.Length > 0 ? "搜索结果" : view == "list" && list != null ? list.Title :
                 view == "today" ? "今日待办" : view == "upcoming" ? "未来七天" : view == "important" ? "重要任务" : view == "completed" ? "已完成" : "全部任务";
-            var records = Filter(view, query).ToList();
-            var heading = Columns(-1, -2); heading.Children.Add(Text(title, 33, Ink, true));
+            var records = GetTaskPage(query);
+            var heading = Columns(-1, -2); var headline = Text(title, 33, Ink, true);
+            if (view == "list") { headline.TextWrapping = TextWrapping.Wrap; headline.TextTrimming = TextTrimming.None; }
+            heading.Children.Add(headline);
             if (view == "list" && list != null && query.Length == 0) Put(heading, ActionButton("edit", "编辑清单", delegate { app.EditList(list.Id); }), 0, 1);
             body.Children.Add(heading);
             string caption = query.Length > 0 ? "“" + query + "”  ·  " + records.Count + " 项结果" :
                 view == "today" ? DateTime.Today.ToString("yyyy年M月d日", Chinese) + "  ·  " + Weekday(DateTime.Today) :
                 view == "upcoming" ? DateTime.Today.ToString("M月d日") + " 至 " + DateTime.Today.AddDays(6).ToString("M月d日") :
                 view == "list" && list != null && list.Due.HasValue ? "清单截止  ·  " + DueLabel(list.Due, list.Timed) : records.Count + " 项任务";
-            var subtitle = Text(caption, 13, Soft); subtitle.Margin = new Thickness(0, 4, 0, 20); body.Children.Add(subtitle);
+            var subtitle = Text(caption, 13, Soft); subtitle.TextWrapping = TextWrapping.Wrap; subtitle.TextTrimming = TextTrimming.None;
+            subtitle.Margin = new Thickness(0, 4, 0, 20); body.Children.Add(subtitle);
             if (view == "today" && query.Length == 0) body.Children.Add(DayCard());
 
             var toolsRow = Columns(-1, -2); toolsRow.Margin = new Thickness(0, view == "today" && query.Length == 0 ? 18 : 4, 0, 8);
@@ -519,17 +536,14 @@ namespace Dayfold
                 body.Children.Add(Empty(message, query.Length > 0 ? "清空搜索" : view == "completed" || view == "important" ? "查看全部任务" : "添加任务",
                     delegate { if (query.Length > 0) search.Clear(); else if (view == "completed" || view == "important") Go("all"); else NewTask(); }));
             }
-            else
-            {
-                IEnumerable<Entry> ordered = (sort == "priority" ? records.OrderByDescending(e => e.Task == null ? 0 : e.Task.Priority).ThenBy(e => e.Due ?? DateTime.MaxValue) :
-                    sort == "created" ? records.OrderByDescending(e => e.Task == null ? DateTime.MinValue : e.Task.Created) :
-                    records.OrderBy(e => e.Due ?? DateTime.MaxValue).ThenByDescending(e => e.Task == null ? 0 : e.Task.Priority)).ToList();
-                if (query.Length > 0) { AddSection(body, "清单", ordered.Where(e => e.Task == null)); AddSection(body, "待办任务", ordered.Where(e => e.Task != null && !e.Done)); AddSection(body, "已完成", ordered.Where(e => e.Done)); }
-                else if (view == "today") { AddSection(body, "已逾期", ordered.Where(e => e.Overdue)); AddSection(body, "今天截止", ordered.Where(e => !e.Done && !e.Overdue)); AddSection(body, "已完成", ordered.Where(e => e.Done)); }
-                else if (view == "list" || view == "all") { AddSection(body, "待完成", ordered.Where(e => !e.Done)); AddSection(body, "已完成", ordered.Where(e => e.Done)); }
-                else AddSection(body, null, ordered);
+            else foreach (var section in records.Sections) AddSection(body, section.Title, section.Rows);
+            if (!compact) {
+                bool sunday = app.State.Options.SundayFirst;
+                if (aside == null || asideMonth != month || asideSundayFirst != sunday) {
+                    aside = BuildAside(); asideMonth = month; asideSundayFirst = sunday;
+                }
+                if (aside.Parent == null) Put(page, aside, 0, 1);
             }
-            if (!compact) Put(page, BuildAside(), 0, 1);
         }
         Border DayCard()
         {
@@ -538,21 +552,28 @@ namespace Dayfold
             var art = new Viewbox { Child = CalendarArt(), Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Right,
                 MaxWidth = 267, Height = 147, Margin = new Thickness(0, 0, 9, 0), IsHitTestVisible = false };
             Put(layers, art, 0, 1);
-            var today = entries.Where(e => e.Task != null && e.Due.HasValue && e.Due.Value.Date == DateTime.Today).ToList();
-            int finished = today.Count(e => e.Done);
-            int percentage = today.Count == 0 ? 0 : (int)Math.Round(finished * 100.0 / today.Count);
+            int finished = todayDone;
+            int percentage = todayTotal == 0 ? 0 : (int)Math.Round(finished * 100.0 / todayTotal);
             var copy = new StackPanel { Margin = new Thickness(19, 8, 0, 8), VerticalAlignment = VerticalAlignment.Center };
             copy.Children.Add(Text("今日进度", 14, Ink, true));
             var values = new StackPanel { Orientation = Orientation.Horizontal };
             var number = Number(finished.ToString(), 48, Ink, true); values.Children.Add(number);
             var slash = Number("/", 25, "#705194"); slash.Margin = new Thickness(4, 4, 4, 0); values.Children.Add(slash);
-            values.Children.Add(Number(today.Count.ToString(), 35, Ink, true));
-            var suffix = Text("项完成", 12, Ink, true); suffix.VerticalAlignment = VerticalAlignment.Bottom; suffix.Margin = new Thickness(7, 0, 0, 8); values.Children.Add(suffix); copy.Children.Add(values);
+            values.Children.Add(Number(todayTotal.ToString(), 35, Ink, true));
+            var suffix = Text("项完成", 12, Ink, true); suffix.VerticalAlignment = VerticalAlignment.Bottom; suffix.Margin = new Thickness(7, 0, 0, 8); values.Children.Add(suffix);
+            copy.Children.Add(new Viewbox { Child = values, HorizontalAlignment = HorizontalAlignment.Left, StretchDirection = StretchDirection.DownOnly });
             var meter = Columns(-1, 48); meter.HorizontalAlignment = HorizontalAlignment.Left; meter.Width = 158; meter.Margin = new Thickness(0, 5, 0, 0);
             var track = Surface("#F3EAFD", 0, Ink, new Thickness(1)); track.Height = 11; track.VerticalAlignment = VerticalAlignment.Center;
-            var fill = Surface(Ink, 0); fill.HorizontalAlignment = HorizontalAlignment.Left; fill.Width = today.Count == 0 ? 0 : 108.0 * finished / today.Count; track.Child = fill; meter.Children.Add(track);
+            var fill = Surface(Ink, 0); fill.HorizontalAlignment = HorizontalAlignment.Left; fill.Width = todayTotal == 0 ? 0 : 108.0 * finished / todayTotal; track.Child = fill; meter.Children.Add(track);
             var percent = Number(percentage + "%", 13, Ink, true); percent.Margin = new Thickness(8, 0, 0, 0); Put(meter, percent, 0, 1); copy.Children.Add(meter);
-            layers.Children.Add(copy); return ShadowBox(frame, 4);
+            layers.Children.Add(copy);
+            layers.SizeChanged += delegate {
+                bool textOnly = layers.ActualWidth < 280;
+                layers.ColumnDefinitions[0].Width = !textOnly && layers.ActualWidth < 366 ? new GridLength(183) : new GridLength(1, GridUnitType.Star);
+                art.Visibility = textOnly ? Visibility.Collapsed : Visibility.Visible;
+                Grid.SetColumnSpan(copy, textOnly ? 2 : 1);
+            };
+            return ShadowBox(frame, 4);
         }
         static Canvas CalendarArt()
         {
@@ -586,9 +607,9 @@ namespace Dayfold
             var label = Text(text, 15, Ink, true); label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(0, 4, 0, 8); content.Children.Add(label);
             var button = Btn(Text(actionLabel + "  →", 12, Link, true), action, actionLabel); button.Background = B("#F3EBFF"); button.BorderBrush = B("#B99AD9"); button.BorderThickness = new Thickness(1); button.Padding = new Thickness(10, 3, 10, 3); button.HorizontalAlignment = HorizontalAlignment.Center; content.Children.Add(button); return ShadowBox(frame, 2);
         }
-        void AddSection(Panel parent, string title, IEnumerable<Entry> collection)
+        void AddSection(Panel parent, string title, List<Entry> group)
         {
-            var group = collection.ToList(); if (group.Count == 0) return;
+            if (group.Count == 0) return;
             if (title != null)
             {
                 var label = Text(title + "   " + group.Count, 12, title == "已逾期" ? Urgent : Soft, true);
@@ -648,17 +669,23 @@ namespace Dayfold
             }
             else row.Children.Add(Glyph("list", entry.Color, 18));
             var details = new StackPanel { Margin = new Thickness(4, dense ? 2 : 5, 2, dense ? 2 : 5) };
-            var title = Text(entry.Title, 15, entry.Done ? Muted : Ink, true); if (entry.Done) title.TextDecorations = TextDecorations.Strikethrough; details.Children.Add(title);
+            var title = Text(entry.Title, 15, entry.Done ? Muted : Ink, true); title.TextWrapping = TextWrapping.Wrap; title.TextTrimming = TextTrimming.None;
+            if (entry.Done) title.TextDecorations = TextDecorations.Strikethrough; details.Children.Add(title);
             var meta = new WrapPanel { Margin = new Thickness(0, dense ? 1 : 4, 0, 0) };
             if (entry.List != null)
             {
                 var chip = Surface("#F5F1F9", 2, "#D7CDDF", new Thickness(1)); chip.Padding = new Thickness(4, 0, 5, 0); chip.Margin = new Thickness(0, 0, 8, 0);
                 var panel = new StackPanel { Orientation = Orientation.Horizontal }; var swatch = Surface(entry.Color, 1); swatch.Width = swatch.Height = 6; swatch.VerticalAlignment = VerticalAlignment.Center; panel.Children.Add(swatch);
-                var tag = Text(entry.Task == null ? (entry.Due.HasValue ? "清单截止" : "清单") : entry.List.Title, 11, Soft); tag.MaxWidth = 145; tag.Margin = new Thickness(4, 0, 0, 0); panel.Children.Add(tag); chip.Child = panel; meta.Children.Add(chip);
+                var tag = Text(entry.Task == null ? (entry.Due.HasValue ? "清单截止" : "清单") : entry.List.Title, 11, Soft);
+                tag.MaxWidth = 145; tag.TextWrapping = TextWrapping.Wrap; tag.TextTrimming = TextTrimming.None;
+                tag.Margin = new Thickness(4, 0, 0, 0); panel.Children.Add(tag); chip.Child = panel; meta.Children.Add(chip);
             }
             if (entry.Due.HasValue) { var d = Text((entry.Overdue ? "逾期 · " : "") + DueLabel(entry.Due, entry.Timed), 11, entry.Overdue ? Urgent : Soft, entry.Overdue); d.Margin = new Thickness(0, 0, 9, 0); meta.Children.Add(d); }
             if (entry.Task != null && entry.Task.Priority == 2) { var high = Surface("#FCE2E9", 2); high.Padding = new Thickness(5, 0, 5, 0); high.Child = Text("紧急", 11, Urgent, true); high.Margin = new Thickness(0, 0, 7, 0); meta.Children.Add(high); }
-            if (entry.Task != null && !String.IsNullOrWhiteSpace(entry.Task.Tags)) { var tags = Text(entry.Task.Tags, 11, Muted); tags.MaxWidth = 155; meta.Children.Add(tags); }
+            if (entry.Task != null && !String.IsNullOrWhiteSpace(entry.Task.Tags)) {
+                var tags = Text(entry.Task.Tags, 11, Muted); tags.MaxWidth = 155; tags.TextWrapping = TextWrapping.Wrap;
+                tags.TextTrimming = TextTrimming.None; meta.Children.Add(tags);
+            }
             if (meta.Children.Count > 0) details.Children.Add(meta);
             Put(row, Btn(details, delegate { OpenEntry(entry); }, "编辑 " + entry.Title), 0, 1);
             if (entry.Task != null)
@@ -683,7 +710,7 @@ namespace Dayfold
             var open = Btn(Text("查看完整日历  →", 12, Link, true), delegate { Go("calendar"); }, "查看完整日历"); open.Margin = new Thickness(0, 8, 0, 0); open.Padding = new Thickness(4, 5, 4, 5); open.HorizontalAlignment = HorizontalAlignment.Left; contents.Children.Add(open);
             contents.Children.Add(Line(new Thickness(0, 16, 0, 17), "#9682AC"));
             contents.Children.Add(Text("即将截止", 17, Ink, true));
-            var next = entries.Where(e => !e.Done && e.Due.HasValue && !e.Overdue).OrderBy(e => e.Due).ThenBy(e => e.Title).Take(5).ToList();
+            var next = upcomingPreview;
             if (next.Count == 0) { var note = Text("暂无即将截止的事项", 12, Soft); note.Margin = new Thickness(0, 12, 0, 4); contents.Children.Add(note); }
             foreach (var entry in next)
             {
@@ -709,12 +736,10 @@ namespace Dayfold
         }
         void BuildCalendarPage()
         {
-            page.ColumnDefinitions.Add(Star());
-            if (!compact) page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(258) });
             var panel = new StackPanel { Margin = new Thickness(compact ? 18 : 26, 20, compact ? 18 : 26, 22) };
             contentScroll = Scroll(panel); page.Children.Add(contentScroll);
             panel.Children.Add(Text("日历", 33, Ink, true));
-            int count = dated.Where(pair => pair.Key.Year == month.Year && pair.Key.Month == month.Month).Sum(pair => pair.Value.Count);
+            int count; monthCounts.TryGetValue(month, out count);
             var stats = Text("本月有 " + count + " 项截止事项", 13, Soft); stats.Margin = new Thickness(0, 4, 0, 20); panel.Children.Add(stats);
             var bar = MonthBar(false); bar.Margin = new Thickness(0, 0, 0, 11); panel.Children.Add(bar);
             var frame = Surface(White, 2, Ink, new Thickness(1.7)); frame.Child = MonthGrid(false); panel.Children.Add(ShadowBox(frame, 3));
@@ -729,7 +754,7 @@ namespace Dayfold
             var dateTitle = new StackPanel(); dateTitle.Children.Add(Text(selected.ToString("M月d日"), compact ? 17 : 24, Ink, true));
             dateTitle.Children.Add(Text(Weekday(selected), 12, Soft)); row.Children.Add(dateTitle);
             var add = compact ? ActionButton("plus", "当天任务", delegate { app.EditTask(null, null, selected); }) : Btn(Glyph("plus", Link, 15), delegate { app.EditTask(null, null, selected); }, "在这一天添加任务");
-            if (!compact) { add.Width = add.Height = 28; add.Background = B(Lavender); add.BorderBrush = B(Ink); add.BorderThickness = new Thickness(1.2); add.Effect = HardShadow(2); }
+            if (!compact) { add.Width = add.Height = 28; add.Background = B(Lavender); add.BorderBrush = B(Ink); add.BorderThickness = new Thickness(1.2); }
             Put(row, add, 0, 1); agenda.Children.Add(row); agendaHeading = row;
             List<Entry> onDate;
             if (dated.TryGetValue(selected, out onDate))
@@ -793,10 +818,11 @@ namespace Dayfold
                             var detail = new StackPanel(); Put(content, detail, 1, 0);
                             var first = daily[0]; var item = Columns(4, -1); item.Margin = new Thickness(0, 2, 0, 0);
                             var strip = Surface(first.Color, 1); strip.Width = 3; strip.Height = 10; item.Children.Add(strip);
-                            var name = Text((first.Task == null ? "清单 · " : "") + first.Title, 11, first.Done ? Muted : Ink);
+                            bool showCount = narrow && daily.Count > 1;
+                            var name = Text(showCount ? daily.Count + " 项" : (first.Task == null ? "清单 · " : "") + first.Title, 11, first.Done ? Muted : Ink);
                             name.Margin = new Thickness(3, 0, 0, 0); Put(item, name, 0, 1); detail.Children.Add(item);
                             if (daily.Count > 1 && !compact) detail.Children.Add(Text("+" + (daily.Count - 1) + " 项", 10, Soft));
-                            else if (daily.Count > 1) { var n = Text("+" + (daily.Count - 1), 10, Link, true); n.HorizontalAlignment = HorizontalAlignment.Right; content.Children.Add(n); }
+                            else if (daily.Count > 1 && !showCount) { var n = Text("+" + (daily.Count - 1), 10, Link, true); n.HorizontalAlignment = HorizontalAlignment.Right; content.Children.Add(n); }
                         }
                         face = cell;
                     }

@@ -54,10 +54,6 @@ namespace Dayfold
                 MinHeight = 31, Cursor = Cursors.Hand, FontSize = 13, FontWeight = FontWeights.SemiBold,
                 Style = Style("Action")
             };
-            if (!flat) button.Effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = Color.FromRgb(68, 45, 87), BlurRadius = 0, ShadowDepth = 2, Direction = 315, Opacity = .8
-            };
             return button;
         }
 
@@ -86,12 +82,14 @@ namespace Dayfold
   <Style x:Key='Action' TargetType='Button'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
       <Grid>
+        <Border x:Name='Shadow' Margin='2,2,-2,-2' Background='#665475' CornerRadius='2' IsHitTestVisible='False'/>
         <Border x:Name='Frame' CornerRadius='2' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='{TemplateBinding Background}'/>
         <Border x:Name='Hover' Background='#18A882FF' CornerRadius='2' Visibility='Hidden' IsHitTestVisible='False'/>
         <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
         <Border x:Name='Focus' Margin='2' CornerRadius='1' BorderThickness='1' BorderBrush='ACCENT_COLOR' IsHitTestVisible='False' Visibility='Hidden'/>
       </Grid>
       <ControlTemplate.Triggers>
+        <Trigger Property='BorderThickness' Value='0'><Setter TargetName='Shadow' Property='Visibility' Value='Collapsed'/></Trigger>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Hover' Property='Visibility' Value='Visible'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
         <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Focus' Property='Visibility' Value='Visible'/><Setter TargetName='Focus' Property='BorderBrush' Value='{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}'/></Trigger>
         <Trigger Property='IsPressed' Value='True'><Setter TargetName='Hover' Property='Visibility' Value='Visible'/><Setter TargetName='Hover' Property='Background' Value='#32452B60'/></Trigger>
@@ -114,7 +112,9 @@ namespace Dayfold
   <Style x:Key='ChoiceItem' TargetType='ComboBoxItem'>
     <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='#241637'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
-      <Border x:Name='Item' Background='White' Padding='9,6'><ContentPresenter/></Border>
+      <Border x:Name='Item' Background='White' Padding='9,6'>
+        <TextBlock Text='{TemplateBinding Content}' TextTrimming='CharacterEllipsis' ToolTip='{TemplateBinding Content}'/>
+      </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='#E4D7FC'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
         <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='#241637'/></Trigger>
@@ -135,8 +135,8 @@ namespace Dayfold
           <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
         <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False' IsOpen='{TemplateBinding IsDropDownOpen}'>
-          <Border MinWidth='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' BorderBrush='#241637' BorderThickness='1' Padding='3'>
-            <ScrollViewer VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
+          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='#241637' BorderThickness='1' Padding='3'>
+            <ScrollViewer HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
           </Border>
         </Popup>
       </Grid>
@@ -456,14 +456,15 @@ namespace Dayfold
 
             internal EditorDialog(Window owner, string heading, string submit, double desiredHeight, int fontScalePercent)
             {
-                Rect area = SystemParameters.WorkArea;
-                double maxWidth = Math.Max(280, area.Width - 28);
-                double maxHeight = Math.Max(240, area.Height - 28);
+                Size area = WindowWorkArea.For(owner);
+                double maxWidth = area.Width;
+                double maxHeight = area.Height;
                 bool useOwner = owner != null && owner.IsVisible;
                 double initialSize = Math.Max(1, TextScale.Factor(fontScalePercent));
                 Window = new Window
                 {
                     Title = heading + " · CKYTODO", Width = Math.Min(552 * initialSize, maxWidth), Height = Math.Min(desiredHeight * initialSize, maxHeight),
+                    MaxWidth = maxWidth, MaxHeight = maxHeight,
                     MinWidth = Math.Min(370, maxWidth), MinHeight = Math.Min(330, maxHeight),
                     WindowStartupLocation = useOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                     ShowInTaskbar = !useOwner, ResizeMode = ResizeMode.CanResize, Background = Paper, Foreground = Ink,
@@ -472,6 +473,10 @@ namespace Dayfold
                 };
                 TextOptions.SetTextFormattingMode(Window, TextFormattingMode.Display);
                 if (useOwner) Window.Owner = owner;
+                WindowWorkArea.Track(Window, delegate(Size work) {
+                    Window.MinWidth = Math.Min(370, work.Width); Window.MinHeight = Math.Min(330, work.Height);
+                    Window.MaxWidth = work.Width; Window.MaxHeight = work.Height;
+                });
                 DockPanel root = new DockPanel { Background = Paper };
                 TextScale.Apply(root, fontScalePercent);
                 Window.Content = root;

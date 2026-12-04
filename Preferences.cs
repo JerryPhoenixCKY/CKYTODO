@@ -21,13 +21,14 @@ namespace Dayfold
         readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(22, 12, 14, 4) };
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Action syncWidgetSize;
+        Size workArea;
         public Preferences(Planner app, Window owner)
         {
             this.app = app;
             Title = "CKYTODO 设置"; Owner = owner;
-            Width = Math.Min(630, SystemParameters.WorkArea.Width);
-            Height = Math.Min(640, SystemParameters.WorkArea.Height);
-            MaxHeight = SystemParameters.WorkArea.Height;
+            workArea = WindowWorkArea.For(owner);
+            Width = Math.Min(630, workArea.Width);
+            Height = Math.Min(640, workArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
             Background = DialogTheme.Canvas; Foreground = DialogTheme.Ink; UseLayoutRounding = true;
@@ -57,17 +58,24 @@ namespace Dayfold
             Content = layout;
             MakeSections();
             RefreshOptions();
+            WindowWorkArea.Track(this, delegate(Size area) { workArea = area; FitToWorkArea(); });
             app.Changed += RefreshOptions;
             Closed += delegate { app.Changed -= RefreshOptions; };
         }
 
         void RefreshOptions()
         {
-            double scale = TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
-            var area = SystemParameters.WorkArea;
-            MinWidth = Math.Min(area.Width, 340 * scale);
-            MinHeight = Math.Min(area.Height, 290 * scale);
+            TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
+            FitToWorkArea();
             if (syncWidgetSize != null) syncWidgetSize();
+        }
+
+        void FitToWorkArea()
+        {
+            double scale = TextScale.Factor(app.State.Options.FontScalePercent);
+            MinWidth = Math.Min(workArea.Width, 340 * scale);
+            MinHeight = Math.Min(workArea.Height, 290 * scale);
+            MaxWidth = workArea.Width; MaxHeight = workArea.Height;
         }
 
         void Desktop()

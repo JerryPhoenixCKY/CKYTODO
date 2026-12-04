@@ -37,7 +37,7 @@ try {
     & (Join-Path $WixBin 'candle.exe') -nologo "-dProductVersion=$Version" "-dExecutable=$Executable" "-dAppIcon=$Icon" -out $obj (Join-Path $PSScriptRoot 'installer.wxs')
     if ($LASTEXITCODE) { throw "WiX compiler exited with code $LASTEXITCODE." }
     $msi = Join-Path $scratch 'CKYTODO-Setup.msi'
-    & (Join-Path $WixBin 'light.exe') -nologo -spdb -cultures:zh-cn -ext WixUIExtension -ext WixUtilExtension -out $msi $obj
+    & (Join-Path $WixBin 'light.exe') -nologo -spdb -cultures:zh-cn -ext WixUIExtension -ext WixUtilExtension -ext WixNetFxExtension -out $msi $obj
     if ($LASTEXITCODE) { throw "WiX linker exited with code $LASTEXITCODE." }
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Output)) | Out-Null
     [IO.File]::Copy($msi, $Output, $true)

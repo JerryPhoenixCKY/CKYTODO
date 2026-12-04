@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -141,6 +142,18 @@ namespace Dayfold.Tests
             Rect field = zoom.TransformToAncestor(scroller).TransformBounds(new Rect(zoom.RenderSize));
             Require(zoom.IsEnabled && field.Left >= -1 && field.Right <= scroller.ActualWidth + 1 &&
                 field.Top >= -1 && field.Bottom <= scroller.ActualHeight + 1, "font selector reachable at 150 percent");
+            zoom.IsDropDownOpen = true;
+            try
+            {
+                w.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(delegate { }));
+                var popup = (Popup)zoom.Template.FindName("PART_Popup", zoom);
+                var surface = (FrameworkElement)popup.Child;
+                Require(PresentationSource.FromVisual(surface) != null &&
+                    Math.Abs(surface.ActualWidth - zoom.ActualWidth) < 2, "open popup follows selector width");
+                Require(Walk(surface).OfType<TextBlock>().Any(x => x.Text == "150%"), "option text rendered inside popup");
+            }
+            finally { zoom.IsDropDownOpen = false; }
+            Require(Find<Button>(w, "完成").Effect == null, "button text renders directly on its opaque surface");
             ChangeFontScale(w, 85);
             ChangeFontScale(w, 100);
             Require(store.Load().Options.FontScalePercent == 100, "reverting the scale also persists");
@@ -176,6 +189,7 @@ namespace Dayfold.Tests
             var scroll = Walk(w).OfType<ScrollViewer>().First(s => s.Content is StackPanel && s.ScrollableHeight > 0);
             scroll.ScrollToEnd(); w.UpdateLayout();
             var last = Find<ComboBox>(w, "全天任务提醒基准");
+            Require(Grid.GetRow(last) == 1, "narrow preference rows place the value below its label");
             last.BringIntoView();
             w.UpdateLayout();
             var position = last.TranslatePoint(new Point(0, 0), scroll);
