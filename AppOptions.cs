@@ -23,6 +23,7 @@ namespace Dayfold
         private static readonly string[] DueChoices = { "none", "today", "tomorrow", "week" };
 
         public string StartView { get; set; }
+        public string[] WorkspaceOrder { get; set; }
         public string TaskSort { get; set; }
         public bool SundayFirst { get; set; }
         public bool CalendarCompleted { get; set; }
@@ -59,6 +60,7 @@ namespace Dayfold
         public AppOptions()
         {
             StartView = "today"; TaskSort = "due";
+            WorkspaceOrder = (string[])Views.Clone();
             FontScalePercent = DefaultFontScale;
             CalendarCompleted = CalendarListDeadlines = true;
             WidgetRows = 4; WidgetScope = "all"; WidgetListDeadlines = true;
@@ -66,11 +68,20 @@ namespace Dayfold
             RemindersEnabled = true; AllDayReminderHour = DefaultAllDayHour;
         }
 
-        public AppOptions Copy() { return (AppOptions)MemberwiseClone(); }
+        public AppOptions Copy()
+        {
+            var copy = (AppOptions)MemberwiseClone();
+            copy.WorkspaceOrder = (string[])(WorkspaceOrder ?? Views).Clone();
+            return copy;
+        }
 
         internal void Normalize(IEnumerable<string> listIds)
         {
             StartView = Choice(StartView, Views);
+            WorkspaceOrder = (WorkspaceOrder ?? Views)
+                .Select(id => (id ?? "").Trim().ToLowerInvariant())
+                .Where(id => Array.IndexOf(Views, id) >= 0)
+                .Concat(Views).Distinct(StringComparer.Ordinal).ToArray();
             TaskSort = Choice(TaskSort, SortOrders);
             WidgetScope = Choice(WidgetScope, WidgetScopes);
             DefaultDue = Choice(DefaultDue, DueChoices);

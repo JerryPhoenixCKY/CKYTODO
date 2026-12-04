@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace Dayfold
 {
@@ -152,6 +152,7 @@ namespace Dayfold
         private Forms.ToolStripMenuItem widgetMenu;
         private DispatcherTimer timer;
         private bool exiting, editing, closeHintShown;
+        internal bool IsEditingItem { get; private set; }
         private DateTime lastDay;
         private DateTime reminderRetry;
 
@@ -229,6 +230,13 @@ namespace Dayfold
 
         private void Publish() { var changed = Changed; if (changed != null) changed(); }
 
+        public bool MoveSidebarRow(bool workspace, string sourceId, string targetId, bool after)
+        {
+            if (exiting) return false;
+            AppState next = State.WithSidebarMove(workspace, sourceId, targetId, after);
+            return next != null && Replace(next);
+        }
+
         public bool UpdateOptions(Action<AppOptions> change)
         {
             if (change == null) throw new ArgumentNullException("change");
@@ -295,7 +303,7 @@ namespace Dayfold
             var draft = old == null ? State.NewTaskDraft(listId, day, DateTime.Now) : old.Copy();
             if (!State.Lists.Any(l => l.Id == draft.ListId)) draft.ListId = "inbox";
             ShowMain();
-            editing = true;
+            editing = IsEditingItem = true;
             try
             {
                 bool delete;
@@ -316,7 +324,7 @@ namespace Dayfold
                     // A failed disk save leaves the user's draft available to fix or retry.
                 }
             }
-            finally { editing = false; }
+            finally { FinishEditing(); }
         }
 
         public void EditList(string id = null)
@@ -326,7 +334,7 @@ namespace Dayfold
             if (id != null && old == null) return;
             var draft = old == null ? new TodoList { Id = Guid.NewGuid().ToString("N"), Color = Brand.Accent } : old.Copy();
             ShowMain();
-            editing = true;
+            editing = IsEditingItem = true;
             try
             {
                 bool delete;
@@ -340,7 +348,13 @@ namespace Dayfold
                     })) return;
                 }
             }
-            finally { editing = false; }
+            finally { FinishEditing(); }
+        }
+
+        private void FinishEditing()
+        {
+            editing = IsEditingItem = false;
+            if (!exiting && main != null) main.ResumeEditorRefresh();
         }
 
         public void SetWidget(bool visible)

@@ -33,6 +33,8 @@ namespace Dayfold.Tests
                 InStore(directory, "options", PreferencesRoundTrip);
                 TaskDefaultsAndReminders();
                 Console.WriteLine("PASS  Legacy preferences, deep copies, settings backups, task defaults and reminder controls");
+                InStore(directory, "sidebar", SidebarOrder);
+                Console.WriteLine("PASS  Workspace/list ordering, inbox membership, legacy migration, no-op writes and backup recovery");
                 return 0;
             }
             catch (Exception exception)
@@ -51,6 +53,83 @@ namespace Dayfold.Tests
         private static void Require(bool condition, string description)
         {
             if (!condition) throw new InvalidOperationException(description);
+        }
+
+        private static void SidebarOrder(Store store)
+        {
+            string[] original = { "today", "upcoming", "important", "all", "completed", "calendar" };
+            string[] customized = { "today", "calendar", "upcoming", "important", "all", "completed" };
+            var state = AppState.Fresh();
+            state.Options.DefaultListId = "study";
+            state.Tasks.Add(new TodoItem { Id = "p", Title = "保留清单关联", ListId = "inbox" });
+            state.Tasks.Add(new TodoItem { Id = "q", Title = "准备实验", ListId = "study" });
+            state.Copy().Options.WorkspaceOrder[0] = "calendar";
+            Require(state.Options.WorkspaceOrder.SequenceEqual(original) &&
+                new AppOptions().WorkspaceOrder.SequenceEqual(original), "copied and new options own their arrays");
+            store.Save(state);
+
+            var xml = new XmlDocument { XmlResolver = null };
+            xml.Load(store.DataFile);
+            var element = xml.SelectSingleNode("/Dayfold/Options/WorkspaceOrder");
+            element.ParentNode.RemoveChild(element);
+            xml.Save(store.DataFile);
+            Require(store.Load().Options.WorkspaceOrder.SequenceEqual(original), "older XML with no workspace order");
+            state.Options.WorkspaceOrder = new[] { " Calendar ", null, "today", "CALENDAR", "unknown", "", "ALL" };
+            store.Save(state);
+            Require(store.Load().Options.WorkspaceOrder.SequenceEqual(new[] {
+                "calendar", "today", "all", "upcoming", "important", "completed"
+            }), "preserve first valid occurrences and append missing rows in the old order");
+            state.Options.WorkspaceOrder = new string[0];
+            store.Save(state);
+            Require(store.Load().Options.WorkspaceOrder.SequenceEqual(original), "empty array restores default order");
+            state.Options.WorkspaceOrder = (string[])original.Clone();
+            store.Save(state);
+
+            using (var planner = new Planner(store))
+            {
+                int notifications = 0;
+                planner.Changed += delegate { notifications++; };
+                var live = planner.State;
+                string previousGeneration = File.ReadAllText(store.DataFile);
+                Require(planner.MoveSidebarRow(true, "calendar", "today", true), "workspace upward move after target");
+                Require(planner.State.Options.WorkspaceOrder.SequenceEqual(customized) &&
+                    live.Options.WorkspaceOrder.SequenceEqual(original) &&
+                    File.ReadAllText(store.DataFile + ".bak") == previousGeneration, "move saved without mutating the previous snapshot");
+                Require(planner.MoveSidebarRow(false, "inbox", "life", true) &&
+                    planner.MoveSidebarRow(false, "study", "work", false), "move inbox down and regular list up");
+                var moved = planner.State;
+                Require(moved.Lists.Select(l => l.Id).SequenceEqual(new[] { "study", "work", "life", "inbox" }) &&
+                    moved.Tasks.Select(t => t.ListId).SequenceEqual(new[] { "inbox", "study" }) &&
+                    moved.Options.DefaultListId == "study", "task membership and default list are stable");
+                Require(Store.Read(store.DataFile + ".bak").Lists.Select(l => l.Id).SequenceEqual(new[] {
+                    "work", "study", "life", "inbox"
+                }), "each successful action rotates exactly one generation");
+
+                var modified = new DateTime(2021, 5, 12, 10, 0, 0, DateTimeKind.Utc);
+                File.SetLastWriteTimeUtc(store.DataFile, modified);
+                File.SetLastWriteTimeUtc(store.DataFile + ".bak", modified);
+                Require(!planner.MoveSidebarRow(true, "today", "calendar", false) &&
+                    !planner.MoveSidebarRow(true, "today", "today", true) &&
+                    !planner.MoveSidebarRow(true, "work", "today", false) &&
+                    !planner.MoveSidebarRow(false, "today", "work", true) &&
+                    !planner.MoveSidebarRow(false, null, "inbox", true) &&
+                    !planner.MoveSidebarRow(false, "inbox", "life", true), "invalid drops and unchanged neighbours are ignored");
+                Require(ReferenceEquals(moved, planner.State) && notifications == 3 &&
+                    File.GetLastWriteTimeUtc(store.DataFile) == modified && File.GetLastWriteTimeUtc(store.DataFile + ".bak") == modified,
+                    "no-op moves don't publish, replace storage, or rotate backups");
+                Store.Write(Path.Combine(store.DirectoryPath, "sidebar.ckytodo"), moved, false);
+            }
+            using (var restarted = new Planner(store))
+            {
+                Require(restarted.State.Options.WorkspaceOrder.SequenceEqual(customized) &&
+                    restarted.State.Lists.Last().Id == "inbox", "restart restores the two independent orders");
+            }
+            File.Delete(store.DataFile);
+            File.Delete(store.DataFile + ".bak");
+            var restored = store.RestoreFromBackup(Path.Combine(store.DirectoryPath, "sidebar.ckytodo"));
+            Require(restored.Options.WorkspaceOrder.SequenceEqual(customized) &&
+                restored.Lists.First().Id == "study" && restored.Lists.Last().Id == "inbox" &&
+                restored.Tasks.First().ListId == "inbox", "restore from an exported backup preserves both orders and links");
         }
 
         private static void PersistenceAndLists(string directory)

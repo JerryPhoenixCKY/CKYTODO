@@ -133,6 +133,32 @@ namespace Dayfold
             return Tasks.Where(t => t.ReminderReady(now, Options.AllDayReminderHour));
         }
 
+        internal AppState WithSidebarMove(bool workspace, string sourceId, string targetId, bool after)
+        {
+            if (string.IsNullOrEmpty(sourceId) || string.IsNullOrEmpty(targetId) || sourceId == targetId) return null;
+            int from = workspace ? Array.IndexOf(Options.WorkspaceOrder, sourceId) : Lists.FindIndex(list => list.Id == sourceId);
+            int target = workspace ? Array.IndexOf(Options.WorkspaceOrder, targetId) : Lists.FindIndex(list => list.Id == targetId);
+            if (from < 0 || target < 0) return null;
+            // Removing an earlier row shifts the target back one position.
+            int to = target + (after ? 1 : 0) - (from < target ? 1 : 0);
+            if (from == to) return null;
+            var next = Copy();
+            if (workspace)
+            {
+                var order = next.Options.WorkspaceOrder.ToList();
+                order.RemoveAt(from);
+                order.Insert(to, sourceId);
+                next.Options.WorkspaceOrder = order.ToArray();
+            }
+            else
+            {
+                TodoList item = next.Lists[from];
+                next.Lists.RemoveAt(from);
+                next.Lists.Insert(to, item);
+            }
+            return next;
+        }
+
         public void RemoveList(string id)
         {
             if (id == "inbox") return;

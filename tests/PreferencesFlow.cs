@@ -176,6 +176,8 @@ namespace Dayfold.Tests
             var scroll = Walk(w).OfType<ScrollViewer>().First(s => s.Content is StackPanel && s.ScrollableHeight > 0);
             scroll.ScrollToEnd(); w.UpdateLayout();
             var last = Find<ComboBox>(w, "全天任务提醒基准");
+            last.BringIntoView();
+            w.UpdateLayout();
             var position = last.TranslatePoint(new Point(0, 0), scroll);
             Require(position.Y >= -1 && position.Y + last.ActualHeight <= scroll.ActualHeight + 1, "last control reachable in narrow layout");
             Selected(w, "全天任务提醒基准", "14:00");

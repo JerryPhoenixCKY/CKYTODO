@@ -491,26 +491,31 @@ namespace Dayfold
                 save = Action(submit, Accent, Ink);
                 save.MinWidth = 88;
                 save.Height = 36;
-                save.IsDefault = true;
                 save.ToolTip = "Ctrl + Enter";
                 save.Click += delegate { Save(); };
                 Grid.SetColumn(save, 2);
                 actions.Children.Add(save);
                 cancel = Action("取消", Brushes.White, Ink);
                 cancel.Margin = new Thickness(0, 0, 8, 0);
-                cancel.IsCancel = true;
+                cancel.Click += delegate { Window.DialogResult = false; };
                 Grid.SetColumn(cancel, 1);
                 actions.Children.Add(cancel);
                 Border foot = new Border { Child = footContent, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
                 root.Children.Add(foot);
                 root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-                Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+                Window.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
+                    // Let the input method and the focused text control process their keys first.
                     if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
                     {
                         e.Handled = true;
                         Save();
+                    }
+                    else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+                    {
+                        e.Handled = true;
+                        Window.DialogResult = false;
                     }
                 };
             }
@@ -587,7 +592,8 @@ namespace Dayfold
 
             internal bool Open(TextBox title, out bool delete)
             {
-                Window.ContentRendered += delegate { title.Focus(); title.SelectAll(); };
+                FocusManager.SetFocusedElement(Window, title);
+                Window.Loaded += delegate { title.Focus(); title.SelectAll(); };
                 bool accepted = Window.ShowDialog() == true;
                 delete = accepted && deleted;
                 return accepted;
@@ -780,8 +786,11 @@ namespace Dayfold
 
             private void FocusStep(int index)
             {
-                page = index / PageSize;
-                Render();
+                if (page != index / PageSize || index >= page * PageSize + visible.Count)
+                {
+                    page = index / PageSize;
+                    Render();
+                }
                 var field = visible[index % PageSize];
                 field.Focus(); field.BringIntoView();
             }
@@ -818,9 +827,9 @@ namespace Dayfold
                 remove.Click += delegate {
                     steps.RemoveAt(index);
                     if (steps.Count == 0) { Render(); add.Focus(); }
-                    else FocusStep(Math.Min(index, steps.Count - 1));
+                    else { Render(); FocusStep(Math.Min(index, steps.Count - 1)); }
                 };
-                name.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                name.KeyDown += delegate(object sender, KeyEventArgs e) {
                     if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None) return;
                     e.Handled = true;
                     if (index + 1 < steps.Count) FocusStep(index + 1);

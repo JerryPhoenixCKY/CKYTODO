@@ -30,6 +30,7 @@ namespace Dayfold
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
         readonly DockPanel sidebar = new DockPanel();
         readonly Border sideFrame, shade;
+        readonly SidebarDrag sidebarDrag;
         readonly TextBox search = new TextBox();
         readonly TextBlock hint = Text("搜索任务、清单或标签", 13, Muted);
         readonly Button clearSearch;
@@ -43,7 +44,7 @@ namespace Dayfold
         DateTime selected = DateTime.Today, month = FirstOfMonth(DateTime.Today), lastToday = DateTime.Today;
         DateTime? nextDeadline;
         string view, listId, sort, configuredSort;
-        bool compact, narrow, navExpanded, rebuilding;
+        bool compact, narrow, navExpanded, rebuilding, refreshAfterEditor;
         List<Entry> entries = new List<Entry>();
         Dictionary<DateTime, List<Entry>> dated = new Dictionary<DateTime, List<Entry>>();
 
@@ -80,6 +81,7 @@ namespace Dayfold
             shell.ColumnDefinitions.Add(sideWidth);
             shell.ColumnDefinitions.Add(Star());
             sideFrame = Surface(Side, 0, Ink, new Thickness(0, 0, 2, 0));
+            sidebarDrag = new SidebarDrag(this, sideFrame, app.MoveSidebarRow, RefreshView, B(Lime));
             sideFrame.Child = sidebar;
             shell.Children.Add(sideFrame);
             Panel.SetZIndex(sideFrame, 2);
@@ -316,7 +318,10 @@ namespace Dayfold
         }
         public void RefreshView()
         {
+            if (app.IsEditingItem) { refreshAfterEditor = true; return; }
+            if (sidebarDrag.DeferRefresh()) return;
             if (rebuilding) return;
+            refreshAfterEditor = false;
             rebuilding = true;
             try
             {
@@ -360,8 +365,15 @@ namespace Dayfold
             finally { rebuilding = false; }
         }
 
+        internal void ResumeEditorRefresh()
+        {
+            if (refreshAfterEditor) RefreshView();
+        }
+
         void BuildSidebar()
         {
+            sidebarDrag.SetPageNavigation(null, null);
+            sidebarDrag.Scroll = null;
             sidebar.Children.Clear(); sidebar.LastChildFill = true;
             if (narrow && !navExpanded)
             {
@@ -401,14 +413,21 @@ namespace Dayfold
 
             var menu = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
             menu.Children.Add(SideLabel("工作空间"));
-            string[] ids = { "today", "upcoming", "important", "all", "completed", "calendar" };
-            string[] labels = { "今日待办", "未来七天", "重要任务", "全部任务", "已完成", "日历" };
             bool active = search.Text.Trim().Length == 0;
-            for (int i = 0; i < ids.Length; i++)
+            foreach (string id in app.State.Options.WorkspaceOrder)
             {
-                string id = ids[i];
+                string title;
+                switch (id) {
+                    case "today": title = "今日待办"; break;
+                    case "upcoming": title = "未来七天"; break;
+                    case "important": title = "重要任务"; break;
+                    case "all": title = "全部任务"; break;
+                    case "completed": title = "已完成"; break;
+                    case "calendar": title = "日历"; break;
+                    default: continue;
+                }
                 int? count = id == "calendar" ? (int?)null : Filter(id, "").Count(e => e.Task != null);
-                menu.Children.Add(Nav(id, labels[i], active && view == id, count, delegate { Go(id); }));
+                menu.Children.Add(sidebarDrag.Row(Nav(id, title, active && view == id, count, delegate { Go(id); }), true, id));
             }
             menu.Children.Add(Line(new Thickness(6, 16, 6, 13), "#604D72"));
             var listTitle = Columns(-1, 28); listTitle.Margin = new Thickness(0, 0, 0, 5);
@@ -418,10 +437,10 @@ namespace Dayfold
             Paged(menu, app.State.Lists.Count, "清单导航", 30, delegate(Panel parent, int start, int end) {
                 for (int i = start; i < end; i++) {
                     var l = app.State.Lists[i]; int count; counts.TryGetValue(l.Id, out count);
-                    parent.Children.Add(Nav(null, l.Title, active && view == "list" && l.Id == listId, count, delegate { Go("list", l.Id); }, l.Color));
+                    parent.Children.Add(sidebarDrag.Row(Nav(null, l.Title, active && view == "list" && l.Id == listId, count, delegate { Go("list", l.Id); }, l.Color), false, l.Id));
                 }
             }, true);
-            listScroll = Scroll(menu, true); sidebar.Children.Add(listScroll);
+            listScroll = Scroll(menu, true); sidebar.Children.Add(listScroll); sidebarDrag.Scroll = listScroll;
         }
         static TextBlock SideLabel(string label)
         {
@@ -606,6 +625,14 @@ namespace Dayfold
                 next.IsEnabled = current < pages - 1; next.Opacity = next.IsEnabled ? 1 : .4;
                 int start = current * size; items.Children.Clear(); render(items, start, Math.Min(count, start + size));
             };
+            if (navigation) {
+                sidebarDrag.PageButton(prev, -1); sidebarDrag.PageButton(next, 1);
+                sidebarDrag.SetPageNavigation(direction => {
+                    int destination = current + direction;
+                    if (destination < 0 || destination >= pages) return false;
+                    current = destination; update(); return true;
+                }, items);
+            }
             update();
         }
         FrameworkElement TaskRow(Entry entry)
