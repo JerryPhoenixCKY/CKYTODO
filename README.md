@@ -1,5 +1,7 @@
 # CKYTODO
 
+**简体中文** · [English](README.en.md)
+
 CKYTODO 是一款可以离线使用的 Windows 桌面待办应用。**任务和清单各有自己的截止时间**，可以放在同一张月历上看。做计划时打开主窗口，平时按 `Win + D` 回到桌面，就能从小组件看到接下来要做什么。
 
 **[下载 Windows 安装包](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · [查看所有版本和 SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
