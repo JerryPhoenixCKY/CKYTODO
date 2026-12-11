@@ -8,7 +8,11 @@
     function measure() {
         if(measureHandle)return;
         measureHandle=requestAnimationFrame(()=>{
-            measureHandle=0;const h=Math.ceil($("card").getBoundingClientRect().height);
+            measureHandle=0;
+            const card=$("card"), section=card.querySelector("section"), box=getComputedStyle(section);
+            const h=Math.ceil(card.offsetHeight-card.clientHeight+card.querySelector("header").offsetHeight+
+                card.querySelector("footer").offsetHeight+section.querySelector(".heading").offsetHeight+$("rows").offsetHeight+
+                parseFloat(box.paddingTop)+parseFloat(box.paddingBottom)+($("error").hidden?0:$("error").offsetHeight));
             if(h>0&&h!==lastHeight){lastHeight=h;H.command("widgetHeight",{height:h});}
         });
     }
@@ -79,7 +83,8 @@
             if(el.dataset.toggle){H.change(s=>M.toggleTask(s,el.dataset.toggle)).catch(e=>{el.checked=false;error(e);});return;}
             H.command(el.dataset.type==="list"?"editList":"editTask",{id:el.dataset.id});
         });
-        new ResizeObserver(measure).observe($("card"));
+        const observer=new ResizeObserver(measure);
+        for(const el of [$("card"),$("rows"),$("card").querySelector("header"),$("card").querySelector("footer")])observer.observe(el);
         document.addEventListener("visibilitychange",tick);
         window.addEventListener("cky-tick",tick);setInterval(tick,30000);
     });

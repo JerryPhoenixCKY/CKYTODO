@@ -25,7 +25,7 @@
         }
         if (isWidget || !state) return;
         const opts = state.options;
-        const config = { visible: state.widgetVisible, width: opts.widgetWidthDip,
+        const config = { visible: state.widgetVisible, x: state.widgetX, y: state.widgetY, width: opts.widgetWidthDip,
             height: opts.widgetHeightDip, fontScale: opts.fontScalePercent };
         const key = JSON.stringify(config);
         if (key !== lastConfig) { lastConfig = key; native("widgetConfig", config); }
@@ -106,14 +106,24 @@
         const dueTasks = model.pendingReminders(state, new Date(now));
         const dueIDs = new Set(dueTasks.map(t => t.id));
         for (const id of notifications.keys()) if (!dueIDs.has(id)) notifications.delete(id);
+        const batch = [];
+        const id = origin + "-notify-" + (++sequence);
         for (const task of dueTasks) {
             const when = model.reminderAt(task, state.options)?.getTime();
             const previous = notifications.get(task.id);
             if (previous && previous.when === when && previous.until > now) continue;
-            const id = origin + "-notify-" + (++sequence);
             notifications.set(task.id, { id, until: now + 60000, when });
+            batch.push(task);
+        }
+        if (batch.length === 1) {
+            const task = batch[0];
             native("notify", { id, taskId: task.id, title: task.title, body: "截止时间 · " +
                 task.due.replace("T", " ").slice(0, model.timed(task) ? 16 : 10) });
+        } else if (batch.length > 1) {
+            batch.sort((a,b) => a.due.localeCompare(b.due));
+            const titles = batch.slice(0, 3).map(t => t.title.slice(0, 100));
+            if (batch.length > 3) titles.push("另有 " + (batch.length - 3) + " 项");
+            native("notify", { id, title: "CKYTODO · " + batch.length + " 项任务提醒", body: titles.join("\n") });
         }
     }
     function command(name, payload = {}) {
@@ -154,9 +164,13 @@
             catch (error) { report(error); }
             break;
         case "action":
-            if (event.name === "widgetSize" || event.name === "widgetVisible") {
+            if (["widgetSize", "widgetVisible", "widgetPosition"].includes(event.name)) {
                 change(s => {
                     if (event.name === "widgetVisible") s.widgetVisible = Boolean(event.payload.visible);
+                    else if (event.name === "widgetPosition") {
+                        if (!Number.isFinite(event.payload.x) || !Number.isFinite(event.payload.y)) return false;
+                        s.widgetX = event.payload.x; s.widgetY = event.payload.y;
+                    }
                     else { s.options.widgetWidthDip = Math.round(event.payload.width); s.options.widgetHeightDip = Math.round(event.payload.height); }
                 }).catch(report);
             } else if (actions.size) {
@@ -165,15 +179,20 @@
             break;
         case "tick": remind(); window.dispatchEvent(new Event("cky-tick")); break;
         case "notificationResult": {
-            const match = Array.from(notifications).find(([, request]) => request.id === event.id);
-            if (event.ok && match) {
-                const [taskId, pending] = match;
+            const matches = new Map(Array.from(notifications).filter(([, request]) => request.id === event.id));
+            if (event.ok && matches.size) {
                 change(s => {
-                    const task = s.tasks.find(t => t.id === taskId);
-                    if (!task || model.reminderAt(task, s.options)?.getTime() !== pending.when) return false;
-                    task.reminderSent = true;
+                    let changed = false;
+                    for (const task of s.tasks) {
+                        const pending = matches.get(task.id);
+                        if (pending && model.reminderAt(task, s.options)?.getTime() === pending.when) {
+                            task.reminderSent = true; changed = true;
+                        }
+                    }
+                    return changed;
                 }).then(() => {
-                    if (notifications.get(taskId) === pending) notifications.delete(taskId);
+                    for (const [taskId, pending] of matches)
+                        if (notifications.get(taskId) === pending) notifications.delete(taskId);
                 }, report);
             }
             break;

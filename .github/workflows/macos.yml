@@ -59,6 +59,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise editing, drag sorting, reminders and widget interactions
+        run: node mac/tests/ui-smoke.cjs
       - uses: actions/download-artifact@v4
         with:
           name: mac-backup-interop

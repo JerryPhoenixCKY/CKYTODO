@@ -23,6 +23,7 @@
     let state, data, renderHandle, toastTimer, lastRenderedMinute, navPage = 0, view = "", listId = "", sort = "", selected = dayKey();
     let month = selected.slice(0,7), page = 0, pendingAction = null;
     const perPage = 45, navSize = 30;
+    let draggingSidebar=false;
     function toast(message) {
         const el = $(".toast"); el.textContent = message; el.hidden = false;
         clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.hidden = true,3500);
@@ -47,11 +48,15 @@
             append(task,"task",lists.get(task.listId));
         }
         for (const list of state.lists) append(list,"list",list);
-        return {lists,tasks,counts,dated,entries};
+        return {lists,tasks,counts,dated,entries,calendar:new Map(),preview:null,workspace:null};
     }
     function calendarEntries(key) {
-        const rows = (data.dated.get(key)||[]).filter(e=>e.type==="list" ? state.options.calendarListDeadlines : state.options.calendarCompleted || !e.obj.done);
-        return rows.sort((a,b)=>Number(!!a.obj.done)-Number(!!b.obj.done) || localCompare(a.obj.due,b.obj.due) || localCompare(a.type,b.type) || a.obj.title.localeCompare(b.obj.title));
+        if(!data.dated.has(key))return [];
+        if(!data.calendar.has(key)){
+            const rows = data.dated.get(key).filter(e=>e.type==="list" ? state.options.calendarListDeadlines : state.options.calendarCompleted || !e.obj.done);
+            data.calendar.set(key,rows.sort((a,b)=>Number(!!a.obj.done)-Number(!!b.obj.done) || localCompare(a.obj.due,b.obj.due) || localCompare(a.type,b.type) || a.obj.title.localeCompare(b.obj.title)));
+        }
+        return data.calendar.get(key);
     }
     function sortRows(rows,order) {
         return rows.sort((a,b)=>{
@@ -79,19 +84,29 @@
         if (total<=1) return "";
         return `<div class="pager"><button data-action="${action}" data-dir="-1" aria-label="上一页" ${at<=0?"disabled":""}>‹</button><span>${at+1} / ${total}</span><button data-action="${action}" data-dir="1" aria-label="下一页" ${at>=total-1?"disabled":""}>›</button></div>`;
     }
-    function renderNav(clock) {
-        const active=!$("#query").value.trim(), counts={today:0,upcoming:0,important:0,all:0,completed:0};
+    function workspaceCounts(clock){
+        const counts={today:0,upcoming:0,important:0,all:0,completed:0};
         const today=clock.slice(0,10), last=shift(today,6);
+        if(data.workspace?.day===today)return data.workspace.counts;
         for (const t of state.tasks) {
             counts.all++; const day=t.due?.slice(0,10);
             if (day===today || (day && day<today && !t.done)) counts.today++;
             if (!t.done && day && day>=today && day<=last) counts.upcoming++;
             if (t.done) counts.completed++; else if(t.priority>0) counts.important++;
         }
+        data.workspace={day:today,counts};
+        return counts;
+    }
+    function listNavRows(active){
+        return state.lists.slice(navPage*navSize,(navPage+1)*navSize).map(l=>navButton("list",l.id,l.title,`<i class="list-dot" style="--dot:${color(l.color)}"></i>`,data.counts.get(l.id),active && view==="list" && listId===l.id)).join("");
+    }
+    function renderNav(clock) {
+        if(draggingSidebar)return;
+        const active=!$("#query").value.trim(),counts=workspaceCounts(clock);
         navPage=Math.min(navPage,Math.max(0,Math.ceil(state.lists.length/navSize)-1));
         $("#navigation").innerHTML=`<div class="nav-section">工作空间</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,titles[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
             `<div class="nav-section">我的清单<button type="button" data-action="newList" aria-label="新建清单">＋</button></div>`+
-            state.lists.slice(navPage*navSize,(navPage+1)*navSize).map(l=>navButton("list",l.id,l.title,`<i class="list-dot" style="--dot:${color(l.color)}"></i>`,data.counts.get(l.id),active && view==="list" && listId===l.id)).join("")+
+            listNavRows(active)+
             pager("navPage",navPage,Math.ceil(state.lists.length/navSize));
         $("#widget-button").setAttribute("aria-pressed",String(state.widgetVisible));
     }
@@ -164,8 +179,12 @@
             const dueToday=data.dated.get(today)?.filter(e=>e.type==="task")||[], done=dueToday.filter(e=>e.obj.done).length;
             progress=`<div class="progress-card"><div class="section-heading"><h2>今日进度</h2><small>${done} / ${dueToday.length}</small></div><progress aria-label="今日进度" value="${done}" max="${Math.max(1,dueToday.length)}"></progress></div>`;
         }
-        let next=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
-        sortRows(next,"due");
+        if(!data.preview || data.preview.day!==today || (data.preview.until && clock>=data.preview.until) || clock<data.preview.clock){
+            const upcoming=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
+            upcoming.sort((a,b)=>localCompare(a.obj.due,b.obj.due)||a.obj.title.localeCompare(b.obj.title));
+            data.preview={clock,day:today,until:upcoming.find(e=>M.timed(e.obj))?.obj.due,rows:upcoming.slice(0,5)};
+        }
+        const next=data.preview.rows;
         const sortSelect=`<select id="sort" aria-label="任务排序">${Object.entries(sortNames).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>按${n}</option>`).join("")}</select>`;
         return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
             (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">编辑清单</button>`:"")+`</div>${progress}`+
@@ -199,7 +218,7 @@
         if($("#sheet").open)return;
         const id=typeof payload==="string"?payload:payload?.id;
         switch(name){
-        case "newTask": window.CKEditors.task(null,view==="list"?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;
+        case "newTask": window.CKEditors.task(null,view==="list"&&!payload?.day&&!payload?.date?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;
         case "editTask":window.CKEditors.task(id);break;
         case "editList":window.CKEditors.list(id||listId);break;
         case "newList":window.CKEditors.list(null);break;
@@ -226,10 +245,22 @@
         const nav=$("#navigation"); let dragged=null,pageTimer,edgeTimer,velocity=0,hoverPage=null;
         function setVelocity(v){velocity=v;if(!v){clearInterval(edgeTimer);edgeTimer=null;}else if(!edgeTimer){edgeTimer=setInterval(()=>nav.scrollBy(0,velocity),45);}}
         function clearMark(){nav.querySelectorAll(".drop-before,.drop-after").forEach(x=>x.classList.remove("drop-before","drop-after"));}
-        function reset(){dragged=null;clearMark();nav.querySelector(".dragging")?.classList.remove("dragging");clearTimeout(pageTimer);hoverPage=null;setVelocity(0);}
+        function reset(){if(!dragged)return;dragged=null;draggingSidebar=false;clearMark();clearTimeout(pageTimer);hoverPage=null;setVelocity(0);renderNav(nowISO());}
+        function dragPage(dir){
+            navPage=Math.max(0,Math.min(Math.ceil(state.lists.length/navSize)-1,navPage+dir));
+            // Keep the exact source node attached until drop. Replacing it cancels a native WebKit drag session.
+            nav.querySelectorAll('.nav-row[data-group="list"]').forEach(row=>{
+                if(row.classList.contains("dragging"))row.classList.add("drag-source");
+                else row.remove();
+            });
+            const controls=nav.querySelector(".pager");
+            if(!controls)return;
+            controls.insertAdjacentHTML("beforebegin",listNavRows(!$("#query").value.trim())+pager("navPage",navPage,Math.ceil(state.lists.length/navSize)));
+            controls.remove();
+        }
         nav.addEventListener("dragstart",e=>{
             const row=e.target.closest(".nav-row");if(!row)return;
-            dragged={group:row.dataset.group,id:row.dataset.id}; e.dataTransfer.setData("text/plain",row.dataset.id);
+            dragged={group:row.dataset.group,id:row.dataset.id};draggingSidebar=true;e.dataTransfer.setData("text/plain",row.dataset.id);
             e.dataTransfer.effectAllowed="move";row.classList.add("dragging");
         });
         nav.addEventListener("dragover",e=>{
@@ -237,7 +268,7 @@
             const row=e.target.closest(".nav-row"), next=e.target.closest('[data-action="navPage"]:not(:disabled)');
             if(next && dragged.group==="list") {
                 e.preventDefault();
-                if(next!==hoverPage){clearTimeout(pageTimer);hoverPage=next;pageTimer=setTimeout(()=>{navPage+=Number(next.dataset.dir);renderNav(nowISO());hoverPage=null;},570);}
+                if(next!==hoverPage){clearTimeout(pageTimer);hoverPage=next;pageTimer=setTimeout(()=>{dragPage(Number(next.dataset.dir));hoverPage=null;},570);}
             } else {clearTimeout(pageTimer);hoverPage=null;}
             const bounds=nav.getBoundingClientRect();setVelocity(e.clientY<bounds.top+24?-12:e.clientY>bounds.bottom-24?12:0);
             clearMark(); if(!row||row.dataset.group!==dragged.group)return;

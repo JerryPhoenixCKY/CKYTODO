@@ -3,7 +3,8 @@ import WebKit
 
 private final class CardGrip: NSView {
     var resize: ((NSSize, Bool) -> Void)?
-    var beginResize: (() -> Void)?
+    var beginGesture: (() -> Void)?
+    var endMove: ((Bool) -> Void)?
     private var start = NSPoint.zero
     private var initial = NSRect.zero
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -14,15 +15,18 @@ private final class CardGrip: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let window = window else { return }
-        if resize == nil { window.performDrag(with: event); return }
-        beginResize?()
+        beginGesture?()
         start = NSEvent.mouseLocation
         initial = window.frame
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard resize != nil, let window = window else { return }
+        guard let window = window else { return }
         let cursor = NSEvent.mouseLocation
+        if resize == nil {
+            window.setFrameOrigin(NSPoint(x: initial.minX + cursor.x - start.x, y: initial.minY + cursor.y - start.y))
+            return
+        }
         let work = window.screen?.visibleFrame ?? initial
         let width = min(max(220, initial.width + cursor.x - start.x), min(1600, max(220, work.maxX-initial.minX)))
         let height = min(max(160, initial.height + start.y - cursor.y), min(1400, max(160, initial.maxY-work.minY)))
@@ -30,7 +34,9 @@ private final class CardGrip: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let window = window { resize?(window.frame.size, initial.size != window.frame.size) }
+        guard let window = window else { return }
+        resize?(window.frame.size, initial.size != window.frame.size)
+        endMove?(initial.origin != window.frame.origin)
     }
 }
 
@@ -59,14 +65,16 @@ final class DesktopCard: NSPanel {
     private var measuredHeight: CGFloat = 340
     private let defaults: UserDefaults?
     private var configured = false
-    private var resizing = false
-    private var moveObserver: NSObjectProtocol?
+    private var inGesture = false
+    private var lastPosition: NSPoint?
+    private let moved: (NSPoint) -> Void
     private(set) var requestedVisible = false
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    init(web: WKWebView, defaults: UserDefaults?, resized: @escaping (NSSize) -> Void) {
+    init(web: WKWebView, defaults: UserDefaults?, moved: @escaping (NSPoint) -> Void, resized: @escaping (NSSize) -> Void) {
         self.defaults = defaults
+        self.moved = moved
         super.init(contentRect: NSRect(x: 0, y: 0, width: 326, height: 340), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isReleasedWhenClosed = false
@@ -81,10 +89,16 @@ final class DesktopCard: NSPanel {
         animationBehavior = .none
         title = "CKYTODO 小组件"
         let container = CardContainer(web)
-        container.corner.beginResize = { [weak self] in self?.resizing = true }
+        container.corner.beginGesture = { [weak self] in self?.inGesture = true }
+        container.grip.beginGesture = container.corner.beginGesture
+        container.grip.endMove = { [weak self] changed in
+            guard let self = self else { return }
+            self.inGesture = false
+            if changed { self.fit(); self.rememberPosition() }
+        }
         container.corner.resize = { [weak self] size, changed in
             guard let self = self else { return }
-            self.resizing = false
+            self.inGesture = false
             guard changed else { return }
             self.requestedWidth = Int(size.width.rounded())
             self.requestedHeight = Int(size.height.rounded())
@@ -96,13 +110,23 @@ final class DesktopCard: NSPanel {
         if let saved = defaults?.dictionary(forKey: "widgetTopLeft"), let x = saved["x"] as? Double,
            let y = saved["y"] as? Double, x.isFinite, y.isFinite { top = NSPoint(x: x, y: y) }
         setFrameTopLeftPoint(top)
-        moveObserver = NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: self, queue: .main) { [weak self] _ in
-            guard let self = self, self.configured else { return }
-            self.defaults?.set(["x": self.frame.minX, "y": self.frame.maxY], forKey: "widgetTopLeft")
-        }
     }
 
-    deinit { if let observer = moveObserver { NotificationCenter.default.removeObserver(observer) } }
+    private func rememberPosition() {
+        guard let main = NSScreen.screens.first?.frame else { return }
+        let point = NSPoint(x: (frame.minX-main.minX).rounded(), y: (main.maxY-frame.maxY).rounded())
+        lastPosition = point
+        defaults?.set(["x": frame.minX, "y": frame.maxY], forKey: "widgetTopLeft")
+        moved(point)
+    }
+
+    func recallOnCurrentDisplay() {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        let work = screen.visibleFrame
+        setFrameTopLeftPoint(NSPoint(x: max(work.minX, work.maxX-frame.width-24), y: work.maxY-24))
+        fit()
+        rememberPosition()
+    }
 
     func configure(_ value: [String: Any]) {
         requestedVisible = value["visible"] as? Bool ?? true
@@ -110,7 +134,17 @@ final class DesktopCard: NSPanel {
         requestedHeight = value["height"] as? Int ?? 0
         let percent = value["fontScale"] as? Int ?? 100
         textScale = CGFloat(max(85, min(150, percent))) / 100
-        if !resizing { fit() }
+        if !inGesture {
+            if let x = value["x"] as? Double, let y = value["y"] as? Double, x.isFinite, y.isFinite,
+               abs(x) <= 2147483647, abs(y) <= 2147483647, let main = NSScreen.screens.first?.frame {
+                let position = NSPoint(x: x, y: y)
+                if position != lastPosition {
+                    setFrameTopLeftPoint(NSPoint(x: main.minX+x, y: main.maxY-y))
+                    lastPosition = position
+                }
+            } else { lastPosition = nil }
+            fit()
+        }
         configured = true
         if requestedVisible { orderFrontRegardless() } else { orderOut(nil) }
     }
@@ -118,7 +152,7 @@ final class DesktopCard: NSPanel {
     func measure(height: Double) {
         guard height.isFinite, height > 0, height <= 5000, abs(measuredHeight-CGFloat(height)) > 0.5 else { return }
         measuredHeight = CGFloat(height)
-        if configured && requestedHeight == 0 && !resizing { fit() }
+        if configured && requestedHeight == 0 && !inGesture { fit() }
     }
 
     func fit() {

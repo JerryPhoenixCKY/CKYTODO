@@ -59,6 +59,7 @@ extension MacHost {
         let toggle = menuItem("显示桌面小组件", #selector(toggleWidget), target: self)
         menu.addItem(toggle)
         toggleItem = toggle
+        menu.addItem(menuItem("在当前屏幕找回小组件", #selector(recallWidget), target: self))
         menu.addItem(menuItem("设置…", #selector(openSettings), target: self))
         menu.addItem(.separator())
         menu.addItem(menuItem("退出 CKYTODO", #selector(NSApplication.terminate(_:))))
@@ -71,7 +72,13 @@ extension MacHost {
     @objc func newList() { showMain(); mainAction("newList") }
     @objc func focusSearch() { showMain(); mainAction("search") }
     @objc func openToday() { showMain(); mainAction("today") }
-    @objc func toggleWidget() { mainAction("widgetVisible", ["visible": !card.requestedVisible]) }
+    @objc func toggleWidget() {
+        if card.requestedVisible { mainAction("widgetVisible", ["visible": false]) } else { recallWidget() }
+    }
+    @objc func recallWidget() {
+        card.recallOnCurrentDisplay()
+        mainAction("widgetVisible", ["visible": true])
+    }
     @objc func importFromMenu() { importBackup() }
     @objc func exportFromMenu() {
         showMain()

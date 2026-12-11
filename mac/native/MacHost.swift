@@ -49,7 +49,9 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             window.contentView = mainView
             window.center()
             if !testing { window.setFrameAutosaveName("CKYTODO.Main") }
-            card = DesktopCard(web: cardView, defaults: testing ? nil : .standard) { [weak self] size in
+            card = DesktopCard(web: cardView, defaults: testing ? nil : .standard, moved: { [weak self] point in
+                self?.mainAction("widgetPosition", ["x": Int(point.x), "y": Int(point.y)])
+            }) { [weak self] size in
                 self?.mainAction("widgetSize", ["width": Int(size.width.rounded()), "height": Int(size.height.rounded())])
             }
             installMenus()

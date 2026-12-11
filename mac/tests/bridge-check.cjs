@@ -227,8 +227,52 @@ async function reminders() {
     assert(main.CKHost.state.tasks[0].reminderSent && card.CKHost.state.tasks[0].reminderSent);
 }
 
+async function batchReminders() {
+    const store = new Store(), main = store.connect("index"), card = store.connect("widget");
+    const task = { ...main.CKModel.newTask(main.CKHost.state), due: "2020-01-01T10:00:00",
+        hasDueTime: true, reminderMinutes: 30 };
+    const add = main.CKHost.change(s => {
+        for (let i = 0; i < 100; i++) s.tasks.push({ ...task, id: String(i), title: "Review " + i });
+    });
+    store.commit(await store.takeWrite()); await add;
+
+    main.CKReceive({ type: "tick" });
+    main.CKReceive({ type: "tick" });
+    card.CKReceive({ type: "tick" });
+    const notices = store.commandsFor("notify");
+    assert.equal(notices.length, 1, "100 deadlines produce one native notification");
+    const batch = notices[0].payload;
+    assert(batch.id && batch.title && batch.body);
+    assert.equal(batch.taskId, undefined, "a summary has no single task to open");
+
+    const update = card.CKHost.change(s => {
+        s.tasks[0].done = true;
+        s.tasks[1].due = "2099-01-01T10:00:00";
+        s.tasks.splice(2, 1);
+        s.tasks.push({ ...task, id: "new", title: "Added after notification" });
+    });
+    store.commit(await store.takeWrite()); await update;
+    const before = store.revision;
+    main.CKReceive({ type: "notificationResult", id: batch.id, ok: true });
+    const write = await store.takeWrite();
+    assert.equal(main.CKHost.state.tasks.filter(t => t.reminderSent).length, 0, "no optimistic acknowledgments");
+    store.commit(write);
+    await main.CKHost.flush();
+    assert.equal(store.revision, before + 1, "batch receipt is one transaction");
+    assert.equal(store.writes.length, 0);
+    for (const view of [main, card]) {
+        const tasks = view.CKHost.state.tasks;
+        assert.equal(tasks.filter(t => t.reminderSent).length, 97);
+        assert(tasks.filter(t => ["0", "1", "new"].includes(t.id)).every(t => !t.reminderSent),
+            "completed, rescheduled and newly created reminders retain their own status");
+    }
+    main.CKReceive({ type: "notificationResult", id: batch.id, ok: true });
+    await main.CKHost.flush();
+    assert.equal(store.writes.length, 0, "duplicate batch receipt is harmless");
+}
+
 (async () => {
-    for (const run of [concurrency, recovery, importRace, reminders]) {
+    for (const run of [concurrency, recovery, importRace, reminders, batchReminders]) {
         const watchdog = setTimeout(() => {
             console.error("TIMEOUT  " + run.name);
             process.exit(1);

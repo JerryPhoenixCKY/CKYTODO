@@ -22,6 +22,9 @@ extension MacHost {
         guard card.level.rawValue < NSWindow.Level.normal.rawValue, !card.canBecomeKey,
               card.collectionBehavior.contains(.canJoinAllSpaces),
               NSApp.mainMenu != nil, statusItem != nil else { failTest("Missing desktop or menu integration.") }
+        guard let display = NSScreen.screens.first else { failTest("Missing interactive display.") }
+        let x = Int(display.visibleFrame.minX - display.frame.minX) + 32
+        let y = Int(display.frame.maxY - display.visibleFrame.maxY) + 32
         let seed = """
         await CKHost.change(s => {
             const listID = 'native-qa-list';
@@ -30,6 +33,7 @@ extension MacHost {
             t.id='native-qa-task'; t.title='Native QA task';
             t.due=CKModel.localISO(new Date(Date.now()-60000)); t.hasDueTime=true; t.reminderMinutes=0;
             s.tasks.push(t); s.widgetVisible=true;
+            s.widgetX=\(x); s.widgetY=\(y);
         });
         await CKHost.flush();
         return CKHost.state.tasks.some(t=>t.id==='native-qa-task');
@@ -57,6 +61,12 @@ extension MacHost {
                 guard committed.xml?.contains("Native QA task") == true,
                       committed.backup?.contains("Native QA task") == true else { self.failTest("Missing primary or rotated backup.") }
             } catch { self.failTest(error.localizedDescription) }
+            if let work = NSScreen.screens.first?.visibleFrame {
+                guard abs(self.card.frame.minX-work.minX-32) <= 1.5,
+                      abs(self.card.frame.maxY-work.maxY+32) <= 1.5 else {
+                    self.failTest("The native widget did not restore its saved top-left position.")
+                }
+            }
             // Return to a clean store before running optional application-level fixture checks.
             self.evaluate("await CKHost.change(s=>Object.assign(s,CKModel.fresh())); await CKHost.flush(); return true", in: self.mainView) { _ in
                 self.runExtraChecks()

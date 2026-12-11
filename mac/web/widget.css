@@ -1,7 +1,7 @@
 :root { color-scheme:light; font:15px/1.35 CKYLemi,LemiXiangSuTi,-apple-system,"PingFang SC",sans-serif; color:#291934; background:transparent; }
 * { box-sizing:border-box; }
 body { margin:0; height:100vh; overflow:auto; -webkit-user-select:none; user-select:none; background:#fcf9ff; }
-#card { background:#fcf9ff; border:2px solid #35203e; border-radius:8px; min-height:0; overflow:hidden; }
+#card { background:#fcf9ff; border:2px solid #35203e; border-radius:8px; display:flex; flex-direction:column; min-height:100vh; overflow:hidden; }
 header { background:#322040; color:white; padding:.48rem .75rem .65rem; }
 .bar,.datebar,.heading,.row,footer { display:flex; align-items:center; gap:.5rem; }
 .bar { height:max(21px,1.5rem); }
@@ -17,7 +17,7 @@ button { appearance:none; font:inherit; color:inherit; cursor:pointer; }
 #dots { display:grid; grid-template-columns:repeat(7,.33rem); gap:.13rem; margin-left:auto; }
 #dots i { width:.33rem; height:.33rem; border-radius:1px; background:#64516f; }
 #dots i.on { background:#b490ff; } #dots i.now { background:#dffa86; } #dots i.skip { visibility:hidden; }
-section { padding:.58rem .68rem; }
+section { padding:.58rem .68rem; flex:1 0 auto; }
 .heading { justify-content:space-between; }
 h1 { font-size:1rem; margin:0; }
 #count { font-size:.73rem; background:#e8d9f9; border-radius:5px; padding:.08rem .38rem; }
@@ -27,6 +27,7 @@ h1 { font-size:1rem; margin:0; }
 .edit { flex:1; min-width:0; border:0; padding:0; text-align:left; background:transparent; }
 .edit b { font-size:.86rem; display:block; overflow-wrap:anywhere; }.edit small { display:block; color:#665970; font-size:.71rem; overflow-wrap:anywhere; }
 .edit .late { color:#a22951; }
+.edit b,.edit small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .edit i { display:inline-block; width:.4rem; height:.4rem; background:var(--dot); margin:0 .18rem; }
 .priority { font-size:.67rem; color:#6c4388; background:#f2e7f9; border-radius:3px; padding:.09rem .21rem; flex:none; }
 .urgent { color:#9a2250; background:#ffe4ec; }

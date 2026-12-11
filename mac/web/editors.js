@@ -5,7 +5,8 @@
     const $=selector=>sheet.querySelector(selector);
     const reminders=[[-1,"不提醒"],[0,"截止时"],[5,"提前 5 分钟"],[10,"提前 10 分钟"],[15,"提前 15 分钟"],[30,"提前 30 分钟"],[60,"提前 1 小时"],[1440,"提前 1 天"]];
     const priorities=V.labels.map((x,i)=>[i,x]);
-    let save=null,erase=null,saving=false,mode="",tab=0,settingsFocus="";
+    let save=null,erase=null,saving=false,mode="",tab=0,settingsFocus="",steps=[],stepPage=0;
+    const stepsPerPage=12;
     const options=(entries,current)=>entries.map(([value,name])=>`<option value="${esc(value)}"${String(value)===String(current)?" selected":""}>${esc(name)}</option>`).join("");
     const pair=(left,right)=>`<div class="pair">${left}${right}</div>`;
     const field=(label,body)=>`<label class="field"><span>${label}</span>${body}</label>`;
@@ -22,8 +23,14 @@
     function buttons(existing,label) {
         return (existing?`<button type="button" data-delete class="delete">删除</button>`:"")+`<button type="button" data-close>取消</button><button type="button" class="primary" data-save>${label}</button>`;
     }
+    function closeSheet() {
+        sheet.close();
+        mode="";save=erase=null;sheet.replaceChildren();
+        V.render();
+    }
     function dueFields(obj) {
-        return pair(input("field-date","截止日期",obj.due?.slice(0,10)||"","date",'min="0001-01-01" max="9999-12-31"'),input("field-time","截止时间",M.timed(obj)?obj.due?.slice(11,16)||"":"","time",'step="60"'));
+        return pair(input("field-date","截止日期",obj.due?.slice(0,10)||"","date",'min="0001-01-01" max="9999-12-31"'),input("field-time","截止时间",M.timed(obj)?obj.due?.slice(11,16)||"":"","time",'step="60"'))+
+            '<div class="quick-dates"><button type="button" data-day="today">今天</button><button type="button" data-day="tomorrow">明天</button><button type="button" data-day="clear">清除日期和时间</button></div>';
     }
     function getDeadline(old) {
         const day=$("#field-date").value,time=$("#field-time").value;
@@ -34,12 +41,24 @@
         return {due:same?old.due:`${day}T${time||"00:00"}:00`,hasDueTime:same?!!old.hasDueTime:!!time};
     }
     const clone=x=>JSON.parse(JSON.stringify(x));
-    function stepMarkup(s={title:"",done:false}) {
-        return `<div class="step"><input aria-label="子步骤已完成" type="checkbox" ${s.done?"checked":""}><input type="text" aria-label="子步骤名称" value="${esc(s.title)}"><button type="button" data-remove-step aria-label="移除子步骤">×</button></div>`;
+    function stepMarkup(s,index) {
+        return `<div class="step" data-step-index="${index}"><input aria-label="子步骤已完成" type="checkbox" ${s.done?"checked":""}><input type="text" aria-label="子步骤名称" value="${esc(s.title)}"><button type="button" data-remove-step aria-label="移除子步骤">×</button></div>`;
     }
-    function appendStep(after) {
-        if(after)after.insertAdjacentHTML("afterend",stepMarkup());else $("#steps").insertAdjacentHTML("beforeend",stepMarkup());
-        (after?after.nextElementSibling:$("#steps").lastElementChild).querySelector('input[type=text]').focus();
+    function readSteps() {
+        for(const row of sheet.querySelectorAll(".step"))steps[Number(row.dataset.stepIndex)]={
+            title:row.querySelector('[type=text]').value,done:row.querySelector('[type=checkbox]').checked};
+    }
+    function drawSteps(focusIndex) {
+        const pages=Math.ceil(steps.length/stepsPerPage);
+        if(focusIndex!=null)stepPage=Math.floor(focusIndex/stepsPerPage);
+        stepPage=Math.max(0,Math.min(stepPage,pages-1));
+        const start=stepsPerPage*stepPage;
+        $("#steps").innerHTML=steps.slice(start,start+stepsPerPage).map((s,i)=>stepMarkup(s,start+i)).join("");
+        $("#step-pages").innerHTML=pages<=1?"":`<div class="pager"><button type="button" data-step-page="-1" ${stepPage===0?"disabled":""} aria-label="子步骤上一页">‹</button><span>${stepPage+1} / ${pages}</span><button type="button" data-step-page="1" ${stepPage+1===pages?"disabled":""} aria-label="子步骤下一页">›</button></div>`;
+        if(focusIndex!=null)$(`[data-step-index="${focusIndex}"] input[type=text]`)?.focus();
+    }
+    function appendStep() {
+        readSteps();steps.push({title:"",done:false});drawSteps(steps.length-1);
     }
     function required(id,what) {
         const el=$(id),value=el.value.trim();
@@ -50,23 +69,28 @@
         if(id&&!existing){V.toast("这项任务已删除");return;}
         const draft=existing?clone(existing):M.newTask(state,listId,day);
         mode="task";
+        const reminderChoices = reminders.some(([n])=>n===draft.reminderMinutes) ? reminders :
+            [...reminders,[draft.reminderMinutes,"提前 "+draft.reminderMinutes+" 分钟"]].sort((a,b)=>a[0]-b[0]);
         const body=input("task-title","任务名称",draft.title,"text",'autocomplete="off" required')+
             pair(select("task-list","所属清单",state.lists.map(l=>[l.id,l.title]),draft.listId),select("task-priority","重要程度",priorities,draft.priority))+
-            dueFields(draft)+pair(select("task-repeat","重复周期",[["none","不重复"],["daily","每天"],["weekly","每周"],["monthly","每月"]],draft.repeat),select("task-reminder","提醒",reminders,draft.reminderMinutes))+
+            dueFields(draft)+pair(select("task-repeat","重复周期",[["none","不重复"],["daily","每天"],["weekly","每周"],["monthly","每月"]],draft.repeat),select("task-reminder","提醒",reminderChoices,draft.reminderMinutes))+
             input("task-tags","标签",draft.tags,"text",'placeholder="如：学习、项目"')+
             field("备注",`<textarea id="task-notes" rows="2">${esc(draft.notes)}</textarea>`)+
-            `<h3>子步骤</h3><div id="steps">${draft.steps.map(stepMarkup).join("")}</div><button type="button" data-step class="linkbtn">＋ 添加子步骤</button>`;
+            `<h3>子步骤</h3><div id="step-pages"></div><div id="steps"></div><button type="button" data-step class="linkbtn">＋ 添加子步骤</button>`;
         show(existing?"编辑任务":"新建任务",body,buttons(!!existing,existing?"保存任务":"创建任务"),"#task-title");
+        steps=draft.steps.map(s=>({...s}));stepPage=0;drawSteps();
         let reminderTouched=!!existing;
         $("#task-reminder").addEventListener("change",()=>reminderTouched=true);
+        $("#task-reminder").addEventListener("click",()=>reminderTouched=true);
         $("#field-date").addEventListener("change",()=>{if(!reminderTouched)$("#task-reminder").value=String($("#field-date").value?state.options.defaultReminder:-1);});
         save=async()=>{
             const title=required("#task-title","任务名称");
             const deadline=getDeadline(draft),repeat=$("#task-repeat").value,reminderMinutes=Number($("#task-reminder").value);
             if(!deadline.due&&(repeat!=="none"||reminderMinutes>=0)){ $("#field-date").focus();throw new Error("设置提醒或重复周期前，请先选择截止日期。"); }
+            readSteps();
             const patch={title,listId:$("#task-list").value,priority:Number($("#task-priority").value),...deadline,
                 repeat,reminderMinutes,notes:$("#task-notes").value,tags:$("#task-tags").value.trim(),
-                steps:Array.from(sheet.querySelectorAll(".step"),r=>({title:r.querySelector('[type=text]').value.trim(),done:r.querySelector('[type=checkbox]').checked})).filter(s=>s.title)};
+                steps:steps.map(s=>({title:s.title.trim(),done:s.done})).filter(s=>s.title)};
             return H.change(s=>{
                 if(!s.lists.some(l=>l.id===patch.listId))patch.listId="inbox";
                 if(!existing){s.tasks.push({...draft,...patch});return;}
@@ -105,7 +129,7 @@
         $(".form-error").textContent="";
         try {
             if(await fn()===false)throw new Error("保存失败，请重试。");
-            sheet.close();
+            closeSheet();
         } catch(e){ $(".form-error").textContent=e?.message||"保存失败，请重试。"; }
         finally{controls.forEach(b=>b.disabled=false);saving=false;}
     }
@@ -173,10 +197,22 @@
     });
     sheet.addEventListener("click",e=>{
         const el=e.target.closest("button");if(!el||saving)return;
-        if(el.hasAttribute("data-close"))sheet.close();
+        if(el.hasAttribute("data-close"))closeSheet();
         else if(el.hasAttribute("data-save"))commit(save);
+        else if(el.hasAttribute("data-day")){
+            const date=new Date();
+            if(el.dataset.day==="tomorrow")date.setDate(date.getDate()+1);
+            $("#field-date").value=el.dataset.day==="clear"?"":V.dayKey(date);
+            if(el.dataset.day==="clear")$("#field-time").value="";
+            $("#field-date").dispatchEvent(new Event("change"));
+        }
         else if(el.hasAttribute("data-step"))appendStep();
-        else if(el.hasAttribute("data-remove-step"))el.closest(".step").remove();
+        else if(el.hasAttribute("data-step-page")){readSteps();stepPage+=Number(el.dataset.stepPage);drawSteps();}
+        else if(el.hasAttribute("data-remove-step")){
+            readSteps();const index=Number(el.closest(".step").dataset.stepIndex);steps.splice(index,1);
+            drawSteps(steps.length?Math.min(index,steps.length-1):null);
+            if(!steps.length)$("[data-step]").focus();
+        }
         else if(el.hasAttribute("data-delete")&&erase){$(".form-error").textContent=erase.message;el.textContent="确认删除";el.removeAttribute("data-delete");el.setAttribute("data-confirm-delete","");el.nextElementSibling.focus();}
         else if(el.hasAttribute("data-confirm-delete")&&erase)commit(erase.apply);
         else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);settingsFocus="";drawSettings();$(".sheet-body").scrollTop=0;}
@@ -187,12 +223,12 @@
         if(e.key!=="Enter"||e.isComposing||e.keyCode===229)return;
         if((e.metaKey||e.ctrlKey) && mode!=="settings"){e.preventDefault();commit(save);return;}
         if(e.target.matches(".step input[type=text]")){
-            e.preventDefault();const row=e.target.closest(".step");
-            if(row.nextElementSibling)row.nextElementSibling.querySelector('[type=text]').focus();else appendStep(row);
+            e.preventDefault();const index=Number(e.target.closest(".step").dataset.stepIndex);
+            readSteps();if(index+1<steps.length)drawSteps(index+1);else if(steps[index].title.trim())appendStep();
         }
     });
     sheet.addEventListener("cancel",e=>{if(saving)e.preventDefault();});
-    sheet.addEventListener("close",()=>{mode="";save=erase=null;sheet.replaceChildren();});
+    sheet.addEventListener("close",()=>{if(sheet.open)return;mode="";save=erase=null;sheet.replaceChildren();});
     window.addEventListener("cky-environment",drawSettings);
     function syncSettings(){if(sheet.open&&mode==="settings")drawSettings();}
     window.CKEditors={task,list,settings,syncSettings};

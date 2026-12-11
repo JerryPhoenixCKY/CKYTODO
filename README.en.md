@@ -16,11 +16,11 @@ Requires **macOS 13 Ventura or later**. The same DMG runs on Apple silicon and I
 
 Use the CKYTODO menu bar icon to open the main window or show the desktop card. The card sits beneath ordinary windows. Drag it to move or resize it, or check off a task directly. Use `⌘ N` for a new task, `⌘ ⇧ N` for a new list, `⌘ F` to search, `⌘ ,` for Settings, and `⌘ Return` to save. Closing the main window keeps reminders running. Use `⌘ Q` to quit. Notifications and launch at login follow the permissions set on your Mac.
 
-**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data and Fonts) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Login items and the widget’s desktop position are local to each Mac.
+**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data and Fonts) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Each Mac manages its own login permissions. Restored widget positions are fitted to the available display area.
 
 ### Windows
 
-CKYTODO runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. The app interface is in Simplified Chinese. This guide includes the on-screen labels for key controls. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
+The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. The app interface is in Simplified Chinese. This guide includes the on-screen labels for key controls. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
 
 1. Download and run `CKYTODO-Setup.msi`. It creates two desktop shortcuts, **CKYTODO** for the main window and **CKYTODO 小组件** for the widget. The MSI is the only file you need to share with someone else.
 2. Open **CKYTODO**. Click the plus sign beside **我的清单** (My Lists) to create a list, or press `Ctrl + N` to add your first task to the inbox. Give it a due date to see it on the calendar.
@@ -46,7 +46,7 @@ Tasks with due dates can repeat daily, weekly, or monthly. Completing a recurrin
 
 ### Desktop widget
 
-The widget sits on the desktop beneath ordinary app windows. Press `Win + D` to see today’s date, a mini calendar marking days with deadlines, and the task list. Check off a task on the card, click its title to edit it, or use the plus sign in the upper-right corner to create a task for today.
+The widget sits on the desktop beneath ordinary app windows. Show the desktop to see today’s date, a mini calendar marking days with deadlines, and the task list. Check off a task on the card, click its title to edit it, or use the plus sign in the upper-right corner to create a task for today.
 
 <img src="docs/screenshots/widget.png" alt="The widget shows today’s date, a mini calendar, and four agenda entries, including a list deadline and an urgent task." width="326">
 
@@ -97,6 +97,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 2, 2026 | [v1.4.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.4.0) | Added corner-drag resizing and independent width and height controls for the widget. Resizing the card preserves its text size. |
 | Dec 4, 2026 | [v1.5.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.5.0) | Added sidebar reordering, edge scrolling, and dragging across pages. Improved focus and background refresh during task entry. Native keyboard tests covered Microsoft Pinyin candidate selection, Backspace, line breaks, and saving. |
 | Dec 4, 2026 | [v1.6.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0) | Fixed rendering on high-DPI displays and when moving between screens with different scaling. Improved narrow layouts at 150% text size. Switching views and calendar months reuses task and date indexes, and the widget keeps its existing controls when its contents stay the same. |
+| Dec 11, 2026 | [v1.6.0 for Mac](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | Released one disk image for Apple silicon and Intel Macs. Added Windows-compatible backups, menu bar commands, a desktop-level widget, system notifications, and support for the macOS dark appearance. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
@@ -116,7 +117,7 @@ swift mac/tests/model-check.swift
 bash mac/package.sh
 ```
 
-CKYTODO uses C#, WPF, and .NET Framework 4.8. Windows Explorer hosts the desktop widget, and WiX Toolset 3.14 builds the MSI. On a Windows machine with .NET Framework 4.8, run these commands in PowerShell from the repository root.
+The Windows app uses C#, WPF, and .NET Framework 4.8. Windows Explorer hosts the desktop widget, and WiX Toolset 3.14 builds the MSI. On a Windows machine with .NET Framework 4.8, run these commands in PowerShell from the repository root.
 
 ```powershell
 .\build\build.ps1

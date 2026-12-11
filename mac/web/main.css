@@ -33,6 +33,7 @@ kbd { font: .67rem -apple-system,sans-serif; color:var(--muted); white-space:now
 .nav-row.drop-before::before,.nav-row.drop-after::after { content:""; position:absolute; height:3px; background:var(--lime); left:0; right:0; border-radius:2px; }
 .nav-row.drop-before::before { top:0; }.nav-row.drop-after::after { bottom:0; }
 .nav-row.dragging { opacity:.45; }
+.nav-row.drag-source { position:absolute; top:0; left:-200vw; width:1px; height:1px; overflow:hidden; pointer-events:none; }
 .list-dot { width:.72rem; height:.72rem; margin:0 .14rem; background:var(--dot); border-radius:3px; border:1px solid #ad9cb9; flex:none; }
 .sidebar footer { padding:.6rem; border-top:1px solid #6f557e; }
 .sidebar footer button { display:flex; align-items:center; gap:.65rem; width:100%; padding:.45rem .6rem; text-align:left; }
@@ -118,6 +119,8 @@ dialog::backdrop { background:#24133566; }
 .field input,.field select,.field textarea { width:100%; font-size:.91rem; font-weight:400; }
 .field textarea { resize:vertical; min-height:3.55rem; }
 .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.quick-dates { display:flex; flex-wrap:wrap; gap:.35rem; margin:-.2rem 0 .75rem; }
+.quick-dates button { font-size:.75rem; padding:.2rem .45rem; }
 .step { display:flex; gap:.4rem; align-items:center; margin:.26rem 0; }
 .step input[type=text] { flex:1; width:0; }
 .editor-actions { padding:.68rem 1.12rem; justify-content:flex-end; border-top:1px solid var(--line); flex:none; background:#f1ebf8; }

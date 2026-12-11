@@ -1,0 +1,135 @@
+// Run with Node.js 22+ and Edge or Chrome. The test uses a fresh profile and a temporary data store.
+(()=>{
+    "use strict";
+    const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os");
+    const path=require("node:path"),{pathToFileURL}=require("node:url"),{spawn}=require("node:child_process");
+    const browser=[process.env.CKY_TEST_BROWSER,
+        path.join(process.env["ProgramFiles(x86)"]||"","Microsoft","Edge","Application","msedge.exe"),
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","/usr/bin/google-chrome","/usr/bin/chromium"].find(x=>x&&fs.existsSync(x));
+    if(!browser)throw new Error("Set CKY_TEST_BROWSER to a Chromium-based browser executable.");
+    const repo=path.resolve(__dirname,"../.."),dir=fs.mkdtempSync(path.join(os.tmpdir(),"cky-mac-view-"));
+    const web=path.join(dir,"web"),profile=path.join(dir,"profile");
+    fs.cpSync(path.join(repo,"mac/web"),web,{recursive:true});fs.copyFileSync(path.join(repo,"assets/CKYTODO.png"),path.join(web,"icon.png"));
+    const child=spawn(browser,["--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check",
+        "--disable-background-timer-throttling","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore",windowsHide:true});
+    let xml=null,revision=0,failNext=false;
+    const pages=[],exception=[],commands=[];
+    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    async function until(fn,desc){
+        for(let i=0;i<150;i++){if(await fn())return;await delay(40);}
+        throw new Error("Timed out: "+desc+(exception.length?"; "+exception.join("\n"):""));
+    }
+    async function page(port,file) {
+        const target=await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`,{method:"PUT"})).json();
+        const ws=new WebSocket(target.webSocketDebuggerUrl),pending=new Map();let id=0;
+        await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+        function send(method,params={}){return new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});}
+        async function js(expression){
+            const result=await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true,userGesture:true});
+            if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
+            return result.result?.value;
+        }
+        const view={file,ws,js,send,click:async s=>{await send("Page.bringToFront");await until(()=>js(`Boolean(document.querySelector(${JSON.stringify(s)}))`),"DOM "+s);await js(`document.querySelector(${JSON.stringify(s)}).click()`);},
+            read:s=>js(`document.querySelector(${JSON.stringify(s)})?.textContent`),
+            fill:async(s,v)=>{await send("Page.bringToFront");await js(`(()=>{const el=document.querySelector(${JSON.stringify(s)});el.value=${JSON.stringify(v)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);},
+            receive:payload=>js(`CKReceive(${JSON.stringify(payload)})`),state:()=>js("CKHost.state")};
+        async function handle(msg) {
+            if(msg.type==="ready"){await view.receive({type:"state",revision,xml});return;}
+            if(msg.type==="save"){
+                if(failNext){failNext=false;await view.receive({type:"error",id:msg.id,message:"测试写入失败"});return;}
+                if(msg.base!==revision){await view.receive({type:"conflict",revision,xml,id:msg.id});return;}
+                xml=msg.xml;revision++;await Promise.all(pages.map(p=>p.receive({type:"state",xml,revision,id:msg.id})));return;
+            }
+            if(msg.type==="command"){
+                commands.push(msg);
+                if(msg.name==="mainAction"){await pages[0].receive({type:"action",...msg.payload});}
+                if(msg.name==="setLogin"){await pages[0].receive({type:"environment",loginEnabled:msg.payload.enabled});}
+            }
+        }
+        ws.onmessage=ev=>{
+            const m=JSON.parse(ev.data);
+            if(m.id){const req=pending.get(m.id);if(!req)return;pending.delete(m.id);if(m.error)req.reject(new Error(m.error.message));else req.resolve(m.result);}
+            else if(m.method==="Runtime.bindingCalled")handle(JSON.parse(m.params.payload)).catch(e=>exception.push(String(e)));
+            else if(m.method==="Runtime.exceptionThrown")exception.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
+            else if(m.method==="Runtime.consoleAPICalled"&&m.params.type==="error")exception.push(m.params.args.map(a=>a.description||a.value).join(" "));
+        };
+        await send("Page.enable");await send("Runtime.enable");await send("Runtime.addBinding",{name:"ckNativePost"});
+        await send("Page.addScriptToEvaluateOnNewDocument",{source:'window.webkit={messageHandlers:{cky:{postMessage:m=>ckNativePost(JSON.stringify(m))}}};'});
+        pages.push(view);await send("Page.navigate",{url:pathToFileURL(path.join(web,file)).href});
+        await until(()=>js("Boolean(window.CKHost?.state)"),"window state "+file);
+        return view;
+    }
+    async function run(){
+        const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
+        const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
+        const act=(name,payload={})=>main.receive({type:"action",name,payload});
+        const wait=async fn=>until(()=>main.js(fn),fn);
+        const today=await main.js("CKModel.localISO().slice(0,10)");
+        await act("newList");await main.fill("#list-title","示例项目");await main.fill("#field-date",today);await main.fill("#field-time","19:00");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.lists.some(l=>l.title==="示例项目")');
+        const listId=(await main.state()).lists.find(l=>l.title==="示例项目").id;
+        await main.click(`.nav-row[data-group="list"][data-id="${listId}"]`);await act("newTask");
+        assert.equal(await main.js('document.activeElement.id'),"task-title");
+        await main.send("Input.insertText",{text:"测试中文输入 task"});
+        await main.js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,isComposing:true,bubbles:true}));');
+        assert.equal(await main.js('document.querySelector("#sheet").open'),true);
+        await main.click('[data-day="tomorrow"]');await main.click('[data-day="clear"]');
+        assert.equal(await main.js('document.querySelector("#field-date").value'),"");
+        await main.fill("#field-date",today);await main.fill("#field-time","00:00");
+        await main.fill("#task-repeat","monthly");await main.fill("#task-priority","2");await main.fill("#task-notes","会议纪要");
+        await main.fill("#task-tags","review");await main.click("[data-step]");await main.fill(".step input[type=text]","第一步");
+        await main.js('document.querySelector(".step input[type=text]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));');
+        await main.send("Input.insertText",{text:"第二步"});
+        failNext=true;await main.click("[data-save]");await wait('document.querySelector(".form-error")?.textContent==="测试写入失败"');
+        assert.equal(await main.js('document.querySelector("#task-title").value'),"测试中文输入 task");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.tasks.length===1');
+        const first=(await main.state()).tasks[0];assert.equal(first.steps.length,2);assert.equal(first.listId,listId);assert.equal(first.hasDueTime,true);
+        await main.js('CKHost.change(s=>{s.tasks[0].reminderMinutes=45;})');
+        await main.click('.nav-row[data-id="calendar"]');await main.click(`button[data-date="${today}"]`);
+        assert.match(await main.read(".rail"),/示例项目/);assert.match(await main.read(".rail"),/测试中文输入 task/);
+        await main.fill("#query","会议纪要");await wait('document.querySelector(".row-title")?.textContent==="测试中文输入 task"');
+        await main.click('button[data-edit="task"]');await main.fill("#task-notes","编辑途中完成");await main.js('document.querySelector("#task-notes").focus()');
+        assert.equal(await main.js('document.querySelector("#task-reminder").value'),"45");
+        await until(()=>widget.js(`Boolean(document.querySelector('input[data-toggle="${first.id}"]'))`),"widget task");
+        await widget.click(`input[data-toggle="${first.id}"]`);await wait("CKHost.state.tasks.length===2");
+        assert.equal(await main.js('document.activeElement.id'),"task-notes");await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        const edited=(await main.state()).tasks.find(t=>t.id===first.id);assert.equal(edited.done,true);assert.equal(edited.notes,"编辑途中完成");
+        await act("settings");
+        await main.js(`(()=>{let el=document.querySelector('[data-pref="fontScalePercent"]');el.value="150";el.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+        await wait("CKHost.state.options.fontScalePercent===150");await main.click('[data-tab="2"]');
+        await main.js(`(()=>{let el=document.querySelector('[data-pref="widgetScope"]');el.value="today";el.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+        await until(()=>widget.js("CKHost.state.options.widgetScope==='today'"),"widget filters");
+        await main.click('[data-tab="3"]');await main.click('button[data-native="exportBackup"]');await until(()=>commands.some(c=>c.name==="exportBackup"&&c.payload.xml.includes("示例项目")),"native backup export");
+        await main.click("button[data-close]");await widget.click("#add");await wait('document.querySelector("#sheet").open && document.querySelector("#field-date")');
+        assert.equal(await main.js('document.querySelector("#field-date").value'),today);await main.click("button[data-close]");
+        await act("editList",listId);await main.click("[data-delete]");await main.click("[data-confirm-delete]");await wait('!document.querySelector("#sheet").open');
+        assert.ok((await main.state()).tasks.every(x=>x.listId==="inbox"));
+        const dragResult=await main.js(`(()=>{const a=document.querySelector('.nav-row[data-id="calendar"]'),b=document.querySelector('.nav-row[data-id="today"]'),dt=new DataTransfer();a.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));b.dispatchEvent(new DragEvent('drop',{bubbles:true,clientY:b.getBoundingClientRect().top,dataTransfer:dt}));return true;})()`);
+        assert.ok(dragResult);await wait('CKHost.state.options.workspaceOrder[0]==="calendar"');
+        await main.js('CKHost.change(s=>{for(let i=0;i<36;i++)s.lists.push({id:"page-"+i,title:"分页 "+i,color:"#6951ab",due:null,hasDueTime:false});})');
+        await main.js(`(()=>{
+            const nav=document.querySelector("#navigation"),source=nav.querySelector('[data-id="inbox"]'),dt=new DataTransfer();
+            window.testDragSource=source;window.testDragTransfer=dt;
+            source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+            nav.querySelector('[data-action="navPage"][data-dir="1"]').dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dt}));
+        })()`);
+        await wait('Boolean(document.querySelector(\'.nav-row[data-id="page-35"]\'))');
+        assert.ok(await main.js("testDragSource.isConnected"));
+        await main.js(`(()=>{const target=document.querySelector('.nav-row[data-id="page-35"]');target.dispatchEvent(new DragEvent('drop',{bubbles:true,clientY:target.getBoundingClientRect().bottom,dataTransfer:testDragTransfer}));})()`);
+        await wait('CKHost.state.lists.at(-1).id==="inbox"');
+        await main.send("Emulation.setDeviceMetricsOverride",{width:660,height:500,deviceScaleFactor:2,mobile:false});
+        await main.js("matchMedia('(max-width:720px)').matches");await main.click(".drawer-button");assert.ok(await main.js('document.querySelector(".shell").classList.contains("drawer-open")'));
+        await main.click('.nav-row[data-id="calendar"]');assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
+        await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
+        assert.equal(exception.join("\n"),"");
+        console.log("PASS: list/task CRUD, deadlines, calendar, search, Chinese text, recovery from failed save, simultaneous widget completion and recurring task, editor focus, settings, backup, sidebar drag, narrow Retina layout, and desktop-card actions.");
+    }
+    run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
+        for(const p of pages)p.ws.close();
+        child.kill();await delay(450);
+        const target=path.resolve(dir),tempRoot=path.resolve(os.tmpdir());
+        if(path.dirname(target)===tempRoot && /^cky-mac-view-[a-zA-Z0-9]+$/.test(path.basename(target))){
+            try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{}
+        }
+    });
+})();

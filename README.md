@@ -16,7 +16,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**�
 
 从菜单栏的 CKYTODO 图标可以打开主窗口或显示桌面卡片。卡片位于普通窗口下方，支持拖动、调节大小和直接完成任务。用 `⌘ N` 新建任务、`⌘ ⇧ N` 新建清单、`⌘ F` 搜索、`⌘ ,` 打开设置、`⌘ Return` 保存。关闭主窗口后，应用仍可在后台提醒，`⌘ Q` 可完全退出。系统通知和登录启动遵循 Mac 的权限设置。
 
-**在 Windows 与 Mac 之间迁移**时，先在原电脑的「设置 → 数据与字体」导出备份，再到新电脑恢复。清单、任务、子步骤、截止时间、重复、提醒和共用偏好会一起转移。此操作为手动迁移。Mac 数据保存在 `~/Library/Application Support/CKYTODO`，系统登录项和桌面卡片的位置由这台 Mac 单独管理。
+**在 Windows 与 Mac 之间迁移**时，先在原电脑的「设置 → 数据与字体」导出备份，再到新电脑恢复。清单、任务、子步骤、截止时间、重复、提醒和共用偏好会一起转移。此操作为手动迁移。Mac 数据保存在 `~/Library/Application Support/CKYTODO`，登录启动权限由这台 Mac 管理。恢复小组件位置时，卡片会调整到当前屏幕的可用区域。
 
 ### Windows
 
@@ -46,7 +46,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**�
 
 ### 桌面小组件
 
-小组件位于普通应用窗口下方。按 `Win + D` 回到桌面即可查看日期、当月有安排的日子和待办列表。可以直接在卡片里勾选完成，点任务标题进入编辑，或用右上角的加号创建今天的任务。
+小组件位于普通应用窗口下方。回到桌面即可查看日期、当月有安排的日子和待办列表。可以直接在卡片里勾选完成，点任务标题进入编辑，或用右上角的加号创建今天的任务。
 
 <img src="docs/screenshots/widget.png" alt="桌面小组件显示当天日期、迷你月历和四条日程，包括读书任务、清单截止和紧急任务。" width="326">
 
@@ -97,6 +97,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**�
 | 2026-12-02 | [v1.4.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.4.0) | 小组件支持拖角缩放，也能只固定宽度或高度。改变卡片尺寸时，用户选择的字号保持稳定。 |
 | 2026-12-04 | [v1.5.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.5.0) | 侧栏支持组内拖动、边缘滚动和跨页排序。优化新建任务时的焦点和后台刷新，并用真实键盘验证微软拼音选词、退格、换行和保存。 |
 | 2026-12-04 | [v1.6.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0) | 修复高分屏和不同缩放显示器之间的绘制问题，改善 150% 字号下的窄窗布局。切换视图和翻月时复用任务与日期索引，桌面卡片在内容相同时保留已有控件。 |
+| 2026-12-11 | [v1.6.0 Mac 版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | 为 Apple 芯片和 Intel Mac 提供同一份安装镜像。加入与 Windows 互通的备份、菜单栏快捷操作、桌面层卡片、系统通知，以及跟随 macOS 的深色外观。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 
@@ -116,7 +117,7 @@ swift mac/tests/model-check.swift
 bash mac/package.sh
 ```
 
-应用使用 C#、WPF 和 .NET Framework 4.8。Windows 桌面小组件由 Explorer 承载，MSI 使用 WiX Toolset 3.14 打包。在装有 .NET Framework 4.8 的 Windows 桌面上，从仓库根目录依次运行以下命令。
+Windows 版使用 C#、WPF 和 .NET Framework 4.8。Windows 桌面小组件由 Explorer 承载，MSI 使用 WiX Toolset 3.14 打包。在装有 .NET Framework 4.8 的 Windows 桌面上，从仓库根目录依次运行以下命令。
 
 ```powershell
 .\build\build.ps1
