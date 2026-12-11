@@ -554,22 +554,73 @@ namespace Dayfold
                 if (aside.Parent == null) Put(page, aside, 0, 1);
             }
         }
-        Border DayCard()
+        const string ProgressInk = "#241637";
+
+        Grid DayCard()
         {
-            var frame = Surface("#EEE7FA", 10, "#DBCFED", new Thickness(1));
-            frame.Padding = new Thickness(16, 13, 16, 14);
-            var stack = new StackPanel(); frame.Child = stack;
-            var header = Columns(-1, -2); stack.Children.Add(header);
-            header.Children.Add(Text("今日进度", 15, Ink, true));
-            Put(header, Text(todayDone + " / " + todayTotal + " 项完成", 13, Link, true), 0, 1);
-            var track = Surface("#DCD0ED", 3); track.Height = 6; track.Margin = new Thickness(0, 12, 0, 0);
-            var ratio = todayTotal == 0 ? 0 : (double)todayDone / todayTotal;
-            var meter = new Grid();
-            meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
-            meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1-ratio, GridUnitType.Star) });
-            meter.Children.Add(Surface(Link, 3));
-            track.Child = meter; stack.Children.Add(track);
-            return frame;
+            var card = new Grid();
+            AutomationProperties.SetAutomationId(card, "TodayProgressCard");
+            var shadow = Surface(ProgressInk, 4);
+            shadow.Margin = new Thickness(4, 4, 0, 0);
+            shadow.IsHitTestVisible = false;
+            card.Children.Add(shadow);
+
+            var face = Surface("#CBB1F3", 4, ProgressInk, new Thickness(2));
+            face.Height = 155; face.Margin = new Thickness(0, 0, 4, 4); card.Children.Add(face);
+            var columns = Columns(-1, -1); face.Child = columns;
+            var copy = new StackPanel();
+            copy.Children.Add(Text("今日进度", 14, ProgressInk, true));
+            var values = new StackPanel { Orientation = Orientation.Horizontal };
+            AutomationProperties.SetAutomationId(values, "TodayProgressValues");
+            values.Children.Add(Number(todayDone.ToString(), 48, ProgressInk, true));
+            var slash = Number("/", 25, "#705194"); slash.Margin = new Thickness(4, 4, 4, 0); values.Children.Add(slash);
+            values.Children.Add(Number(todayTotal.ToString(), 35, ProgressInk, true));
+            var suffix = Text("项完成", 12, ProgressInk, true); suffix.VerticalAlignment = VerticalAlignment.Bottom;
+            suffix.Margin = new Thickness(7, 0, 0, 8); values.Children.Add(suffix);
+            copy.Children.Add(new Viewbox { Child = values, MaxWidth = 290, HorizontalAlignment = HorizontalAlignment.Left,
+                StretchDirection = StretchDirection.DownOnly });
+
+            double ratio = todayTotal == 0 ? 0 : (double)todayDone / todayTotal;
+            var meter = Columns(110, -2); meter.Margin = new Thickness(0, 5, 0, 0); copy.Children.Add(meter);
+            var track = Surface("#F3EAFD", 0, ProgressInk, new Thickness(1)); track.Height = 11;
+            AutomationProperties.SetAutomationId(track, "TodayProgressTrack");
+            var segments = new Grid();
+            segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
+            segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1-ratio, GridUnitType.Star) });
+            var fill = Surface(ProgressInk, 0); AutomationProperties.SetAutomationId(fill, "TodayProgressFill");
+            segments.Children.Add(fill); track.Child = segments; meter.Children.Add(track);
+            var percent = Number(Math.Round(100 * ratio, MidpointRounding.AwayFromZero) + "%", 13, ProgressInk, true);
+            percent.Margin = new Thickness(8, 0, 0, 0); Put(meter, percent, 0, 1);
+
+            // Each half scales into its own column, including at large text sizes.
+            columns.Children.Add(new Viewbox { Child = copy, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(19, 8, 0, 8) });
+            var art = new Viewbox { Child = CalendarArt(), MaxWidth = 267, MaxHeight = 147, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 9, 0), IsHitTestVisible = false };
+            AutomationProperties.SetAutomationId(art, "TodayProgressArt"); Put(columns, art, 0, 1);
+            return card;
+        }
+
+        static Canvas CalendarArt()
+        {
+            var art = new Canvas { Width = 260, Height = 155 };
+            art.Children.Add(Shape("M33 35 H226 M22 57 H243 M12 79 H252 M21 101 H245 M31 123 H228 M48 22 V136 M72 14 V143 M96 12 V145 M120 8 V146 M144 8 V146 M168 12 V145 M192 14 V143 M216 22 V136", null, "#B498D9"));
+            art.Children.Add(Shape("M57 122 L170 150 L222 121 L113 98 Z", "#A77FD6"));
+            art.Children.Add(Shape("M100 22 L209 45 L180 136 L70 115 Z", ProgressInk, ProgressInk, 2.5));
+            art.Children.Add(Shape("M98 18 L205 41 L176 132 L68 111 Z", "#9B71D9", ProgressInk, 2.5));
+            art.Children.Add(Shape("M91 17 L195 39 L168 129 L61 106 Z", "#E4D7FC", ProgressInk, 2.5));
+            art.Children.Add(Shape("M84 15 L187 37 L159 125 L54 103 Z", "#FFFBF3", ProgressInk, 2.7));
+            art.Children.Add(Shape("M84 15 L187 37 L180 59 L77 37 Z", "#7041CB", ProgressInk, 2.7));
+            art.Children.Add(Shape("M101 12 L96 27 M124 17 L119 32 M147 22 L142 37 M170 26 L165 41", null, ProgressInk, 5));
+            art.Children.Add(Shape("M82 50 L128 60 M78 63 L113 71 M74 75 L102 81 M70 87 L93 92", null, "#BBABD3", 3.5));
+            art.Children.Add(Shape("M104 78 L117 73 L128 88 L161 63 L171 73 L125 111 Z", ProgressInk, ProgressInk, 2.7));
+            art.Children.Add(Shape("M101 74 L114 69 L126 84 L159 59 L168 68 L123 106 Z", "#DCFA86", ProgressInk, 2.7));
+            art.Children.Add(Shape("M47 32 L50 41 L59 44 L50 47 L47 56 L44 47 L35 44 L44 41 Z", White, ProgressInk, 1.7));
+            art.Children.Add(Shape("M222 80 H227 V88 H235 V93 H227 V101 H222 V93 H214 V88 H222 Z", "#DCFA86", ProgressInk, 1.5));
+            art.Children.Add(Shape("M39 96 H45 V102 H39 Z M199 17 H205 V23 H199 Z", "#7041CB"));
+            return art;
         }
         static Border Empty(string text, string actionLabel, Action action)
         {

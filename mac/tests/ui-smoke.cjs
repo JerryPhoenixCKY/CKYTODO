@@ -222,6 +222,20 @@
         assert.ok(await main.js('document.activeElement.matches(".calendar-pane [data-date]")'));
         assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
         await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
+        await main.click('.nav-row[data-id="today"]');
+        await main.js(`CKHost.change(s=>{
+            const day=CKModel.localISO().slice(0,10);
+            s.tasks=["临摹草图","选定配色","检查样张"].map((title,i)=>({
+                id:"art-"+i,title,listId:"study",due:day,done:i===0
+            }));
+        })`);
+        await wait('document.querySelector(".progress-art")?.naturalWidth>0 && document.querySelector(".progress-meter b")?.textContent==="33%"');
+        assert.equal(await main.read(".progress-count strong"),"1");assert.equal(await main.read(".progress-count b"),"3");
+        assert.ok(await main.js('document.querySelector(".progress-meter progress").position===1/3'));
+        await main.click('input[data-toggle="art-1"]');await wait('document.querySelector(".progress-meter b")?.textContent==="67%"');
+        await main.send("Emulation.setDeviceMetricsOverride",{width:400,height:520,deviceScaleFactor:2,mobile:false});
+        await wait('getComputedStyle(document.querySelector(".progress-art")).display==="none"');
+        assert.ok(await main.js('document.querySelector(".progress-copy").scrollWidth<=document.querySelector(".progress-card").clientWidth'));
         assert.equal(exception.join("\n"),"");
         console.log("PASS: list/task CRUD, deadlines, calendar, search, Chinese text, recovery from failed save, simultaneous widget completion and recurring task, editor focus, settings, backup, sidebar drag, narrow Retina layout, and desktop-card actions.");
     }

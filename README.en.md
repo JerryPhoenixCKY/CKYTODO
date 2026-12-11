@@ -76,9 +76,9 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 ## Interface design
 
-A plum sidebar holds navigation, and white cards group tasks on a pale lavender workspace. The `#A882FF` accent highlights primary actions. Task titles appear above their list and deadline. A compact progress bar shows how many of today's tasks you have completed. The editors, settings and desktop widget use the same spacing, fine borders and Lemi pixel typeface.
+A plum sidebar holds navigation, and white cards group tasks on a pale lavender workspace. The `#A882FF` accent highlights primary actions. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar. The editors, settings and desktop widget use the same spacing, fine borders and Lemi pixel typeface.
 
-![Today view showing a progress bar, tasks grouped by status, a compact calendar and upcoming deadlines.](docs/screenshots/today.png)
+![Today’s illustrated lavender progress card shows one of three tasks complete and a bar filled to 33 percent.](docs/screenshots/today.png)
 
 Switch between Month, Week and Day with the calendar's segmented control. Click the period heading to jump to a date without leaving that view. In task and list editors, Today and Tomorrow indicate the current selection. Changing the date preserves any time you entered.
 
@@ -128,6 +128,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.8.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.0) | Redesigned Today, editors, settings and the desktop widget. Added direct timetable import and date navigation from the calendar toolbar and period heading. |
 | Dec 11, 2026 | [v1.8.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.1) | Windows and Mac can import multiple calendars from a ZIP timetable in one step. Each calendar keeps its time zone, recurring events and overlapping classes. |
 | Dec 11, 2026 | [v1.9.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.0) | The month grid fills the workspace as the window resizes. Week and day timetables show class durations and overlapping events alongside task and list deadlines. |
+| Dec 11, 2026 | [v1.9.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.1) | Restored the illustrated Today progress card, large task count and completion percentage on Windows and Mac. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

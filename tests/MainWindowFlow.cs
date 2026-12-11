@@ -84,9 +84,10 @@ namespace Dayfold.Tests
                     CheckTimeBoundaries(deadline);
                     CheckSchedules(planner, store.DirectoryPath, today);
                     CheckCalendarLayout(planner);
+                    CheckTodayProgress(planner);
                     window.Close();
                 }
-                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters, shrinking and expanding month/week/day grids, overlap and midnight, 150% drawer/task/calendar");
+                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters, shrinking and expanding month/week/day grids, overlap and midnight, Today progress counts and illustration, 150% layouts");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -278,10 +279,62 @@ namespace Dayfold.Tests
             return "BEGIN:VEVENT\r\nUID:" + title + "@example.invalid\r\n" + start + "\r\n" + end +
                 "\r\nSUMMARY:" + title + "\r\nEND:VEVENT\r\n";
         }
+
+        static void CheckTodayProgress(Planner planner)
+        {
+            var state = AppState.Fresh();
+            var today = DateTime.Today;
+            state.Tasks.Add(new TodoItem { Id = "later", Title = "明天的任务", Due = today.AddDays(1) });
+            state.Lists.Single(l => l.Id == "study").Due = today;
+            var restore = typeof(Planner).GetMethod("Restore", Private);
+            restore.Invoke(planner, new object[] { state });
+            window.Width = 1180; window.Height = 760; Layout(); Click("今日待办");
+            CheckProgress(0, 0);
+
+            state = state.Copy();
+            for (int i = 0; i < 3; i++)
+                state.Tasks.Add(new TodoItem { Id = "progress-" + i, Title = "今日事项 " + i, Due = today });
+            restore.Invoke(planner, new object[] { state });
+            planner.ToggleTask("progress-0"); Layout();
+            CheckProgress(1, 3);
+            window.Width = 680; window.Height = 510;
+            planner.UpdateOptions(o => o.FontScalePercent = 150); Layout();
+            CheckProgress(1, 3);
+            planner.ToggleTask("progress-1"); planner.ToggleTask("progress-2"); Layout();
+            CheckProgress(3, 3);
+
+            state = state.Copy();
+            for (int i = 3; i < 8; i++)
+                state.Tasks.Add(new TodoItem { Id = "progress-" + i, Title = "今日事项 " + i, Due = today });
+            restore.Invoke(planner, new object[] { state });
+            planner.ToggleTask("progress-0"); Layout();
+            CheckProgress(1, 8);
+        }
+
+        static void CheckProgress(int done, int total)
+        {
+            var card = Element("TodayProgressCard");
+            var values = Element("TodayProgressValues");
+            var art = Element("TodayProgressArt");
+            var track = (Border)Element("TodayProgressTrack");
+            var fill = Element("TodayProgressFill");
+            var ratio = total == 0 ? 0.0 : (double)done / total;
+            string pct = Math.Round(ratio * 100, MidpointRounding.AwayFromZero) + "%";
+            var percent = Walk(card).OfType<TextBlock>().Single(t => t.Text == pct);
+            string count = string.Concat(Walk(values).OfType<TextBlock>().Select(t => t.Text));
+            Check(count == done + "/" + total + "项完成", "Today's completed and total counts");
+            Check(Math.Abs(fill.ActualWidth - ((FrameworkElement)track.Child).ActualWidth * ratio) < 1.5,
+                "Today's progress fill matches its percentage");
+            var artBounds = Bounds(art, card);
+            Check(art.IsVisible && artBounds.Width > 65 && Inside(art, card), "Today's illustration fits inside the card");
+            Check(new FrameworkElement[]{values, track, percent}.All(el =>
+                Inside(el, card) && !Bounds(el, card).IntersectsWith(artBounds)),
+                "Today's numbers, progress and percentage stay clear of the illustration");
+        }
         static FrameworkElement Element(string id)
         {
             var element = Walk(window).OfType<FrameworkElement>().SingleOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
-            Check(element != null, "calendar contains " + id); return element;
+            Check(element != null, "window contains " + id); return element;
         }
         static Rect Bounds(FrameworkElement element, FrameworkElement relativeTo)
         {

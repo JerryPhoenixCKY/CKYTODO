@@ -21,6 +21,10 @@ async function save() {
     await CKHost.flush();
 }
 const day = CKModel.localISO().slice(0,10);
+$('[data-group="view"][data-id="today"]').click();
+await until(() => $(".progress-art")?.naturalWidth>0, "bundled Today notebook artwork");
+expect($(".progress-count strong").textContent==="0" && $(".progress-count b").textContent==="0" &&
+    $(".progress-meter b").textContent==="0%", "empty Today progress");
 CKMain.action("newList");
 fill("#list-title", "共读计划");
 fill("#field-date", day);

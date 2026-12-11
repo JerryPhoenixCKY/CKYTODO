@@ -312,6 +312,19 @@
         const warning=CKSchedules.warning();
         return `<div class="pane calendar-pane">${heading}${warning?`<p class="setting-note danger" role="status">${esc(warning)}</p>`:""}${main}</div><aside class="rail">${side}</aside>`;
     }
+    function todayProgress(today) {
+        const tasks=(data.dated.get(today)||[]).filter(entry=>entry.type==="task");
+        const total=tasks.length, done=tasks.filter(entry=>entry.obj.done).length;
+        const percent=total ? Math.round(100*done/total) : 0;
+        return `<section class="progress-card" aria-labelledby="today-progress">
+            <div class="progress-copy">
+              <h2 id="today-progress">今日进度</h2>
+              <div class="progress-count" style="--digits:${String(total).length}"><strong>${done}</strong><span>/</span><b>${total}</b><small>项完成</small></div>
+              <div class="progress-meter"><progress aria-labelledby="today-progress" value="${done}" max="${Math.max(total,1)}"></progress><b>${percent}%</b></div>
+            </div>
+            <img class="progress-art" src="today-notebook.svg" width="260" height="155" alt="">
+        </section>`;
+    }
     function taskPage(clock,query) {
         const q=query.toLocaleLowerCase(),today=clock.slice(0,10);
         const matches = q ? data.entries.filter(e=>[e.obj.title,e.list?.title,e.obj.notes,e.obj.tags].some(v=>v && v.toLocaleLowerCase().includes(q))) :
@@ -336,12 +349,11 @@
             if(!remaining)break;
         }
         const list=data.lists.get(listId), title = q?"搜索结果":view==="list"?list?.title:titles[view];
-        const sub=q?`${matches.length} 项匹配`:!q && view==="list" && list?.due?`清单截止 · ${dueLabel(list,clock)}`:`${matches.length} 项${view==="all"?"任务":"事项"}`;
-        let progress="";
-        if(view==="today" && !q && matches.length) {
-            const dueToday=data.dated.get(today)?.filter(e=>e.type==="task")||[], done=dueToday.filter(e=>e.obj.done).length;
-            progress=`<div class="progress-card"><div class="section-heading"><h2>今日进度</h2><small>${done} / ${dueToday.length}</small></div><progress aria-label="今日进度" value="${done}" max="${Math.max(1,dueToday.length)}"></progress></div>`;
-        }
+        const todayPage=view==="today" && !q;
+        const sub=q?`${matches.length} 项匹配`:todayPage?
+            `${today.slice(0,4)}年${niceDay(today)} · 星期${"日一二三四五六"[new Date(today+"T12:00:00").getDay()]}`:
+            view==="list" && list?.due?`清单截止 · ${dueLabel(list,clock)}`:`${matches.length} 项${view==="all"?"任务":"事项"}`;
+        const progress=todayPage?todayProgress(today):"";
         if(!data.preview || data.preview.day!==today || (data.preview.until && clock>=data.preview.until) || clock<data.preview.clock){
             const upcoming=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
             upcoming.sort((a,b)=>localCompare(a.obj.due,b.obj.due)||a.obj.title.localeCompare(b.obj.title));
@@ -351,7 +363,7 @@
         const sortSelect=`<select id="sort" aria-label="任务排序">${Object.entries(sortNames).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>按${n}</option>`).join("")}</select>`;
         return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
             (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">编辑清单</button>`:"")+`</div>${progress}`+
-            `<div class="section-heading"><h2>${q?"匹配事项":"任务"}</h2>${sortSelect}</div>`+
+            `<div class="section-heading"><h2>${q?"匹配事项":todayPage?"任务安排":"任务"}</h2>${sortSelect}</div>`+
             (body||`<div class="empty">${q?"没有找到匹配的事项":"这里暂时没有任务"}${button(q?"clear":"newTask",q?"清除搜索":"新建任务","linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
             `<aside class="rail task-rail"><h2>日历速览</h2>${grid(true)}<section class="aside-sect"><h2>即将截止</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||'<p class="sub">暂无即将截止的事项</p>'}</section></aside>`;
     }
