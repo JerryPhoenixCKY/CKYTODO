@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CKYTODO</title>
+  <link rel="stylesheet" href="main.css">
+  <script defer src="model.js"></script>
+  <script defer src="bridge.js"></script>
+  <script defer src="main.js"></script>
+  <script defer src="editors.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="导航" id="sidebar">
+      <div class="brand"><img src="icon.png" width="32" height="32" alt="">CKYTODO</div>
+      <nav id="navigation" aria-label="工作空间与清单"></nav>
+      <footer>
+        <button type="button" data-action="widget" id="widget-button"><span aria-hidden="true">▤</span>桌面小组件<i class="switch"></i></button>
+        <button type="button" data-action="settings"><span aria-hidden="true">⚙</span>设置<kbd>⌘ ,</kbd></button>
+      </footer>
+    </aside>
+    <button class="scrim" aria-label="收起导航" data-action="drawer"></button>
+    <main>
+      <header class="toolbar">
+        <button type="button" class="drawer-button square" data-action="drawer" aria-label="展开导航" aria-controls="sidebar" aria-expanded="false">☰</button>
+        <div class="searchbox"><span aria-hidden="true">⌕</span><input type="search" id="query" aria-label="搜索任务、清单或标签" placeholder="搜索任务、清单或标签" autocomplete="off" spellcheck="false"><kbd>⌘ F</kbd></div>
+        <button type="button" class="primary" data-action="newTask"><span aria-hidden="true">＋</span> 新建任务</button>
+      </header>
+      <section id="page" aria-label="工作区"></section>
+    </main>
+  </div>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

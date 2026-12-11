@@ -1,0 +1,239 @@
+/* Simulate two independent web views and an asynchronous native disk writer.
+   WKWebView XML decoding is covered separately by model-check.swift. */
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
+const source = name => fs.readFileSync(path.join(__dirname, "../web", name), "utf8");
+const modelScript = source("model.js"), bridgeScript = source("bridge.js");
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+class Store {
+    constructor(xml = null, backup = null) {
+        this.xml = xml;
+        this.backup = backup;
+        this.revision = 0;
+        this.views = [];
+        this.writes = [];
+        this.commands = [];
+        this.now = Date.now();
+    }
+    connect(page) {
+        const store = this;
+        const listeners = new Map();
+        const sandbox = {
+            location: { pathname: "/" + page + ".html" }, console, crypto: webcrypto, structuredClone, TextEncoder,
+            Date: class extends Date {
+                constructor(...args) { super(...(args.length ? args : [store.now])); }
+                static now() { return store.now; }
+            },
+            Event: class {}, CustomEvent: class {}, dispatchEvent() {},
+            document: { addEventListener(name, listener) { listeners.set(name, listener); } }
+        };
+        sandbox.window = sandbox;
+        const view = vm.createContext(sandbox);
+        vm.runInContext(modelScript, view);
+        vm.runInContext('CKModel = { ...CKModel, toXML(s){return JSON.stringify(this.normalize(s))}, parseXML(s){return this.normalize(JSON.parse(s))} }', view);
+        view.webkit = { messageHandlers: { cky: { postMessage: message => {
+            if (message.type === "save") this.writes.push({ message, view });
+            else if (message.type === "ready") this.boot(view);
+            else this.commands.push({ view, ...message });
+        } } } };
+        vm.runInContext(bridgeScript, view);
+        this.views.push(view);
+        listeners.get("DOMContentLoaded")();
+        return view;
+    }
+    boot(view) {
+        view.CKReceive({ type: "state", revision: this.revision, xml: this.xml, backup: this.backup });
+    }
+    async takeWrite() {
+        await settle();
+        assert(this.writes.length, "expected a native save");
+        return this.writes.shift();
+    }
+    commit({ message, view }) {
+        if (message.base !== this.revision) {
+            view.CKReceive({ type: "conflict", id: message.id, revision: this.revision, xml: this.xml });
+            return false;
+        }
+        this.backup = this.xml ?? message.xml;
+        this.xml = message.xml;
+        this.revision++;
+        for (const target of this.views)
+            target.CKReceive({ type: "state", id: target === view ? message.id : undefined,
+                revision: this.revision, xml: this.xml });
+        return true;
+    }
+    error({ message, view }) { view.CKReceive({ type: "error", id: message.id, message: "模拟写入失败" }); }
+    commandsFor(name) { return this.commands.filter(m => m.name === name); }
+}
+
+function setRows(view, rows) { return view.CKHost.change(s => { s.options.widgetRows = rows; }); }
+function seeded(view) {
+    const state = view.CKModel.fresh();
+    state.options.widgetRows = 9;
+    return JSON.stringify(state);
+}
+
+async function concurrency() {
+    const store = new Store();
+    const main = store.connect("index"), card = store.connect("widget");
+    assert.equal(main.CKHost.state.options.widgetRows, 4);
+    const revisions = [];
+    main.CKHost.onState(s => revisions.push(s.options.widgetRows));
+
+    const a = setRows(main, 7);
+    const b = card.CKHost.change(s => { s.options.widgetWidthDip = 360; });
+    const aWrite = await store.takeWrite(), bWrite = await store.takeWrite();
+    assert.equal(aWrite.message.base, bWrite.message.base);
+    assert.equal(main.CKHost.state.options.widgetRows, 4, "no optimistic publication");
+    assert(store.commit(aWrite));
+    assert(!store.commit(bWrite), "stale revision is rejected by the native writer");
+    const retry = await store.takeWrite();
+    assert.equal(retry.message.base, 1, "the editor retried against the published snapshot");
+    assert(store.commit(retry));
+    await Promise.all([a, b]);
+    for (const view of [main, card]) {
+        assert.equal(view.CKHost.state.options.widgetRows, 7);
+        assert.equal(view.CKHost.state.options.widgetWidthDip, 360);
+    }
+    const writes = store.writes.length;
+    await setRows(main, 7);
+    assert.equal(store.writes.length, writes, "identical edits skip writes");
+    main.CKReceive({ type: "state", revision: 0, xml: null });
+    assert.equal(main.CKHost.state.options.widgetRows, 7, "stale delivery is ignored");
+
+    const x = setRows(main, 6);
+    main.CKHost.command("exportBackup");
+    const write = await store.takeWrite();
+    assert.equal(store.commandsFor("exportBackup").length, 0);
+    store.commit(write);
+    await x; await main.CKHost.flush();
+    assert.equal(JSON.parse(store.commandsFor("exportBackup")[0].payload.xml).options.widgetRows, 6);
+    const failed = setRows(main, 5);
+    const rejected = assert.rejects(failed, /写入失败/);
+    store.error(await store.takeWrite());
+    await rejected;
+    assert.equal(revisions.at(-1), 6, "failed edit was never published");
+    assert.equal(card.CKHost.state.options.widgetRows, 6);
+    const next = setRows(main, 8);
+    store.commit(await store.takeWrite());
+    await next;
+    assert.equal(main.CKHost.state.options.widgetRows, 8, "next edit succeeds after a disk fault");
+}
+
+async function recovery() {
+    const sample = new Store().connect("index");
+    const backup = seeded(sample);
+    for (const missingOrInvalid of [null, "broken"]) {
+        const store = new Store(missingOrInvalid, backup);
+        const main = store.connect("index"), card = store.connect("widget");
+        const recover = await store.takeWrite();
+        assert.equal(recover.view, main);
+        assert.equal(recover.message.recovery, true);
+
+        // The widget cannot issue a normal write while the good backup is the
+        // sole surviving copy. A failed recovery must keep the editor locked.
+        await assert.rejects(setRows(card, 1));
+        store.error(recover);
+        await main.CKHost.flush();
+        await assert.rejects(setRows(main, 2));
+        assert.equal(store.writes.length, 0);
+        main.CKReceive({ type: "import", xml: "bad" });
+        await main.CKHost.flush();
+        assert.equal(store.writes.length, 0, "malformed import is never submitted");
+        main.CKReceive({ type: "import", xml: backup });
+        const restore = await store.takeWrite();
+        assert(restore.message.restore, "explicit import can unlock a corrupt store");
+        store.commit(restore);
+        await main.CKHost.flush();
+        assert.equal(main.CKHost.state.options.widgetRows, 9);
+    }
+
+    const success = new Store("truncated", backup);
+    const screen = success.connect("index");
+    const restore = await success.takeWrite();
+    assert(restore.message.recovery);
+    success.commit(restore);
+    await screen.CKHost.flush();
+    assert.equal(screen.CKHost.state.options.widgetRows, 9);
+    const future = new Store(JSON.stringify({ ...JSON.parse(backup), version: 2 }), backup);
+    const blocked = future.connect("index");
+    await blocked.CKHost.flush();
+    await assert.rejects(setRows(blocked, 7));
+    assert.equal(future.writes.length, 0, "future-version primary is preserved even with an older backup");
+    const dead = new Store("broken", "also broken");
+    const locked = dead.connect("index");
+    await assert.rejects(setRows(locked, 4));
+    await locked.CKHost.command("exportBackup");
+    assert.equal(dead.commandsFor("exportBackup").length, 0, "export cannot manufacture a blank backup");
+}
+
+async function importRace() {
+    const store = new Store(), main = store.connect("index"), card = store.connect("widget");
+    const other = setRows(card, 5);
+    main.CKReceive({ type: "import", xml: seeded(main) });
+    const edit = await store.takeWrite(), restore = await store.takeWrite();
+    assert.equal(edit.view, card);
+    assert(restore.message.restore);
+    store.commit(edit);
+    assert(!store.commit(restore));
+    await other; await main.CKHost.flush();
+    assert.equal(main.CKHost.state.options.widgetRows, 5, "a stale import cannot discard a newer task edit");
+    assert.equal(store.writes.length, 0);
+    assert(store.commandsFor("alert").length);
+}
+
+async function reminders() {
+    const store = new Store(), main = store.connect("index"), card = store.connect("widget");
+    const add = main.CKHost.change(s => {
+        const t = main.CKModel.newTask(s);
+        s.tasks.push({ ...t, id: "review", title: "Review", due: "2020-01-01T12:00:00", hasDueTime: true, reminderMinutes: 15 });
+    });
+    store.commit(await store.takeWrite()); await add;
+    main.CKReceive({ type: "tick" }); card.CKReceive({ type: "tick" });
+    let notices = store.commandsFor("notify");
+    assert.equal(notices.length, 1, "only the main window delivers reminders");
+    const first = notices[0].payload;
+    assert.equal(first.taskId, "review", "native click route receives the task ID");
+    assert(first.id);
+    main.CKReceive({ type: "tick" });
+    assert.equal(store.commandsFor("notify").length, 1, "no duplicate native request while one is pending");
+    const reschedule = card.CKHost.change(s => { s.tasks[0].due = "2020-01-02T12:00:00"; });
+    store.commit(await store.takeWrite()); await reschedule;
+    store.now += 120000;
+    main.CKReceive({ type: "tick" });
+    notices = store.commandsFor("notify");
+    assert.equal(notices.length, 2);
+    const second = notices[1].payload;
+    assert.notEqual(first.id, second.id, "callbacks identify a single notification attempt");
+    main.CKReceive({ type: "notificationResult", id: first.id, ok: true });
+    await main.CKHost.flush();
+    assert.equal(store.writes.length, 0, "an obsolete callback cannot mark the current reminder as sent");
+    main.CKReceive({ type: "notificationResult", id: second.id, ok: false });
+    await main.CKHost.flush();
+    assert(!main.CKHost.state.tasks[0].reminderSent);
+    store.now += 600000;
+    main.CKReceive({ type: "tick" });
+    const third = store.commandsFor("notify").at(-1).payload;
+    main.CKReceive({ type: "notificationResult", id: third.id, ok: true });
+    const ack = await store.takeWrite();
+    assert(!card.CKHost.state.tasks[0].reminderSent);
+    store.commit(ack);
+    await main.CKHost.flush();
+    assert(main.CKHost.state.tasks[0].reminderSent && card.CKHost.state.tasks[0].reminderSent);
+}
+
+(async () => {
+    for (const run of [concurrency, recovery, importRace, reminders]) {
+        const watchdog = setTimeout(() => {
+            console.error("TIMEOUT  " + run.name);
+            process.exit(1);
+        }, 6000);
+        try { await run(); console.log("PASS  " + run.name); }
+        finally { clearTimeout(watchdog); }
+    }
+})().catch(e => { console.error(e); process.exitCode = 1; });

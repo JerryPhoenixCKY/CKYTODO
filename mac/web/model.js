@@ -1,0 +1,376 @@
+/* CKYTODO's shared v1 data format. Dates on task and list records are civil
+   times, so a date-only deadline and an explicit 00:00 deadline stay distinct. */
+(function () {
+    "use strict";
+
+    const views = ["today", "upcoming", "important", "all", "completed", "calendar"];
+    const scales = [85, 100, 115, 130, 150];
+    const reminders = [-1, 0, 5, 10, 15, 30, 60, 1440];
+    const maxBytes = 64 * 1024 * 1024;
+    const maxElements = 750000;
+    const nilNamespace = "http://www.w3.org/2001/XMLSchema-instance";
+    const dayMs = 86400000;
+    const pad = (value, width = 2) => String(value).padStart(width, "0");
+    const validColor = value => /^#[0-9a-f]{6}$/i.test(value);
+    const daysInMonth = (year, month) => month === 2
+        ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28)
+        : [4, 6, 9, 11].includes(month) ? 30 : 31;
+
+    function fail(reason) { throw new Error(reason); }
+    function unsupported(reason) {
+        const error = new Error(reason);
+        error.code = "unsupported";
+        throw error;
+    }
+
+    function newId() {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+
+    function defaults() {
+        return {
+            startView: "today", workspaceOrder: views.slice(), taskSort: "due", sundayFirst: false,
+            calendarCompleted: true, calendarListDeadlines: true, compactRows: false, fontScalePercent: 100,
+            widgetRows: 4, widgetWidthDip: 0, widgetHeightDip: 0, widgetScope: "all",
+            widgetImportantOnly: false, widgetListDeadlines: true, defaultPriority: 0,
+            defaultDue: "none", defaultReminder: -1, defaultListId: "inbox", remindersEnabled: true,
+            allDayReminderHour: 9
+        };
+    }
+
+    function fresh() {
+        const lists = [["inbox", "收集箱", "#788374"], ["work", "工作", "#578392"],
+            ["study", "学习", "#947CAB"], ["life", "生活", "#C78A53"]];
+        return { version: 1, lists: lists.map(([id, title, color]) => ({ id, title, color, due: null, hasDueTime: false })),
+            tasks: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
+    }
+
+    function localISO(date = new Date()) {
+        if (!(date instanceof Date)) return dateField(date);
+        if (!Number.isFinite(date.getTime()) || date.getFullYear() < 1 || date.getFullYear() > 9999)
+            fail("日期超过支持的年份范围。");
+        const day = pad(date.getFullYear(), 4) + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
+        const time = pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+        return day + "T" + time + (date.getMilliseconds() ? "." + pad(date.getMilliseconds(), 3) : "");
+    }
+
+    // Preserve Windows calendar fields (and up to seven fractional digits).
+    // An offset emitted by DateTimeKind.Local must not move an all-day deadline
+    // into yesterday when a backup is restored on a laptop in another zone.
+    function dateField(value) {
+        if (value == null || value === "") return null;
+        if (value instanceof Date) return localISO(value);
+        const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,7})?)?(?:Z|([+-])(\d{2}):(\d{2}))?)?$/.exec(String(value).trim());
+        if (!m || +m[1] < 1 || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 ||
+            +m[3] > daysInMonth(+m[1], +m[2]) || +m[4] > 23 || +m[5] > 59 || +m[6] > 59 ||
+            +m[9] > 14 || +m[10] > 59 || (+m[9] === 14 && +m[10] !== 0))
+            fail("备份中的日期或时间无效。");
+        return m[1] + "-" + m[2] + "-" + m[3] + "T" + (m[4] || "00") + ":" +
+            (m[5] || "00") + ":" + (m[6] || "00") + (m[7] || "");
+    }
+
+    function timed(item) {
+        return Boolean(item.due && (item.hasDueTime || /[1-9]/.test(item.due.slice(11))));
+    }
+
+    function text(value) { return value == null ? "" : String(value); }
+    function required(value, name) {
+        if (typeof value !== "string" || !value.trim()) fail("缺少有效的" + name + "。");
+        return value;
+    }
+
+    function integer(value) {
+        if (!/^[+-]?\d+$/.test(String(value).trim())) fail("备份中的数值无效。");
+        const number = Number(value);
+        if (!Number.isInteger(number) || number < -2147483648 || number > 2147483647)
+            fail("备份中的数值超出范围。");
+        return number;
+    }
+
+    function bool(value) {
+        if (value === true || value === "true" || value === 1 || value === "1") return true;
+        if (value === false || value === "false" || value === 0 || value === "0") return false;
+        fail("备份中的开关值无效。");
+    }
+
+    const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+    function dimension(value, low, high) {
+        const n = Number(value);
+        return Number.isInteger(n) && n >= low && n <= high ? n : 0;
+    }
+    function choice(value, choices) {
+        const id = text(value).trim().toLowerCase();
+        return choices.includes(id) ? id : choices[0];
+    }
+
+    function normalizeOptions(input, listIds) {
+        const options = defaults();
+        for (const key of Object.keys(options)) {
+            if (!input || input[key] == null) continue;
+            const raw = input[key];
+            switch (key) {
+            case "workspaceOrder": {
+                if (!Array.isArray(raw)) fail("工作空间顺序无效。");
+                const valid = raw.map(v => text(v).trim().toLowerCase()).filter(v => views.includes(v));
+                options[key] = [...new Set(valid.concat(views))];
+                break;
+            }
+            case "startView": options[key] = choice(raw, views); break;
+            case "taskSort": options[key] = choice(raw, ["due", "priority", "created"]); break;
+            case "widgetScope": options[key] = choice(raw, ["all", "today", "week"]); break;
+            case "defaultDue": options[key] = choice(raw, ["none", "today", "tomorrow", "week"]); break;
+            case "widgetWidthDip": options[key] = dimension(raw, 220, 1600); break;
+            case "widgetHeightDip": options[key] = dimension(raw, 160, 1400); break;
+            case "widgetRows": options[key] = clamp(integer(raw), 1, 10); break;
+            case "defaultPriority": options[key] = clamp(integer(raw), 0, 2); break;
+            case "allDayReminderHour": options[key] = clamp(integer(raw), 0, 23); break;
+            case "fontScalePercent": options[key] = scales.includes(integer(raw)) ? Number(raw) : 100; break;
+            case "defaultReminder": options[key] = reminders.includes(integer(raw)) ? Number(raw) : -1; break;
+            case "defaultListId": options[key] = listIds.has(raw) ? raw : "inbox"; break;
+            default: options[key] = bool(raw);
+            }
+        }
+        return options;
+    }
+
+    function normalize(input) {
+        if (!input || !Array.isArray(input.lists) || !Array.isArray(input.tasks)) fail("数据缺少清单或任务。");
+        if (integer(input.version ?? 1) !== 1) unsupported("当前版本无法读取此备份。");
+        const listIds = new Set(), taskIds = new Set();
+        const lists = input.lists.map(list => {
+            const id = required(list && list.id, "清单编号");
+            if (listIds.has(id)) fail("清单编号重复。");
+            listIds.add(id);
+            return { id, title: required(list.title, "清单名称"), color: validColor(list.color) ? list.color : "#788374",
+                due: dateField(list.due), hasDueTime: bool(list.hasDueTime ?? false) };
+        });
+        if (!listIds.has("inbox")) fail("备份缺少收集箱。");
+        const tasks = input.tasks.map(task => {
+            const id = required(task && task.id, "任务编号");
+            if (!listIds.has(task.listId) || taskIds.has(id)) fail("备份中的任务编号或所属清单无效。");
+            taskIds.add(id);
+            if (!Array.isArray(task.steps ?? [])) fail("子步骤格式无效。");
+            return { id, listId: task.listId, title: required(task.title, "任务名称"),
+                notes: text(task.notes), tags: text(task.tags), repeat: choice(task.repeat, ["none", "daily", "weekly", "monthly"]),
+                priority: clamp(integer(task.priority ?? 0), 0, 2), done: bool(task.done ?? false),
+                due: dateField(task.due), hasDueTime: bool(task.hasDueTime ?? false),
+                created: dateField(task.created) || localISO(), completed: dateField(task.completed),
+                reminderMinutes: integer(task.reminderMinutes ?? -1), reminderSent: bool(task.reminderSent ?? false),
+                previousOccurrence: text(task.previousOccurrence) || null, repeatDay: clamp(integer(task.repeatDay ?? 0), 0, 31),
+                steps: (task.steps || []).filter(s => s && text(s.title).trim()).map(s => ({ title: text(s.title), done: bool(s.done ?? false) })) };
+        });
+        const coords = [input.widgetX, input.widgetY];
+        const haveCoords = coords.every(n => n != null && n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 2147483647);
+        return { version: 1, lists, tasks, widgetVisible: bool(input.widgetVisible ?? true),
+            widgetX: haveCoords ? Number(coords[0]) : null, widgetY: haveCoords ? Number(coords[1]) : null,
+            options: normalizeOptions(input.options, listIds) };
+    }
+
+    function newTask(state, listId, day, now = new Date()) {
+        const created = localISO(now);
+        const options = state.options;
+        const list = listId ?? options.defaultListId;
+        let due = dateField(day);
+        if (!due && options.defaultDue !== "none") {
+            const days = { today: 0, tomorrow: 1, week: 7 }[options.defaultDue];
+            const base = Date.parse(created.slice(0, 10) + "T00:00:00Z");
+            const limit = Date.parse("9999-12-31T00:00:00Z");
+            due = new Date(Math.min(limit, base + days * dayMs)).toISOString().slice(0, 19);
+        }
+        return { id: newId(), listId: state.lists.some(l => l.id === list) ? list : "inbox",
+            title: "", notes: "", tags: "", repeat: "none", priority: options.defaultPriority, done: false, due,
+            hasDueTime: false, created, completed: null, reminderMinutes: due ? options.defaultReminder : -1,
+            reminderSent: false, previousOccurrence: null, repeatDay: 0, steps: [] };
+    }
+
+    function removeList(state, id) {
+        if (id === "inbox") return false;
+        const index = state.lists.findIndex(l => l.id === id);
+        if (index < 0) return false;
+        state.lists.splice(index, 1);
+        for (const t of state.tasks) if (t.listId === id) t.listId = "inbox";
+        if (state.options.defaultListId === id) state.options.defaultListId = "inbox";
+        return true;
+    }
+
+    // Use UTC solely for civil-date arithmetic. Adding one day preserves a
+    // scheduled wall time across a daylight-saving clock change.
+    function nextOccurrence(task, now) {
+        const anchor = timed(task) ? now : now.slice(0, 10) + "T00:00:00";
+        const due = dateField(task.due);
+        const time = due.slice(10);
+        if (task.repeat === "monthly") {
+            const y = Number(due.slice(0, 4)), m = Number(due.slice(5, 7)) - 1;
+            if (!task.repeatDay) task.repeatDay = Number(due.slice(8, 10));
+            const source = y * 12 + m;
+            let target = Math.max(source + 1, Number(anchor.slice(0, 4)) * 12 + Number(anchor.slice(5, 7)) - 1);
+            while (Math.floor(target / 12) <= 9999) {
+                const year = Math.floor(target / 12), month = target % 12 + 1;
+                const day = Math.min(task.repeatDay, daysInMonth(year, month));
+                const next = pad(year, 4) + "-" + pad(month) + "-" + pad(day) + time;
+                if (civilCompare(next, anchor) > 0) return next;
+                target++;
+            }
+            return null;
+        }
+        const period = task.repeat === "weekly" ? 7 : 1;
+        const base = Date.parse(due.slice(0, 10) + "T00:00:00Z");
+        const days = (Date.parse(anchor.slice(0, 10) + "T00:00:00Z") - base) / dayMs;
+        let count = Math.max(1, Math.ceil(days / period));
+        if (days === count * period && civilCompare(time, anchor.slice(10)) <= 0) count++;
+        const candidate = base + count * period * dayMs;
+        if (candidate > Date.parse("9999-12-31T00:00:00Z")) return null;
+        return new Date(candidate).toISOString().slice(0, 10) + time;
+    }
+
+    function civilCompare(left, right) {
+        const a = left.split("."), b = right.split(".");
+        if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+        return Number((a[1] || "").padEnd(7, "0")) - Number((b[1] || "").padEnd(7, "0"));
+    }
+
+    function toggleTask(state, id, now = new Date()) {
+        const task = state.tasks.find(t => t.id === id);
+        if (!task) return false;
+        const instant = localISO(now);
+        task.done = !task.done;
+        task.completed = task.done ? instant : null;
+        if (!task.done || !task.due || task.repeat === "none" || state.tasks.some(t => t.previousOccurrence === id)) return true;
+        const due = nextOccurrence(task, instant);
+        if (due) {
+            state.tasks.push({ ...task, id: newId(), due, created: instant, completed: null,
+                previousOccurrence: id, done: false, reminderSent: false,
+                steps: task.steps.map(step => ({ title: step.title, done: false })) });
+        }
+        return true;
+    }
+
+    function reminderTarget(task, options) {
+        if (!task.due || task.done || task.reminderSent || task.reminderMinutes < 0) return null;
+        const due = dateField(task.due);
+        return timed(task) ? due : due.slice(0, 10) + "T" + pad(options.allDayReminderHour) + ":00:00";
+    }
+    function reminderAt(task, options) {
+        const target = reminderTarget(task, options);
+        if (!target) return null;
+        // Subtract in local calendar minutes like the Windows model. Let the
+        // system choose the actual instant for a missing or repeated DST hour.
+        const when = new Date(target.slice(0, 23));
+        when.setMinutes(when.getMinutes() - task.reminderMinutes);
+        return when;
+    }
+    function pendingReminders(state, now = new Date()) {
+        if (!state.options.remindersEnabled) return [];
+        const limit = localISO(now);
+        const seconds = Date.parse(limit.slice(0, 19) + "Z");
+        return state.tasks.filter(task => {
+            const target = reminderTarget(task, state.options);
+            if (!target) return false;
+            const when = Date.parse(target.slice(0, 19) + "Z") - task.reminderMinutes * 60000;
+            return when < seconds || (when === seconds && civilCompare(target.slice(19), limit.slice(19)) <= 0);
+        });
+    }
+
+    const xmlName = key => key[0].toUpperCase() + key.slice(1);
+    const jsName = name => name[0].toLowerCase() + name.slice(1);
+    const listKeys = ["id", "title", "color", "due", "hasDueTime"];
+    const taskKeys = ["id", "listId", "title", "notes", "tags", "repeat", "priority", "done", "due",
+        "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay"];
+    const optionKeys = Object.keys(defaults());
+    const rootKeys = ["widgetVisible", "widgetX", "widgetY"];
+
+    function direct(node, tag) {
+        return Array.from(node.children).filter(el => !el.namespaceURI && el.tagName === tag);
+    }
+    function child(node, tag) { return direct(node, tag)[0]; }
+    function readFields(node, keys) {
+        const result = {};
+        for (const el of node.children) {
+            if (el.namespaceURI) continue;
+            const key = jsName(el.tagName);
+            if (!keys.includes(key) || Object.hasOwn(result, key)) continue;
+            if (key === "workspaceOrder") {
+                result[key] = direct(el, "string").map(v => v.textContent);
+            } else {
+                if (el.childElementCount) fail("备份字段包含意外的子元素。");
+                const nil = el.getAttributeNS(nilNamespace, "nil");
+                result[key] = nil === "true" || nil === "1" ? null : el.textContent;
+            }
+        }
+        return result;
+    }
+
+    function checkSize(source) {
+        if (source.length > maxBytes || new TextEncoder().encode(source).length > maxBytes)
+            unsupported("数据文件超出 64 MiB 限制。");
+    }
+
+    function parseXML(source) {
+        if (typeof source !== "string") fail("备份必须是 XML 文本。");
+        checkSize(source);
+        if (/<!DOCTYPE\b/i.test(source)) fail("备份包含不支持的文档类型声明。");
+        const doc = new DOMParser().parseFromString(source.replace(/^\uFEFF/, ""), "application/xml");
+        const root = doc.documentElement;
+        if (!root || doc.getElementsByTagName("parsererror").length) fail("备份中的 XML 不完整或无效。");
+        if (root.localName !== "Dayfold" || root.namespaceURI) unsupported("不是受支持的 CKYTODO 或拾日备份。");
+        if (integer(root.getAttribute("Version") ?? 1) !== 1) unsupported("当前版本无法读取此备份。");
+        // Walk all elements, including unknown ones, before extracting records.
+        let count = 0;
+        function check(node, depth) {
+            if (++count > maxElements || depth > 32) unsupported("备份项目数量或嵌套层数超过限制。");
+            for (const sub of node.children) check(sub, depth + 1);
+        }
+        check(root, 0);
+        const listNode = child(root, "Lists"), taskNode = child(root, "Tasks"), options = child(root, "Options");
+        const lists = listNode ? direct(listNode, "TodoList").map(el => readFields(el, listKeys)) : [];
+        const tasks = taskNode ? direct(taskNode, "TodoItem").map(el => {
+            const task = readFields(el, taskKeys), steps = child(el, "Steps");
+            if (task.id === undefined) task.id = newId();
+            if (task.listId === undefined) task.listId = "inbox";
+            task.steps = steps ? direct(steps, "TodoStep").map(s => readFields(s, ["title", "done"])) : [];
+            return task;
+        }) : [];
+        return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks,
+            options: options ? readFields(options, optionKeys) : {} });
+    }
+
+    function xmlText(value) {
+        const s = String(value);
+        if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(s) || /[\uD800-\uDFFF]/u.test(s))
+            fail("文字包含 XML 无法保存的字符。");
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#13;");
+    }
+    function toXML(input) {
+        const state = normalize(input);
+        let count = 0;
+        function element(name, content, attribute = "") {
+            if (++count > maxElements) fail("备份项目数量超过限制。");
+            return "<" + name + attribute + ">" + content + "</" + name + ">";
+        }
+        function fields(object, keys) {
+            return keys.map(key => {
+                const value = object[key];
+                if (value == null) return "";
+                if (key === "workspaceOrder")
+                    return element("WorkspaceOrder", value.map(v => element("string", xmlText(v))).join(""));
+                return element(xmlName(key), xmlText(value));
+            }).join("");
+        }
+        const lists = element("Lists", state.lists.map(l => element("TodoList", fields(l, listKeys))).join(""));
+        const tasks = element("Tasks", state.tasks.map(t => {
+            const steps = element("Steps", t.steps.map(s => element("TodoStep", fields(s, ["title", "done"]))).join(""));
+            return element("TodoItem", fields(t, taskKeys) + steps);
+        }).join(""));
+        const body = lists + tasks + fields(state, rootKeys) + element("Options", fields(state.options, optionKeys));
+        const source = '<?xml version="1.0" encoding="utf-8"?>\n' + element("Dayfold", body, ' Version="1"');
+        checkSize(source);
+        return source;
+    }
+
+    const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList,
+        pendingReminders, reminderAt, timed, localISO };
+    globalThis.CKModel = Object.freeze(api);
+})();

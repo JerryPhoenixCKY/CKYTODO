@@ -2,13 +2,23 @@
 
 **简体中文** · [English](README.en.md)
 
-CKYTODO 是一款可以离线使用的 Windows 桌面待办应用。**任务和清单各有自己的截止时间**，可以放在同一张月历上看。做计划时打开主窗口，平时按 `Win + D` 回到桌面，就能从小组件看到接下来要做什么。
+CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**任务和清单各有自己的截止时间**，可以放在同一张月历上看。做计划时打开主窗口，回到桌面时用小组件查看下一件事。
 
-**[下载 Windows 安装包](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · [查看所有版本和 SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+**[下载 Windows 安装包](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[下载 Mac 通用安装镜像](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.6.0-mac.1/CKYTODO-macOS-universal.dmg)** · [所有版本与校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 ![CKYTODO 月历。12 月 16 日的当日安排分别列出 17:00 的清单截止、18:00 和 20:00 的任务截止。](docs/screenshots/calendar.png)
 
 ## 开始使用
+
+### macOS
+
+适用于 **macOS 13 Ventura 或更高版本**，同一份 DMG 支持 Apple 芯片和 Intel Mac。打开镜像，将 CKYTODO 拖到「应用程序」，弹出镜像后从「应用程序」启动。本次公开构建采用临时签名，未经 Apple 公证。如果系统提示无法验证开发者，可先核对下载页的 SHA-256，再按 Apple 的单个应用打开流程操作。[Apple 的说明](https://support.apple.com/zh-cn/102445)
+
+从菜单栏的 CKYTODO 图标可以打开主窗口或显示桌面卡片。卡片位于普通窗口下方，支持拖动、调节大小和直接完成任务。用 `⌘ N` 新建任务、`⌘ ⇧ N` 新建清单、`⌘ F` 搜索、`⌘ ,` 打开设置、`⌘ Return` 保存。关闭主窗口后，应用仍可在后台提醒，`⌘ Q` 可完全退出。系统通知和登录启动遵循 Mac 的权限设置。
+
+**在 Windows 与 Mac 之间迁移**时，先在原电脑的「设置 → 数据与字体」导出备份，再到新电脑恢复。清单、任务、子步骤、截止时间、重复、提醒和共用偏好会一起转移。此操作为手动迁移。Mac 数据保存在 `~/Library/Application Support/CKYTODO`，系统登录项和桌面卡片的位置由这台 Mac 单独管理。
+
+### Windows
 
 适用于 Windows 10 和 Windows 11，需要 .NET Framework 4.8 或更高版本。Windows 10 22H2 和 Windows 11 已自带所需运行环境。[微软的 Windows 与 .NET Framework 版本对应表](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
 
@@ -54,7 +64,7 @@ CKYTODO 是一款可以离线使用的 Windows 桌面待办应用。**任务和�
 
 「工作空间」和「我的清单」都支持按行拖动排序。按住一行，上下拖到插入线处再松手，两个分组会各自记住顺序。清单较多时，拖到边缘可滚动，悬停在翻页按钮上可跨页移动。按 `Esc` 可取消这次拖动。
 
-| 快捷键 | 操作 |
+| Windows 快捷键 | 操作 |
 | --- | --- |
 | `Ctrl + N` / `Ctrl + Shift + N` | 新建任务 / 新建清单 |
 | `Ctrl + F` | 聚焦搜索框 |
@@ -92,11 +102,19 @@ CKYTODO 是一款可以离线使用的 Windows 桌面待办应用。**任务和�
 
 ## 数据与字体
 
-待办、清单和偏好保存在本机，数据文件及自动备份位于 `%LOCALAPPDATA%\Dayfold`。目录沿用早期名称，方便旧版直接升级。在「设置 → 数据与字体」可以手动导出备份，换到另一台电脑后再导入。恢复前会保留当前数据的副本，旧版 `.dayfold` 备份也可导入。
+Windows 的数据文件及自动备份位于 `%LOCALAPPDATA%\Dayfold`。目录沿用早期名称，方便旧版直接升级。在「设置 → 数据与字体」可以手动导出备份，换到另一台电脑后再导入。恢复前会保留当前数据的副本，旧版 `.dayfold` 备份也可导入。
 
 应用优先使用本机的乐米像素体，缺少字体或字形时回退到 Windows 字体。安装包仅包含程序和图标。如果你有自己的乐米字体 TTF 文件，可以在「设置 → 数据与字体」导入，退出并重启后生效。字体由杭州乐米网络科技有限公司提供。[乐米字体官网](https://font.leminet.cn/)
 
 ## 从源码构建与验证
+
+Mac 版使用 Swift、AppKit 和系统 WebKit。安装 Xcode 命令行工具后，在 Mac 上运行以下命令生成通用应用及 DMG。产物位于 `release/mac/`。
+
+```bash
+bash mac/build.sh
+swift mac/tests/model-check.swift
+bash mac/package.sh
+```
 
 应用使用 C#、WPF 和 .NET Framework 4.8。Windows 桌面小组件由 Explorer 承载，MSI 使用 WiX Toolset 3.14 打包。在装有 .NET Framework 4.8 的 Windows 桌面上，从仓库根目录依次运行以下命令。
 

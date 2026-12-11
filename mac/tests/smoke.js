@@ -1,0 +1,66 @@
+// Async function body injected into the bundled main WKWebView in --self-test mode.
+const $ = selector => document.querySelector(selector);
+const expect = (value, label) => { if (!value) throw new Error(label); };
+async function until(check, label) {
+    for (let n = 0; n < 100; n++) {
+        if (check()) return;
+        await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    throw new Error(label + " " + ($(".form-error")?.textContent || ""));
+}
+function fill(selector, value) {
+    const field = $(selector);
+    expect(field, selector);
+    field.value = value;
+    field.dispatchEvent(new Event("input", {bubbles:true}));
+    field.dispatchEvent(new Event("change", {bubbles:true}));
+}
+async function save() {
+    $("#sheet [data-save]").click();
+    await until(() => !$("#sheet").open && !$("#sheet").firstChild, "editor did not finish saving");
+    await CKHost.flush();
+}
+const day = CKModel.localISO().slice(0,10);
+CKMain.action("newList");
+fill("#list-title", "共读计划");
+fill("#field-date", day);
+fill("#field-time", "18:00");
+await save();
+const list = CKHost.state.lists.find(l => l.title === "共读计划");
+expect(list?.hasDueTime, "list deadline missing");
+$('[data-group="list"][data-id="'+list.id+'"]').click();
+$('.toolbar [data-action="newTask"]').click();
+expect($("#task-list").value === list.id, "list context missing");
+fill("#task-title", "写下阅读笔记");
+$("#task-title").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", isComposing:true, bubbles:true}));
+expect($("#sheet").open, "composition submitted the draft");
+fill("#field-date", day);
+fill("#field-time", "00:00");
+fill("#task-priority", "2");
+fill("#task-repeat", "monthly");
+fill("#task-tags", "review-mac");
+fill("#task-notes", "第一行\n第二行");
+$("[data-step]").click();
+fill('#steps input[type="text"]', "读完第一章");
+await save();
+const task = CKHost.state.tasks.find(t => t.title === "写下阅读笔记");
+expect(task?.hasDueTime && task.due.includes("T00:00") && task.steps.length === 1, "task fields missing");
+$('[data-group="view"][data-id="calendar"]').click();
+$('[data-date="'+day+'"]').click();
+expect($(".rail").textContent.includes(list.title) && $(".rail").textContent.includes(task.title), "calendar lost a deadline");
+fill("#query", "review-mac");
+await until(() => $("#page h1")?.textContent === "搜索结果" && $("#page").textContent.includes(task.title), "tag search");
+const check = $('[data-toggle="'+task.id+'"]');
+expect(check, "task completion control missing"); check.click();
+await until(() => CKHost.state.tasks.some(t => t.previousOccurrence === task.id && !t.done), "next monthly occurrence missing");
+CKMain.action("settings");
+fill('[data-pref="fontScalePercent"]', "150");
+await until(() => CKHost.state.options.fontScalePercent === 150, "text size failed to persist");
+for (const tab of [1,2,3]) {
+    $('#sheet [data-tab="'+tab+'"]').click();
+    expect($("#sheet .sheet-body").textContent.trim().length > 0, "missing settings page " + tab);
+}
+expect($('[data-native="exportBackup"]') && $('[data-native="importBackup"]'), "backup controls missing");
+$("#sheet [data-close]").click();
+await CKHost.flush();
+return true;

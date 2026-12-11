@@ -1,0 +1,304 @@
+(()=> {
+    "use strict";
+    const M = window.CKModel, H = window.CKHost;
+    const $ = selector => document.querySelector(selector);
+    const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const color = value => /^#[0-9a-f]{6}$/i.test(value || "") ? value : "#a882ff";
+    const titles = {today:"今日待办",upcoming:"未来七天",important:"重要任务",all:"全部任务",completed:"已完成",calendar:"日历"};
+    const icons = {today:"☀",upcoming:"◷",important:"☆",all:"▤",completed:"☑",calendar:"▦"};
+    const sortNames = {due:"截止时间",priority:"重要程度",created:"创建时间"};
+    const labels = ["普通","重要","紧急"];
+    const dayKey = (date = new Date()) => M.localISO(date).slice(0,10);
+    const shift = (key,n) => { const d = new Date(key+"T12:00:00"); d.setDate(d.getDate()+n); return d.getFullYear() >= 1 && d.getFullYear() <= 9999 ? dayKey(d) : ""; };
+    const niceDay = key => key && `${Number(key.slice(5,7))}月${Number(key.slice(8,10))}日`;
+    const localCompare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
+    const nowISO = () => M.localISO(new Date());
+    const late = (obj,clock) => !obj.done && !!obj.due && (M.timed(obj) ? obj.due <= clock : obj.due.slice(0,10) < clock.slice(0,10));
+    function dueLabel(obj,clock) {
+        if (!obj.due) return "";
+        const key = obj.due.slice(0,10), today = clock.slice(0,10);
+        const day = key === today ? "今天" : key === shift(today,1) ? "明天" : niceDay(key);
+        return `${late(obj,clock) ? "逾期 · " : ""}${day}${M.timed(obj) ? " "+obj.due.slice(11,16) : ""}`;
+    }
+    let state, data, renderHandle, toastTimer, lastRenderedMinute, navPage = 0, view = "", listId = "", sort = "", selected = dayKey();
+    let month = selected.slice(0,7), page = 0, pendingAction = null;
+    const perPage = 45, navSize = 30;
+    function toast(message) {
+        const el = $(".toast"); el.textContent = message; el.hidden = false;
+        clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.hidden = true,3500);
+    }
+    function fail(error) { render(); toast(error?.message || "无法保存更改"); }
+    function mutate(fn) { Promise.resolve().then(()=>H.change(fn)).catch(fail); }
+    function index() {
+        const lists = new Map(state.lists.map(x=>[x.id,x])), tasks = new Map(), counts = new Map(), dated = new Map();
+        const entries = [];
+        function append(obj,type,list) {
+            const entry = {obj,type,list}; entries.push(entry);
+            if (obj.due) {
+                const key = obj.due.slice(0,10);
+                if (!dated.has(key)) dated.set(key,[]);
+                dated.get(key).push(entry);
+            }
+            return entry;
+        }
+        for (const task of state.tasks) {
+            tasks.set(task.id,task);
+            if (!task.done) counts.set(task.listId,(counts.get(task.listId) || 0)+1);
+            append(task,"task",lists.get(task.listId));
+        }
+        for (const list of state.lists) append(list,"list",list);
+        return {lists,tasks,counts,dated,entries};
+    }
+    function calendarEntries(key) {
+        const rows = (data.dated.get(key)||[]).filter(e=>e.type==="list" ? state.options.calendarListDeadlines : state.options.calendarCompleted || !e.obj.done);
+        return rows.sort((a,b)=>Number(!!a.obj.done)-Number(!!b.obj.done) || localCompare(a.obj.due,b.obj.due) || localCompare(a.type,b.type) || a.obj.title.localeCompare(b.obj.title));
+    }
+    function sortRows(rows,order) {
+        return rows.sort((a,b)=>{
+            const dates = localCompare(a.obj.due || "~",b.obj.due || "~"), priorities = (b.obj.priority||0)-(a.obj.priority||0);
+            if (order === "created") return localCompare(b.obj.created||"",a.obj.created||"");
+            return order === "priority" ? priorities || dates : dates || priorities;
+        });
+    }
+    function eligible(e,target,clock) {
+        const o=e.obj, d=o.due?.slice(0,10), now=clock.slice(0,10);
+        switch(target) {
+        case "today": return d===now || (e.type==="task" && d && d<now && !o.done);
+        case "upcoming": return d && !o.done && d>=now && d<=shift(now,6);
+        case "important": return e.type==="task" && !o.done && o.priority>0;
+        case "completed": return !!o.done;
+        case "list": return e.type==="task" && o.listId===listId;
+        default: return e.type==="task";
+        }
+    }
+    const button=(name,text,css="")=>`<button type="button" data-action="${name}" class="${css}">${text}</button>`;
+    function navButton(group,id,name,mark,count,active) {
+        return `<button type="button" class="nav-row" draggable="true" data-group="${group}" data-id="${esc(id)}"${active?' aria-current="page"':""}>${mark}<span class="cut">${esc(name)}</span>${count ? `<small>${count}</small>` : ""}</button>`;
+    }
+    function pager(action,at,total) {
+        if (total<=1) return "";
+        return `<div class="pager"><button data-action="${action}" data-dir="-1" aria-label="上一页" ${at<=0?"disabled":""}>‹</button><span>${at+1} / ${total}</span><button data-action="${action}" data-dir="1" aria-label="下一页" ${at>=total-1?"disabled":""}>›</button></div>`;
+    }
+    function renderNav(clock) {
+        const active=!$("#query").value.trim(), counts={today:0,upcoming:0,important:0,all:0,completed:0};
+        const today=clock.slice(0,10), last=shift(today,6);
+        for (const t of state.tasks) {
+            counts.all++; const day=t.due?.slice(0,10);
+            if (day===today || (day && day<today && !t.done)) counts.today++;
+            if (!t.done && day && day>=today && day<=last) counts.upcoming++;
+            if (t.done) counts.completed++; else if(t.priority>0) counts.important++;
+        }
+        navPage=Math.min(navPage,Math.max(0,Math.ceil(state.lists.length/navSize)-1));
+        $("#navigation").innerHTML=`<div class="nav-section">工作空间</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,titles[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
+            `<div class="nav-section">我的清单<button type="button" data-action="newList" aria-label="新建清单">＋</button></div>`+
+            state.lists.slice(navPage*navSize,(navPage+1)*navSize).map(l=>navButton("list",l.id,l.title,`<i class="list-dot" style="--dot:${color(l.color)}"></i>`,data.counts.get(l.id),active && view==="list" && listId===l.id)).join("")+
+            pager("navPage",navPage,Math.ceil(state.lists.length/navSize));
+        $("#widget-button").setAttribute("aria-pressed",String(state.widgetVisible));
+    }
+    function taskRow(e,clock) {
+        const o=e.obj, isTask=e.type==="task", id=esc(o.id);
+        const marker=isTask ? `<input data-toggle="${id}" type="checkbox" aria-label="完成 ${esc(o.title)}"${o.done?" checked":""}>` : `<span aria-hidden="true">▤</span>`;
+        const badge=isTask && o.priority ? `<b class="${o.priority===2?"tag-urgent":"tag-important"}">${labels[o.priority]}</b>` : "";
+        const metadata=`<span class="cat" style="--dot:${color(e.list?.color)}"><i></i>${esc(isTask?e.list?.title:o.due?"清单截止":"清单")}</span>`+
+            (o.due?`<span class="${late(o,clock)?"danger":""}">${dueLabel(o,clock)}</span>`:"")+badge+
+            (o.steps?.length?`<span>子步骤 ${o.steps.filter(s=>s.done).length}/${o.steps.length}</span>`:"");
+        return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(o.title)}</span><span class="meta">${metadata}</span></button>`+
+            (isTask?`<button class="star ${o.priority?"active":""}" data-star="${id}" aria-label="${o.priority?"取消重要标记":"标为重要"}">${o.priority?"★":"☆"}</button>`:"")+`</article>`;
+    }
+    function grid(mini=false) {
+        const first=month+"-01", dow=new Date(first+"T12:00:00").getDay(), start=state.options.sundayFirst ? 0 : 1;
+        let cells="", weekdays="";
+        for(let i=0;i<7;i++) weekdays+=`<span class="weekday">${"日一二三四五六"[(i+start)%7]}</span>`;
+        const offset=(dow-start+7)%7;
+        for(let i=0;i<42;i++) {
+            const key=shift(first,i-offset);
+            if(!key){ cells+="<span></span>"; continue; }
+            const day=calendarEntries(key), entry=day[0];
+            cells+=`<button type="button" class="day ${key===selected&&!mini?"selected":""} ${key.slice(0,7)!==month?"out":""} ${key===dayKey()?"now":""} ${day.length?"mark":""}" data-date="${key}" aria-label="${key}，${day.length}项截止"><b class="digit">${Number(key.slice(8))}</b>`+
+                (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?"清单 · ":""}${esc(entry.obj.title)}</span>`:"")+
+                (!mini && day.length>1?`<span class="more-events">+${day.length-1} 项</span>`:"")+"</button>";
+        }
+        return `<div class="monthbar"><h${mini?"3":"2"}>${Number(month.slice(0,4))}年${Number(month.slice(5))}月</h${mini?"3":"2"}>`+
+            `<button data-month="-1" aria-label="上个月" ${month==="0001-01"?"disabled":""}>‹</button><button data-month="1" aria-label="下个月" ${month==="9999-12"?"disabled":""}>›</button>${button("calendarToday","今天")}</div>`+
+            `<div class="monthgrid ${mini?"mini":""}">${weekdays}${cells}</div>`;
+    }
+    function railItem(e,clock) {
+        return `<button type="button" class="rail-card" data-edit="${e.type}" data-id="${esc(e.obj.id)}" style="--dot:${color(e.list?.color)}"><small>${e.type==="list"?"清单截止":"任务截止"}</small><b>${esc(e.obj.title)}</b><small>${dueLabel(e.obj,clock)}${e.type==="task"?" · "+esc(e.list?.title):""}</small></button>`;
+    }
+    function calendar(clock) {
+        let total=0;
+        for(const key of data.dated.keys()) if(key.startsWith(month+"-"))total+=calendarEntries(key).length;
+        const rows=calendarEntries(selected), pages=Math.ceil(rows.length/perPage);
+        page=Math.max(0,Math.min(page,pages-1));
+        return `<div class="pane"><div class="heading"><div><h1>日历</h1><p class="sub">本月有 ${total} 项截止事项</p></div></div>${grid()}</div>`+
+            `<aside class="rail"><h2>当日安排</h2><div class="section-heading"><b>${niceDay(selected)}</b>${button("newTask","＋","square")}</div>`+
+            (rows.slice(page*perPage,(page+1)*perPage).map(e=>railItem(e,clock)).join("")||`<p class="sub">当天没有截止事项</p>`)+pager("page",page,pages)+`</aside>`;
+    }
+    function taskPage(clock,query) {
+        const q=query.toLocaleLowerCase(),today=clock.slice(0,10);
+        const matches = q ? data.entries.filter(e=>[e.obj.title,e.list?.title,e.obj.notes,e.obj.tags].some(v=>v && v.toLocaleLowerCase().includes(q))) :
+            data.entries.filter(e=>eligible(e,view,clock));
+        sortRows(matches,sort);
+        function group(e) {
+            if(q) return e.type==="list"?"清单":e.obj.done?"已完成":"待办任务";
+            if(view==="today")return e.obj.done?"已完成":late(e.obj,clock)?"已逾期":"今天截止";
+            return e.obj.done?"已完成":"待完成";
+        }
+        const names=q?["清单","待办任务","已完成"]:view==="today"?["已逾期","今天截止","已完成"]:["待完成","已完成"];
+        const groups=names.map(name=>({name,rows:[]}));
+        const byName=new Map(groups.map(g=>[g.name,g]));
+        for(const e of matches)byName.get(group(e)).rows.push(e);
+        const pages=Math.ceil(matches.length/perPage);
+        page=Math.max(0,Math.min(page,pages-1));
+        let remaining=perPage,skip=page*perPage,body="";
+        for(const g of groups) {
+            if(skip>=g.rows.length){skip-=g.rows.length;continue;}
+            const segment=g.rows.slice(skip,skip+remaining);skip=0;remaining-=segment.length;
+            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${g.name} · ${g.rows.length}</h3>${segment.map(e=>taskRow(e,clock)).join("")}</section>`;
+            if(!remaining)break;
+        }
+        const list=data.lists.get(listId), title = q?"搜索结果":view==="list"?list?.title:titles[view];
+        const sub=q?`${matches.length} 项匹配`:!q && view==="list" && list?.due?`清单截止 · ${dueLabel(list,clock)}`:`${matches.length} 项${view==="all"?"任务":"事项"}`;
+        let progress="";
+        if(view==="today" && !q) {
+            const dueToday=data.dated.get(today)?.filter(e=>e.type==="task")||[], done=dueToday.filter(e=>e.obj.done).length;
+            progress=`<div class="progress-card"><div class="section-heading"><h2>今日进度</h2><small>${done} / ${dueToday.length}</small></div><progress aria-label="今日进度" value="${done}" max="${Math.max(1,dueToday.length)}"></progress></div>`;
+        }
+        let next=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
+        sortRows(next,"due");
+        const sortSelect=`<select id="sort" aria-label="任务排序">${Object.entries(sortNames).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>按${n}</option>`).join("")}</select>`;
+        return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
+            (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">编辑清单</button>`:"")+`</div>${progress}`+
+            `<div class="section-heading"><h2>${q?"匹配事项":"任务"}</h2>${sortSelect}</div>`+
+            (body||`<div class="empty">${q?"没有找到匹配的事项":"这里暂时没有任务"}${button(q?"clear":"newTask",q?"清除搜索":"新建任务","linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
+            `<aside class="rail task-rail"><h2>日历速览</h2>${grid(true)}<section class="aside-sect"><h2>即将截止</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||'<p class="sub">暂无即将截止的事项</p>'}</section></aside>`;
+    }
+    function render() {
+        if(!state || $("#sheet").open)return;
+        const c=nowISO();
+        const q=$("#query").value.trim();
+        if(view==="list"&&!data.lists.has(listId)){view="all";listId="";}
+        const pane=$(".pane")?.scrollTop||0,rail=$(".rail")?.scrollTop||0;
+        $("#page").innerHTML=view==="calendar"&&!q?calendar(c):taskPage(c,q);
+        $(".pane").scrollTop=pane; $(".rail").scrollTop=rail;
+        renderNav(c);lastRenderedMinute=c.slice(0,16);
+    }
+    function queueRender() {
+        if(!renderHandle) renderHandle=requestAnimationFrame(()=>{renderHandle=0;render();});
+    }
+    function drawer(open) {
+        const shell=$(".shell"); shell.classList.toggle("drawer-open",open??!shell.classList.contains("drawer-open"));
+        $(".drawer-button").setAttribute("aria-expanded",String(shell.classList.contains("drawer-open")));
+    }
+    function jump(target,id) {
+        view=target;listId=id||"";page=0;$("#query").value="";drawer(false);render();
+        for(const el of [$("#page"),$(".pane"),$(".rail")])if(el)el.scrollTop=0;
+    }
+    function action(name,payload) {
+        if(!state){pendingAction=[name,payload];return;}
+        if($("#sheet").open)return;
+        const id=typeof payload==="string"?payload:payload?.id;
+        switch(name){
+        case "newTask": window.CKEditors.task(null,view==="list"?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;
+        case "editTask":window.CKEditors.task(id);break;
+        case "editList":window.CKEditors.list(id||listId);break;
+        case "newList":window.CKEditors.list(null);break;
+        case "settings":drawer(false);window.CKEditors.settings();break;
+        case "search":$("#query").focus();$("#query").select();break;
+        case "clear":$("#query").value="";page=0;render();break;
+        case "today":selected=dayKey();month=selected.slice(0,7);jump("today");break;
+        case "calendarToday":selected=dayKey();month=selected.slice(0,7);jump("calendar");break;
+        case "widget":mutate(s=>{s.widgetVisible=!s.widgetVisible;});break;
+        case "drawer":drawer();break;
+        }
+    }
+    function moveRow(group,source,target,after) {
+        if(source===target)return;
+        mutate(s=>{
+            const arr=group==="view"?s.options.workspaceOrder:s.lists;
+            const a=arr.findIndex(x=>(group==="view"?x:x.id)===source), b=arr.findIndex(x=>(group==="view"?x:x.id)===target);
+            if(a<0||b<0)return;
+            const moved=arr.splice(a,1)[0];
+            arr.splice(b+(after?1:0)-(a<b?1:0),0,moved);
+        });
+    }
+    function wireDrag() {
+        const nav=$("#navigation"); let dragged=null,pageTimer,edgeTimer,velocity=0,hoverPage=null;
+        function setVelocity(v){velocity=v;if(!v){clearInterval(edgeTimer);edgeTimer=null;}else if(!edgeTimer){edgeTimer=setInterval(()=>nav.scrollBy(0,velocity),45);}}
+        function clearMark(){nav.querySelectorAll(".drop-before,.drop-after").forEach(x=>x.classList.remove("drop-before","drop-after"));}
+        function reset(){dragged=null;clearMark();nav.querySelector(".dragging")?.classList.remove("dragging");clearTimeout(pageTimer);hoverPage=null;setVelocity(0);}
+        nav.addEventListener("dragstart",e=>{
+            const row=e.target.closest(".nav-row");if(!row)return;
+            dragged={group:row.dataset.group,id:row.dataset.id}; e.dataTransfer.setData("text/plain",row.dataset.id);
+            e.dataTransfer.effectAllowed="move";row.classList.add("dragging");
+        });
+        nav.addEventListener("dragover",e=>{
+            if(!dragged)return;
+            const row=e.target.closest(".nav-row"), next=e.target.closest('[data-action="navPage"]:not(:disabled)');
+            if(next && dragged.group==="list") {
+                e.preventDefault();
+                if(next!==hoverPage){clearTimeout(pageTimer);hoverPage=next;pageTimer=setTimeout(()=>{navPage+=Number(next.dataset.dir);renderNav(nowISO());hoverPage=null;},570);}
+            } else {clearTimeout(pageTimer);hoverPage=null;}
+            const bounds=nav.getBoundingClientRect();setVelocity(e.clientY<bounds.top+24?-12:e.clientY>bounds.bottom-24?12:0);
+            clearMark(); if(!row||row.dataset.group!==dragged.group)return;
+            e.preventDefault();e.dataTransfer.dropEffect="move";
+            const b=row.getBoundingClientRect();row.classList.add(e.clientY<b.top+b.height/2?"drop-before":"drop-after");
+        });
+        nav.addEventListener("drop",e=>{
+            const row=e.target.closest(".nav-row");
+            if(dragged && row?.dataset.group===dragged.group){e.preventDefault();const b=row.getBoundingClientRect();moveRow(dragged.group,dragged.id,row.dataset.id,e.clientY>=b.top+b.height/2);}
+            reset();
+        });
+        nav.addEventListener("dragleave",e=>{if(!nav.contains(e.relatedTarget)){clearMark();setVelocity(0);clearTimeout(pageTimer);hoverPage=null;}});
+        document.addEventListener("dragend",reset);
+    }
+    function start() {
+        document.addEventListener("click",e=>{
+            if(!state||e.target.closest("#sheet"))return;
+            const item=e.target.closest("button,input");if(!item)return;
+            const d=item.dataset;
+            if(d.group){jump(d.group==="view"?d.id:"list",d.group==="list"?d.id:null);return;}
+            if(d.date){selected=d.date;month=selected.slice(0,7);jump("calendar");return;}
+            if(d.month){const date=new Date(month+"-01T12:00:00");date.setMonth(date.getMonth()+Number(d.month));if(date.getFullYear()<1||date.getFullYear()>9999)return;month=dayKey(date).slice(0,7);const last=new Date(date);last.setMonth(last.getMonth()+1,0);selected=month+"-"+String(Math.min(Number(selected.slice(8)),last.getDate())).padStart(2,"0");page=0;render();return;}
+            if(d.edit){action(d.edit==="task"?"editTask":"editList",d.id);return;}
+            if(d.toggle){mutate(s=>M.toggleTask(s,d.toggle));return;}
+            if(d.star){mutate(s=>{const obj=s.tasks.find(t=>t.id===d.star);if(obj)obj.priority=obj.priority?0:1;});return;}
+            if(d.action==="page"){page+=Number(d.dir);render();return;}
+            if(d.action==="navPage"){navPage+=Number(d.dir);renderNav(nowISO());return;}
+            if(d.action)action(d.action);
+        });
+        wireDrag();
+        H.onAction(action);
+        $("#query").addEventListener("input",e=>{if(!e.isComposing){page=0;queueRender();}});
+        $("#query").addEventListener("compositionend",()=>{page=0;queueRender();});
+        $("#page").addEventListener("change",e=>{if(e.target.id==="sort"){sort=e.target.value;page=0;render();}});
+        $("#sheet").addEventListener("close",render);
+        document.addEventListener("keydown",e=>{
+            if(e.isComposing || e.keyCode===229 || $("#sheet").open)return;
+            if(e.key==="Escape"){if($(".shell").classList.contains("drawer-open"))drawer(false);else if($("#query").value)action("clear");return;}
+            if(!e.metaKey || e.altKey || e.ctrlKey)return;
+            const key=e.key.toLowerCase();
+            const name=key==="n"?(e.shiftKey?"newList":"newTask"):key==="f"?"search":key===","?"settings":"";
+            if(name){e.preventDefault();action(name);}
+        });
+        H.onState(s=>{
+            const old=state;state=s;data=index();
+            if(!old){view=s.options.startView;sort=s.options.taskSort;}
+            if(!sort||old?.options.taskSort!==s.options.taskSort)sort=s.options.taskSort;
+            document.documentElement.style.fontSize=(16*s.options.fontScalePercent/100)+"px";
+            document.body.classList.toggle("compact",s.options.compactRows);
+            if(!$("#sheet").open)render();else window.CKEditors?.syncSettings();
+            if(pendingAction){const [n,p]=pendingAction;pendingAction=null;action(n,p);}
+        });
+        let previousDay=dayKey();
+        setInterval(()=>{
+            if(!state || document.hidden || $("#sheet").open)return;
+            const today=dayKey(); if(previousDay!==today){if(selected===previousDay){selected=today;month=today.slice(0,7);}previousDay=today;}
+            if(lastRenderedMinute!==nowISO().slice(0,16))queueRender();
+        },15000);
+        document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueRender();});
+    }
+    window.CKMain={action};
+    window.CKView={esc,color,dayKey,labels,titles,sortNames,getState:()=>state,toast,render};
+    document.addEventListener("DOMContentLoaded",start);
+})();

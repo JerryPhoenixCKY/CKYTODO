@@ -1,0 +1,74 @@
+name: macOS build and verification
+on:
+  push:
+    branches: [main, macos-desktop]
+    paths: ['mac/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+  pull_request:
+    paths: ['mac/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise concurrent edits and backup recovery
+        run: node mac/tests/bridge-check.cjs
+      - name: Verify native architecture and build both slices
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          bash mac/build.sh
+      - name: Exercise the bundled app and widget in WebKit
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          subprocess.run(["release/mac/CKYTODO.app/Contents/MacOS/CKYTODO", "--self-test",
+                          os.path.abspath("mac/tests/smoke.js")], timeout=150, check=True)
+          PY
+      - name: Import the Windows fixture in WebKit and export it for Windows
+        run: swift mac/tests/model-check.swift --export "$RUNNER_TEMP/mac-export.xml"
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'arm64'
+        with:
+          name: mac-backup-interop
+          path: ${{ runner.temp }}/mac-export.xml
+          if-no-files-found: error
+      - name: Create and verify the disk image
+        if: matrix.arch == 'arm64'
+        run: bash mac/package.sh
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'arm64'
+        with:
+          name: CKYTODO-macOS-universal
+          path: |
+            release/mac/*.dmg
+            release/mac/*.sha256
+          if-no-files-found: error
+  windows-interop:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-backup-interop
+          path: ${{ runner.temp }}/mac-backup
+      - name: Verify the Mac export with the released Windows data format
+        shell: pwsh
+        run: |
+          ./build/build.ps1
+          $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+          & $compiler /nologo /codepage:65001 "/reference:$PWD\release\CKYTODO.exe" "/out:$PWD\release\model-windows.exe" (Resolve-Path 'mac\tests\model-windows.cs').Path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./release/model-windows.exe check mac/tests/model-windows.xml "$env:RUNNER_TEMP/mac-backup/mac-export.xml"
+          exit $LASTEXITCODE

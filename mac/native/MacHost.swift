@@ -1,0 +1,309 @@
+import AppKit
+import Carbon
+import WebKit
+import ServiceManagement
+import UserNotifications
+import UniformTypeIdentifiers
+import CoreText
+
+final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate,
+                     WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    let testing = CommandLine.arguments.contains("--self-test")
+    var files: PlannerFiles!
+    var mainView: WKWebView!
+    var cardView: WKWebView!
+    var window: NSWindow!
+    var card: DesktopCard!
+    let fileQueue = DispatchQueue(label: "CKYTODO.storage", qos: .userInitiated)
+    var revision = 0
+    var xml: String?, previous: String?
+    var mainReady = false, cardReady = false
+    var waitingActions = [[String: Any]]()
+    var queuedSaves = [([String: Any], WKWebView)]()
+    var saving = false, finishing = false
+    var statusItem: NSStatusItem?
+    var toggleItem: NSMenuItem?
+    var timer: Timer?
+    var testFolder: URL?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            let root: URL
+            if testing {
+                root = FileManager.default.temporaryDirectory.appendingPathComponent("CKYTODO-QA-" + UUID().uuidString)
+                testFolder = root
+            } else {
+                root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                   appropriateFor: nil, create: true).appendingPathComponent("CKYTODO")
+            }
+            files = try PlannerFiles(directory: root)
+            (xml, previous) = try files.read()
+            mainView = makeView()
+            cardView = makeView()
+            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 730),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            window.title = "CKYTODO"
+            window.minSize = NSSize(width: 520, height: 395)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.contentView = mainView
+            window.center()
+            if !testing { window.setFrameAutosaveName("CKYTODO.Main") }
+            card = DesktopCard(web: cardView, defaults: testing ? nil : .standard) { [weak self] size in
+                self?.mainAction("widgetSize", ["width": Int(size.width.rounded()), "height": Int(size.height.rounded())])
+            }
+            installMenus()
+            try loadPage(mainView, "index")
+            try loadPage(cardView, "widget")
+            if !testing { UNUserNotificationCenter.current().delegate = self }
+            // Login items start as an Apple event with a login-item launch property.
+            if testing { window.orderFront(nil) }
+            else if !Self.launchedAtLogin { showMain() }
+            timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
+                                                              name: NSWorkspace.didWakeNotification, object: nil)
+            if testing { scheduleSelfTest() }
+        } catch {
+            if testing { failTest(error.localizedDescription) }
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            NSAlert(error: error).runModal()
+            NSApp.terminate(nil)
+        }
+    }
+
+    static var launchedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication &&
+            event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func makeView() -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(self, name: "cky")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsBackForwardNavigationGestures = false
+        return view
+    }
+
+    func loadPage(_ view: WKWebView, _ name: String) throws {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "html", subdirectory: "web") else {
+            throw MacError.message("安装包中缺少 " + name + ".html。")
+        }
+        view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let name = webView === mainView ? "index" : "widget"
+        let url = Bundle.main.url(forResource: name, withExtension: "html", subdirectory: "web")
+        decisionHandler(navigationAction.targetFrame?.isMainFrame == true &&
+                        navigationAction.request.url?.standardizedFileURL == url?.standardizedFileURL ? .allow : .cancel)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === mainView { mainReady = false } else { cardReady = false }
+        do { try loadPage(webView, webView === mainView ? "index" : "widget") }
+        catch { alert(error.localizedDescription) }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        if testing { failTest(error.localizedDescription) } else { alert(error.localizedDescription) }
+    }
+
+    func send(_ web: WKWebView, _ value: [String: Any], completion: (() -> Void)? = nil) {
+        web.callAsyncJavaScript("await window.CKReceive(event); return true", arguments: ["event": value],
+                                in: nil, in: .page) { result in
+            if case let .failure(error) = result {
+                if self.testing { self.failTest(error.localizedDescription) }
+                NSLog("CKYTODO web: %@", error.localizedDescription)
+            }
+            completion?()
+        }
+    }
+
+    func state(backup: Bool = false, id: Any? = nil) -> [String: Any] {
+        var value: [String: Any] = ["type": "state", "revision": revision, "xml": xml as Any? ?? NSNull(),
+                                    "loginEnabled": SMAppService.mainApp.status == .enabled,
+                                    "pendingApproval": SMAppService.mainApp.status == .requiresApproval]
+        if backup { value["backup"] = previous as Any? ?? NSNull() }
+        if let id = id { value["id"] = id }
+        return value
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let source = message.webView, source === mainView || source === cardView,
+              let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        switch type {
+        case "ready":
+            send(source, state(backup: true)) {
+                if source === self.mainView {
+                    self.mainReady = true
+                    for action in self.waitingActions { self.send(source, action) }
+                    self.waitingActions.removeAll()
+                } else { self.cardReady = true }
+                self.sendFont(to: source)
+            }
+        case "save":
+            queuedSaves.append((body, source))
+            nextSave()
+        case "command":
+            if let name = body["name"] as? String { command(name, body["payload"] as? [String: Any] ?? [:], from: source) }
+        default: break
+        }
+    }
+
+    private func nextSave() {
+        guard !saving, !queuedSaves.isEmpty else { return }
+        let (body, source) = queuedSaves.removeFirst()
+        let id = body["id"] as? String ?? ""
+        guard let base = body["base"] as? Int, base == revision else {
+            var conflict = state(id: id)
+            conflict["type"] = "conflict"
+            send(source, conflict)
+            nextSave()
+            return
+        }
+        guard let next = body["xml"] as? String else {
+            send(source, ["type": "error", "id": id, "message": "缺少待保存数据。"])
+            nextSave()
+            return
+        }
+        saving = true
+        let recovery = body["recovery"] as? Bool == true, restore = body["restore"] as? Bool == true
+        let storage = files!
+        fileQueue.async {
+            do {
+                try storage.save(next, recovery: recovery, restore: restore)
+                DispatchQueue.main.async {
+                    if !restore && !recovery { self.previous = self.xml ?? next }
+                    else if self.previous == nil { self.previous = next }
+                    self.xml = next
+                    self.revision += 1
+                    for web in [self.mainView!, self.cardView!] {
+                        if web === source || (web === self.mainView ? self.mainReady : self.cardReady) {
+                            self.send(web, self.state(id: web === source ? id : nil))
+                        }
+                    }
+                    self.saving = false
+                    self.nextSave()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.send(source, ["type": "error", "message": error.localizedDescription, "id": id])
+                    self.saving = false
+                    self.nextSave()
+                }
+            }
+        }
+    }
+
+    func mainAction(_ name: String, _ payload: Any = NSNull()) {
+        let action: [String: Any] = ["type": "action", "name": name, "payload": payload]
+        if mainReady { send(mainView, action) } else { waitingActions.append(action) }
+    }
+
+    @objc func tick() {
+        if mainReady { send(mainView, ["type": "tick"]) }
+        if cardReady { send(cardView, ["type": "tick"]) }
+    }
+
+    @objc func showMain() {
+        guard window != nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.deminiaturize(nil)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showMain()
+        return true
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) { card?.fit() }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if finishing || !mainReady { return .terminateNow }
+        finishing = true
+        let group = DispatchGroup()
+        var errorMessage: String?
+        for web in [mainView!, cardView!] where web === mainView || cardReady {
+            group.enter()
+            web.callAsyncJavaScript("await window.CKHost.flush(); return true", arguments: [:], in: nil, in: .page) { result in
+                if case let .failure(error) = result { errorMessage = error.localizedDescription }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            if let message = errorMessage {
+                self.finishing = false
+                self.alert("待办尚未保存。请重试后退出。\n" + message)
+            }
+            sender.reply(toApplicationShouldTerminate: errorMessage == nil)
+        }
+        return .terminateLater
+    }
+
+    func command(_ name: String, _ payload: [String: Any], from web: WKWebView) {
+        switch name {
+        case "openMain": showMain()
+        case "mainAction":
+            if let action = payload["name"] as? String {
+                if !["widgetSize", "widgetVisible", "toggleTask"].contains(action) { showMain() }
+                mainAction(action, payload["payload"] ?? NSNull())
+            }
+        case "widgetConfig" where web === mainView:
+            card.configure(payload)
+            toggleItem?.title = card.requestedVisible ? "隐藏桌面小组件" : "显示桌面小组件"
+        case "widgetMeasure" where web === cardView:
+            if let height = payload["height"] as? Double { card.measure(height: height) }
+        case "alert": if let text = payload["message"] as? String { alert(text) }
+        case "exportBackup": exportBackup(payload["xml"] as? String ?? xml)
+        case "importBackup": importBackup()
+        case "openData": NSWorkspace.shared.open(files.directory)
+        case "importFont": importFont()
+        case "setLogin": setLogin(payload["enabled"] as? Bool == true)
+        case "requestNotifications": authorizeNotifications()
+        case "notify": scheduleNotification(payload)
+        default: break
+        }
+    }
+
+    func alert(_ text: String) {
+        if testing { NSLog("CKYTODO test notice: %@", text); return }
+        showMain()
+        let panel = NSAlert()
+        panel.messageText = "CKYTODO"
+        panel.informativeText = text
+        panel.addButton(withTitle: "好")
+        if window.attachedSheet == nil { panel.beginSheetModal(for: window, completionHandler: nil) }
+        else { panel.runModal() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        if testing { completionHandler(); return }
+        showMain()
+        let panel = NSAlert()
+        panel.messageText = "CKYTODO"
+        panel.informativeText = message
+        panel.addButton(withTitle: "好")
+        panel.beginSheetModal(for: window) { _ in completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        if testing { completionHandler(true); return }
+        showMain()
+        let panel = NSAlert()
+        panel.messageText = "CKYTODO"
+        panel.informativeText = message
+        panel.addButton(withTitle: "确定")
+        panel.addButton(withTitle: "取消")
+        panel.beginSheetModal(for: window) { choice in completionHandler(choice == .alertFirstButtonReturn) }
+    }
+}

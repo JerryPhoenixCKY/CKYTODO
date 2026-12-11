@@ -2,13 +2,23 @@
 
 [简体中文](README.md) · **English**
 
-CKYTODO is an offline Windows desktop to-do app. **A list can have a deadline of its own, and so can each task in it.** Both appear on the same calendar. Open the main window to plan your week, or press `Win + D` to see what’s due on the desktop widget.
+CKYTODO is an offline desktop to-do app for Windows and Mac. **A list can have a deadline of its own, and so can each task in it.** Both appear on the same calendar. Open the main window to plan your week or return to the desktop to see what is due on the widget.
 
-**[Download the Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+**[Download for Windows](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.6.0-mac.1/CKYTODO-macOS-universal.dmg)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 ![The monthly calendar with December 16 selected. The agenda shows a list due at 17:00 and two tasks due at 18:00 and 20:00.](docs/screenshots/calendar.png)
 
 ## Getting started
+
+### macOS
+
+Requires **macOS 13 Ventura or later**. The same DMG runs on Apple silicon and Intel Macs. Open it, drag CKYTODO to Applications, eject the disk image, and launch the app from Applications. The public build is ad-hoc signed and has not been notarized by Apple. If macOS flags the developer as unidentified, check the SHA-256 on the release page and follow Apple’s instructions for opening an individual app. [Apple’s guide](https://support.apple.com/en-us/102445)
+
+Use the CKYTODO menu bar icon to open the main window or show the desktop card. The card sits beneath ordinary windows. Drag it to move or resize it, or check off a task directly. Use `⌘ N` for a new task, `⌘ ⇧ N` for a new list, `⌘ F` to search, `⌘ ,` for Settings, and `⌘ Return` to save. Closing the main window keeps reminders running. Use `⌘ Q` to quit. Notifications and launch at login follow the permissions set on your Mac.
+
+**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data and Fonts) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Login items and the widget’s desktop position are local to each Mac.
+
+### Windows
 
 CKYTODO runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. The app interface is in Simplified Chinese. This guide includes the on-screen labels for key controls. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
 
@@ -54,7 +64,7 @@ A dark purple sidebar frames a pale workspace. The **`#A882FF`** accent marks th
 
 Drag rows up or down within **工作空间** (Workspace) or **我的清单** (My Lists). Release at the insertion line to place a row. Each group remembers its order. To move through a long list, drag toward the edge to scroll or hover over a paging button to change pages. Press `Esc` to cancel the drag.
 
-| Shortcut | Action |
+| Windows shortcut | Action |
 | --- | --- |
 | `Ctrl + N` / `Ctrl + Shift + N` | Create a task / create a list |
 | `Ctrl + F` | Focus the search box |
@@ -92,11 +102,19 @@ Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample ta
 
 ## Local data and fonts
 
-Tasks, lists, and preferences stay on your computer. The data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data and Fonts), export a backup to move your data to another PC. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
+On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data and Fonts), export a backup to move your data to another computer. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
 
 CKYTODO uses the Lemi pixel typeface (乐米像素体) when available and falls back to Windows fonts for missing fonts or glyphs. The installer includes the app and its icons. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data and Fonts), then quit and reopen the app. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
 
 ## Build and test from source
+
+The Mac app uses Swift, AppKit, and the system WebKit. On a Mac with the Xcode command line tools, run the following commands to produce the universal app and disk image in `release/mac/`.
+
+```bash
+bash mac/build.sh
+swift mac/tests/model-check.swift
+bash mac/package.sh
+```
 
 CKYTODO uses C#, WPF, and .NET Framework 4.8. Windows Explorer hosts the desktop widget, and WiX Toolset 3.14 builds the MSI. On a Windows machine with .NET Framework 4.8, run these commands in PowerShell from the repository root.
 

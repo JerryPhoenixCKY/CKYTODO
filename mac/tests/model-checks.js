@@ -1,0 +1,103 @@
+/* The Swift WebKit runner and desktop-browser check use this same fixture and
+   assertions. The return value is consumed by Windows' actual Store.Read. */
+function CKRunModelChecks(fixture) {
+    "use strict";
+    const m = CKModel;
+    function expect(condition, name) { if (!condition) throw new Error(name); }
+    function equal(a, b, name) { expect(JSON.stringify(a) === JSON.stringify(b), name); }
+    function rejects(fn, name, code) {
+        try { fn(); } catch (e) { if (!code || e.code === code) return; throw e; }
+        throw new Error("Expected rejection: " + name);
+    }
+
+    const loaded = m.parseXML(fixture);
+    equal(loaded.lists.map(l => l.id), ["life", "study", "work", "inbox"], "list order");
+    equal(loaded.options.workspaceOrder, ["calendar", "important", "today", "upcoming", "completed", "all"], "workspace order");
+    const task = loaded.tasks.find(t => t.id === "reading");
+    expect(task.notes === " 第一行 & 提示\n第二行 " && task.title === "年末 <阅读> 与笔记 📚", "XML text fidelity");
+    expect(task.tags === "学习 #周记" && task.reminderMinutes === 15 && task.steps[0].done, "task metadata");
+    expect(task.created === "2028-01-26T00:00:00.1234567", "100 ns timestamp precision");
+    expect(m.timed(task) && !m.timed(loaded.tasks[1]) && !loaded.tasks[2].due, "midnight, all-day, undated");
+    expect(m.timed(loaded.lists[1]) && loaded.lists[1].due !== task.due, "independent list deadline");
+    expect(loaded.options.widgetWidthDip === 360 && loaded.options.widgetHeightDip === 420 &&
+        loaded.options.widgetImportantOnly && loaded.widgetX === -432.5 && loaded.widgetY === 75.25 &&
+        !loaded.widgetVisible && loaded.options.fontScalePercent === 150, "widget and display preferences");
+
+    const roundtrip = m.toXML(loaded);
+    equal(m.parseXML(roundtrip), loaded, "all modeled fields round trip");
+    const old = m.parseXML(fixture.replace(/<Options>[\s\S]*?<\/Options>/, ""));
+    equal(old.options, m.fresh().options, "legacy defaults");
+    const prefs = m.parseXML(fixture.replace(/<WidgetWidthDip>.*?<\/WidgetWidthDip>/,
+        "<WidgetWidthDip>bad</WidgetWidthDip>").replace(/<WorkspaceOrder>[\s\S]*?<\/WorkspaceOrder>/,
+        "<WorkspaceOrder><string> CALENDAR </string><string>calendar</string><string>unknown</string></WorkspaceOrder>")
+        .replace(/<DefaultListId>[^<]+/, "<DefaultListId>removed"));
+    equal(prefs.options.workspaceOrder, ["calendar", "today", "upcoming", "important", "all", "completed"], "legacy sidebar order");
+    expect(prefs.options.widgetWidthDip === 0 && prefs.options.defaultListId === "inbox", "optional damaged settings");
+    rejects(() => m.parseXML(fixture.replace('Version="1"', 'Version="2"')), "future version", "unsupported");
+    rejects(() => m.parseXML("<foreign/>"), "foreign format", "unsupported");
+    rejects(() => m.parseXML("<Dayfold><Lists>"), "truncated XML");
+    rejects(() => m.parseXML("<!DOCTYPE Dayfold><Dayfold/>"), "DOCTYPE");
+    rejects(() => m.parseXML(fixture.replace("<Lists>", "<Lists>" + "<x>".repeat(40) + "</x>".repeat(40))), "depth", "unsupported");
+    rejects(() => m.parseXML(fixture.replace("<Id>reading</Id>", "<Id>allday</Id>")), "duplicate task");
+    rejects(() => m.parseXML(fixture.replace("<ListId>study</ListId>", "<ListId>obsolete</ListId>")), "stale list ID");
+    rejects(() => m.parseXML(fixture.replace("<Done>false</Done>", "<Done>probably</Done>")), "invalid boolean");
+    rejects(() => m.parseXML(fixture.replace("2028-01-31T18:00:00", "2028-02-30T22:00:00")), "invalid day");
+    const invalid = m.fresh();
+    invalid.lists[0].title = "a\u0001b";
+    rejects(() => m.toXML(invalid), "invalid XML character");
+    expect(m.parseXML(fixture.replace("2028-01-31T00:00:00", "2028-01-31T00:00:00+08:00")).tasks[0].due === task.due,
+        "local calendar deadline preserved across time zones");
+
+    const state = m.fresh();
+    state.options.defaultListId = "study";
+    state.options.defaultDue = "week";
+    state.options.defaultReminder = 15;
+    state.options.defaultPriority = 2;
+    const draft = m.newTask(state, null, null, "2028-01-31T19:45:00");
+    expect(draft.listId === "study" && draft.priority === 2 && draft.reminderMinutes === 15 &&
+        draft.due === "2028-02-07T00:00:00", "new task defaults");
+    const inList = m.newTask(state, "work", "2028-02-29", "2028-01-31T19:45:00");
+    expect(inList.listId === "work" && inList.due === "2028-02-29T00:00:00", "context overrides defaults");
+    state.tasks.push({ ...draft, title: "monthly", repeat: "monthly", due: "2028-01-31T16:05:00",
+        steps: [{ title: "step", done: true }], reminderSent: true });
+    m.toggleTask(state, draft.id, "2028-01-31T18:00:00");
+    const feb = state.tasks[1];
+    expect(feb.due === "2028-02-29T16:05:00" && feb.repeatDay === 31 && !feb.steps[0].done && !feb.done &&
+        !feb.reminderSent && !feb.completed && feb.previousOccurrence === draft.id, "month end and child state");
+    m.toggleTask(state, feb.id, "2028-02-29T17:00:00");
+    expect(state.tasks[2].due === "2028-03-31T16:05:00", "monthly day restored after leap month");
+    m.toggleTask(state, draft.id, "2028-02-01");
+    m.toggleTask(state, draft.id, "2028-02-02");
+    expect(state.tasks.length === 3 && !m.toggleTask(state, "stale-id"), "repeat idempotence and stale id");
+    expect(m.removeList(state, "study") && !m.removeList(state, "inbox") && !m.removeList(state, "study") &&
+        state.options.defaultListId === "inbox" && state.tasks.every(t => t.listId === "inbox"), "list removal preserves tasks");
+
+    function recurrence(repeat, due, now) {
+        const state = m.fresh(), t = m.newTask(state);
+        state.tasks.push({ ...t, repeat, due, title: "test" });
+        m.toggleTask(state, t.id, now);
+        return state.tasks[1]?.due ?? null;
+    }
+    expect(recurrence("daily", "2028-03-01T10:00:00", "2028-03-05T09:00:00") === "2028-03-05T10:00:00", "late daily");
+    expect(recurrence("weekly", "2028-03-01T18:00:00", "2028-03-15T18:00:00") === "2028-03-22T18:00:00", "weekly at deadline");
+    expect(recurrence("daily", "2028-03-01T00:00:00", "2028-03-04T23:59:00") === "2028-03-05T00:00:00", "all-day recurrence");
+    expect(recurrence("daily", "1000-01-01T06:00:00", "9000-01-01T05:59:59.9999999") === "9000-01-01T06:00:00", "far future precision");
+    expect(recurrence("monthly", "9999-12-31T23:59:59.9999999", "9999-12-31T23:59:59.9999999") === null, "end of calendar");
+
+    const reminders = m.fresh(), t = m.newTask(reminders);
+    Object.assign(t, { title: "due", due: "2028-03-01T12:00:00.1234567", reminderMinutes: 15 });
+    reminders.tasks.push(t);
+    function fires(now) { return m.pendingReminders(reminders, now).includes(t); }
+    expect(!fires("2028-03-01T11:45:00.1234566") && fires("2028-03-01T11:45:00.1234567"), "exact reminder boundary");
+    t.due = "2028-03-01T00:00:00";
+    reminders.options.allDayReminderHour = 11;
+    expect(!fires("2028-03-01T10:44:59") && fires("2028-03-01T10:45:00"), "all-day reminder reference hour");
+    t.hasDueTime = true;
+    expect(fires("2028-02-29T23:45:00") && !fires("2028-02-29T23:44:59"), "midnight timed reminder");
+    t.reminderSent = true;
+    expect(!fires("2028-03-01"), "suppress delivered reminder");
+    t.reminderSent = false;
+    reminders.options.remindersEnabled = false;
+    expect(!fires("2028-03-01"), "suppress disabled reminder");
+    return roundtrip;
+}

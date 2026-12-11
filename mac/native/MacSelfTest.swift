@@ -1,0 +1,97 @@
+import AppKit
+import WebKit
+
+extension MacHost {
+    func failTest(_ message: String) -> Never {
+        FileHandle.standardError.write(Data(("FAIL  CKYTODO native self-test: " + message + "\n").utf8))
+        exit(1)
+    }
+
+    func scheduleSelfTest() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
+            self.failTest("Timed out waiting for WebKit or the native store. Main ready: \(self.mainReady), widget ready: \(self.cardReady).")
+        }
+        waitForPages()
+    }
+
+    private func waitForPages() {
+        guard mainReady && cardReady else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.waitForPages() }
+            return
+        }
+        guard card.level.rawValue < NSWindow.Level.normal.rawValue, !card.canBecomeKey,
+              card.collectionBehavior.contains(.canJoinAllSpaces),
+              NSApp.mainMenu != nil, statusItem != nil else { failTest("Missing desktop or menu integration.") }
+        let seed = """
+        await CKHost.change(s => {
+            const listID = 'native-qa-list';
+            s.lists.push({id:listID,title:'Native QA list',color:'#a882ff',due:null,hasDueTime:false});
+            const t = CKModel.newTask(s, listID, null);
+            t.id='native-qa-task'; t.title='Native QA task';
+            t.due=CKModel.localISO(new Date(Date.now()-60000)); t.hasDueTime=true; t.reminderMinutes=0;
+            s.tasks.push(t); s.widgetVisible=true;
+        });
+        await CKHost.flush();
+        return CKHost.state.tasks.some(t=>t.id==='native-qa-task');
+        """
+        evaluate(seed, in: mainView) { value in
+            guard value as? Bool == true else { self.failTest("Task write was not acknowledged.") }
+            self.tick()
+            self.checkWidget(attempts: 40)
+        }
+    }
+
+    private func checkWidget(attempts: Int) {
+        let probe = """
+        return Boolean(CKHost.state?.tasks.some(t=>t.id==='native-qa-task' && t.reminderSent)
+          && document.body.textContent.includes('Native QA task'));
+        """
+        evaluate(probe, in: cardView) { value in
+            if value as? Bool != true {
+                guard attempts > 0 else { self.failTest("Widget did not receive the task or reminder acknowledgement.") }
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.2) { self.checkWidget(attempts: attempts-1) }
+                return
+            }
+            do {
+                let committed = try self.files.read()
+                guard committed.xml?.contains("Native QA task") == true,
+                      committed.backup?.contains("Native QA task") == true else { self.failTest("Missing primary or rotated backup.") }
+            } catch { self.failTest(error.localizedDescription) }
+            // Return to a clean store before running optional application-level fixture checks.
+            self.evaluate("await CKHost.change(s=>Object.assign(s,CKModel.fresh())); await CKHost.flush(); return true", in: self.mainView) { _ in
+                self.runExtraChecks()
+            }
+        }
+    }
+
+    private func runExtraChecks() {
+        let args = CommandLine.arguments
+        if let flag = args.firstIndex(of: "--self-test"), flag+1 < args.count {
+            let url = URL(fileURLWithPath: args[flag+1])
+            do {
+                let script = try String(contentsOf: url, encoding: .utf8)
+                evaluate(script, in: mainView) { result in
+                    if let ok = result as? Bool, !ok { self.failTest("Application-level fixture returned false.") }
+                    self.finishTest()
+                }
+            } catch { failTest(error.localizedDescription) }
+        } else { finishTest() }
+    }
+
+    private func evaluate(_ script: String, in view: WKWebView, then next: @escaping (Any?) -> Void) {
+        view.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value): next(value)
+            case .failure(let error): self.failTest("\(error) \((error as NSError).userInfo)")
+            }
+        }
+    }
+
+    private func finishTest() {
+        guard let root = testFolder, root.deletingLastPathComponent().standardizedFileURL == FileManager.default.temporaryDirectory.standardizedFileURL,
+              root.lastPathComponent.hasPrefix("CKYTODO-QA-") else { failTest("Unexpected self-test data directory.") }
+        do { try FileManager.default.removeItem(at: root) } catch { failTest(error.localizedDescription) }
+        print("PASS  Real WKWebViews, native menus, desktop-level window, native write/backup, reminder acknowledgement, task and widget synchronization.")
+        exit(0)
+    }
+}
