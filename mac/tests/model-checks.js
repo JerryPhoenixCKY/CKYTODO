@@ -11,6 +11,11 @@ function CKRunModelChecks(fixture) {
     }
 
     const loaded = m.parseXML(fixture);
+    expect(loaded.options.calendarView === "week" && loaded.scheduleSources[0].name === "课程 <A> & B" &&
+        loaded.scheduleSources[0].content.includes("SUMMARY:数学 & 应用") && loaded.scheduleSources[0].url === "https://example.invalid/calendar.ics",
+        "schedule source and calendar view from Windows");
+    const legacy = m.parseXML(fixture.replace(/<ScheduleSources>[\s\S]*?<\/ScheduleSources>/, "").replace(/<CalendarView>.*?<\/CalendarView>/, ""));
+    expect(!legacy.scheduleSources.length && legacy.options.calendarView === "month", "legacy calendar data defaults");
     equal(loaded.lists.map(l => l.id), ["life", "study", "work", "inbox"], "list order");
     equal(loaded.options.workspaceOrder, ["calendar", "important", "today", "upcoming", "completed", "all"], "workspace order");
     const task = loaded.tasks.find(t => t.id === "reading");

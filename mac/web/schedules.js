@@ -1,0 +1,202 @@
+(function () {
+    "use strict";
+    const host = window.CKHost, model = window.CKModel;
+    const pending = new Map(), active = new Set(), errors = new Map(), attempts = new Map();
+    const ranges = new Map(), rangeErrors = new Map();
+    let working = false, refreshing = false;
+    const dialog = () => document.querySelector("#sources");
+    const control = selector => dialog().querySelector(selector);
+    const sources = () => host.state?.scheduleSources || [];
+    const sixHours = 6 * 3600000, retryDelay = 10 * 60000;
+
+    function readNative(name, payload = {}) {
+        const id = model.newId();
+        return new Promise((resolve, reject) => {
+            pending.set(id, {resolve, reject});
+            try { host.command(name, {id, ...payload}); }
+            catch (error) { pending.delete(id); reject(error); }
+        });
+    }
+    function receive(event) {
+        const request = pending.get(event.id);
+        if (!request) return;
+        pending.delete(event.id);
+        if (event.message) request.reject(new Error(event.message));
+        else request.resolve(event.cancelled ? null : event);
+    }
+    function subscriptionURL(text) {
+        let url;
+        try { url = new URL(text.trim().replace(/^webcal:/i, "https:")); } catch (_) {}
+        if (!url || url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash)
+            throw new Error("请粘贴 HTTPS 或 webcal 日历订阅链接。");
+        return url.href;
+    }
+    function setStatus(message, failed = false) {
+        if (!dialog().open) return;
+        const field = control("[data-status]");
+        field.textContent = message;
+        field.classList.toggle("danger", failed);
+    }
+    function drawSources() {
+        if (!dialog().open) return;
+        const {esc} = window.CKView;
+        const rows = sources().map(source => {
+            const stamp = Date.parse(source.updatedUtc);
+            const date = Number.isFinite(stamp) ? new Date(stamp).toLocaleString(undefined, {dateStyle:"short", timeStyle:"short"}) : "";
+            const detail = [source.url ? "订阅" : "本地文件", date].filter(Boolean).join(" · ");
+            const error = errors.get(source.id) || rangeErrors.get(source.id);
+            return `<div class="source-row"><div><b>${esc(source.name)}</b><small>${esc(detail)}</small>`+
+                (error ? `<small class="danger">${esc(error)}</small>` : "")+`</div>`+
+                (source.url ? `<button type="button" data-refresh="${esc(source.id)}" ${working || active.has(source.id) ? "disabled" : ""}>${active.has(source.id) ? "刷新中" : "刷新"}</button>` : "")+
+                `<button type="button" data-remove="${esc(source.id)}" ${working ? "disabled" : ""}>移除</button></div>`;
+        });
+        control("[data-list]").innerHTML = rows.join("") || '<p class="sub">还没有日程来源。</p>';
+        for (const button of dialog().querySelectorAll("[data-file], [data-subscribe]")) button.disabled = working;
+    }
+    async function load(source, url, chosenName = "") {
+        if (source && active.has(source.id)) return false;
+        if (source) { active.add(source.id); drawSources(); }
+        try {
+            const result = await readNative(url ? "fetchSchedule" : "importSchedule", url ? {url} : {});
+            if (!result) return false;
+            const content = result.content.replace(/\r\n?/g, "\n");
+            window.CKCalendar.validate(content);
+            const name = result.name?.trim() || "日历";
+            const local = !url && sources().find(item => !item.url && item.name.toLowerCase() === name.toLowerCase());
+            if (local && local.content.replace(/\r\n?/g, "\n") !== content &&
+                !window.confirm(`用选中的文件更新「${local.name}」？`)) return false;
+            const original = source || local;
+            await host.change(state => {
+                const all = state.scheduleSources;
+                const target = original ? all.find(item => item.id === original.id) :
+                    all.find(item => url ? item.url === url : !item.url && item.name.toLowerCase() === name.toLowerCase());
+                if (original && (!target || target.url !== original.url || target.content !== original.content ||
+                    target.updatedUtc !== original.updatedUtc)) throw new Error("该日程来源已经更改，请重新选择。");
+                if (!target && all.length >= 32) throw new Error("最多可以保留 32 个日程来源。");
+                const chars = all.reduce((sum, item) => sum + (item === target ? 0 : item.content.length), content.length);
+                if (chars > 16 * 1024 * 1024) throw new Error("日程内容已达容量上限，请先移除不用的来源。");
+                const item = {id: target?.id || model.newId(), name: chosenName.trim() || target?.name || name,
+                    url, content, updatedUtc: new Date().toISOString()};
+                if (target) Object.assign(target, item); else all.push(item);
+            });
+            if (source && errors.delete(source.id)) window.CKView.render();
+            return true;
+        } catch (error) {
+            if (source) {
+                errors.set(source.id, error.message);
+                window.CKView.render();
+            }
+            throw error;
+        } finally {
+            if (source) active.delete(source.id);
+            drawSources();
+        }
+    }
+    async function userAction(job, message) {
+        if (working) return;
+        working = true; drawSources(); setStatus("正在读取日程…");
+        try {
+            if (await job()) { setStatus(message); window.CKView.toast(message); }
+            else setStatus("");
+        } catch (error) { setStatus(error.message || "无法导入日程。", true); }
+        finally { working = false; drawSources(); }
+    }
+    function open() {
+        const sheet = dialog();
+        if (sheet.open) return;
+        sheet.innerHTML = `<div class="sheet-frame"><header class="sheet-header"><h2 id="sources-title">日程来源</h2><button type="button" data-dismiss aria-label="关闭">×</button></header>
+            <div class="sheet-body"><button type="button" data-file>导入 .ics 文件…</button>
+            <p class="setting-note">可导入教务系统、Canvas 或日历应用导出的 iCalendar 文件。</p>
+            <form class="subscribe-form"><label class="field"><span>日历订阅链接</span><input id="feed-url" type="password" autocomplete="off" spellcheck="false" placeholder="https:// 或 webcal://" required></label>
+            <label class="field"><span>名称（选填）</span><input id="feed-name" placeholder="例如：秋季课表"></label><button type="submit" data-subscribe>订阅</button></form>
+            <p class="setting-note">打开日历时，距上次更新满 6 小时的订阅会自动刷新。订阅链接随本地备份保存，分享备份前请留意私人链接。</p>
+            <h3>已添加的来源</h3><div data-list></div><p data-status role="status" class="setting-note"></p></div></div>`;
+        sheet.showModal(); drawSources();
+        sheet.onclose = () => window.CKView.render();
+        sheet.querySelector("[data-dismiss]").onclick = () => sheet.close();
+        control("[data-file]").onclick = () => userAction(() => load(null, ""), "已导入日程");
+        control("form").onsubmit = event => {
+            event.preventDefault();
+            userAction(async () => {
+                const input = control("#feed-url"), url = subscriptionURL(input.value);
+                const name = control("#feed-name");
+                const applied = await load(sources().find(s => s.url === url), url, name.value);
+                if (applied) { input.value = ""; name.value = ""; }
+                return applied;
+            }, "已更新日历订阅");
+        };
+        control("[data-list]").onclick = event => {
+            const button = event.target.closest("button");
+            if (!button) return;
+            const id = button.dataset.refresh || button.dataset.remove;
+            const source = sources().find(item => item.id === id);
+            if (!source) return;
+            if (button.dataset.refresh) userAction(() => load(source, source.url), "日程已刷新");
+            else if (window.confirm(`移除「${source.name}」及其在本机显示的日程？`))
+                userAction(async () => {
+                    await host.change(state => { state.scheduleSources = state.scheduleSources.filter(s => s.id !== id); });
+                    errors.delete(id); attempts.delete(id); return true;
+                }, "已移除日程来源");
+        };
+    }
+    async function refreshStale() {
+        if (refreshing || working || document.hidden) return;
+        refreshing = true;
+        try {
+            for (const source of sources().slice()) {
+                if (working || document.hidden) break;
+                if (!source.url || active.has(source.id) || !sources().some(s => s.id === source.id)) continue;
+                const now = Date.now(), last = Date.parse(source.updatedUtc) || 0;
+                if (now - last < sixHours || now - (attempts.get(source.id) || 0) < retryDelay) continue;
+                attempts.set(source.id, now);
+                try { await load(source, subscriptionURL(source.url)); }
+                catch (error) { errors.set(source.id, error.message); }
+            }
+        } finally { refreshing = false; }
+    }
+
+    // Cache each source independently so task edits and minute ticks do not
+    // reparse a semester's timetable. Index multi-day events by local civil day.
+    function days(first, last) {
+        const live = new Set(sources().map(s => s.id));
+        for (const id of ranges.keys()) if (!live.has(id)) { ranges.delete(id); rangeErrors.delete(id); }
+        const result = new Map();
+        if (!live.size) return result;
+        const from = new Date(first + "T00:00:00"), end = new Date(last + "T00:00:00");
+        end.setDate(end.getDate() + 1);
+        for (const source of sources()) {
+            let cache = ranges.get(source.id);
+            if (!cache || cache.content !== source.content || cache.first !== first || cache.last !== last) {
+                let events = [];
+                try { events = window.CKCalendar.read(source.content, from, end); rangeErrors.delete(source.id); }
+                catch (error) { rangeErrors.set(source.id, error.message || "无法展开日程。"); }
+                cache = {first, last, content:source.content, days:new Map()};
+                for (const event of events) {
+                    let cursor = new Date(Math.max(event.start.getTime(), from.getTime()));
+                    cursor.setHours(0,0,0,0);
+                    const until = Math.min(Math.max(event.end.getTime(), event.start.getTime() + 1), end.getTime());
+                    while (cursor.getTime() < until) {
+                        const key = model.localISO(cursor).slice(0,10);
+                        if (!cache.days.has(key)) cache.days.set(key, []);
+                        cache.days.get(key).push(event);
+                        cursor.setDate(cursor.getDate() + 1);
+                    }
+                }
+                ranges.set(source.id, cache);
+            }
+            for (const [key, events] of cache.days) {
+                if (!result.has(key)) result.set(key, []);
+                const rows = result.get(key);
+                for (const event of events) rows.push({type:"event", obj:event, source});
+            }
+        }
+        return result;
+    }
+    function warning() {
+        const affected = sources().filter(s => errors.has(s.id) || rangeErrors.has(s.id));
+        if (!affected.length) return "";
+        const names = affected.slice(0,2).map(s => "「"+s.name+"」").join("、");
+        return names + (affected.length>2 ? "等 " + affected.length + " 个来源" : "") + "有日程读取或刷新失败，请在日程来源中查看。";
+    }
+    window.CKSchedules = {open, receive, days, refreshStale, drawSources, warning};
+})();

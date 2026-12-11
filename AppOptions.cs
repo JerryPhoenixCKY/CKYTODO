@@ -27,6 +27,7 @@ namespace Dayfold
         public string TaskSort { get; set; }
         public bool SundayFirst { get; set; }
         public bool CalendarCompleted { get; set; }
+        public string CalendarView { get; set; }
         public bool CalendarListDeadlines { get; set; }
         public bool CompactRows { get; set; }
         public int FontScalePercent { get; set; }
@@ -63,6 +64,7 @@ namespace Dayfold
             WorkspaceOrder = (string[])Views.Clone();
             FontScalePercent = DefaultFontScale;
             CalendarCompleted = CalendarListDeadlines = true;
+            CalendarView = "month";
             WidgetRows = 4; WidgetScope = "all"; WidgetListDeadlines = true;
             DefaultDue = "none"; DefaultReminder = -1; DefaultListId = "inbox";
             RemindersEnabled = true; AllDayReminderHour = DefaultAllDayHour;
@@ -83,6 +85,7 @@ namespace Dayfold
                 .Where(id => Array.IndexOf(Views, id) >= 0)
                 .Concat(Views).Distinct(StringComparer.Ordinal).ToArray();
             TaskSort = Choice(TaskSort, SortOrders);
+            CalendarView = Choice(CalendarView, new[] { "month", "week", "day" });
             WidgetScope = Choice(WidgetScope, WidgetScopes);
             DefaultDue = Choice(DefaultDue, DueChoices);
             if (!FontScaleChoices.Contains(FontScalePercent)) FontScalePercent = DefaultFontScale;

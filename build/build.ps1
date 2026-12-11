@@ -14,6 +14,7 @@ try {
     $writer = [Resources.ResourceWriter]::new($resource)
     try {
         $writer.AddResource('brand/icon.png', [IO.File]::OpenRead("$project\assets\CKYTODO.png"), $true)
+        $writer.AddResource('licenses/unicode.txt', [IO.File]::ReadAllText("$project\third_party\Unicode-LICENSE.txt"))
         $writer.Generate()
     } finally { $writer.Dispose() }
     & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ /langversion:5 /codepage:65001 "/out:$output\CKYTODO.exe" "/resource:$resource,CKYTODO.g.resources" "/win32icon:$project\assets\CKYTODO.ico" "/win32manifest:$PSScriptRoot\app.manifest" @refs @files

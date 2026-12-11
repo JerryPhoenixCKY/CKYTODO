@@ -2,11 +2,11 @@
 
 [简体中文](README.md) · **English**
 
-CKYTODO is an offline desktop to-do app for Windows and Mac. **A list can have a deadline of its own, and so can each task in it.** Both appear on the same calendar. Open the main window to plan your week or return to the desktop to see what is due on the widget.
+CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings, task deadlines and whole-list deadlines together in month, week or day view. The desktop widget keeps upcoming to-dos visible when you return to the desktop.
 
-**[Download for Windows](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.6.0-mac.1/CKYTODO-macOS-universal.dmg)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+**[Download for Windows](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-![The monthly calendar with December 16 selected. The agenda shows a list due at 17:00 and two tasks due at 18:00 and 20:00.](docs/screenshots/calendar.png)
+![The monthly calendar with February 22 selected. The agenda shows a Signals and Systems class at 09:00, a task due at 17:00, and a list due at 18:00.](docs/screenshots/timetable.png)
 
 ## Getting started
 
@@ -34,9 +34,22 @@ Each task belongs to one list. Give lists a name and color, then add notes, tags
 
 **今日待办** (Today) groups overdue items, items due today, and completed tasks that were due today. **未来七天** (Next Seven Days) helps you plan ahead. Press `Ctrl + F` to search task titles, notes, tags, and list names. Sort a task view by deadline, priority, or creation time.
 
+### Import a timetable or subscribe to a calendar
+
+Open **日历** (Calendar), then **日程来源** (Calendar Sources). Both Windows and Mac read the iCalendar event format. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
+
+| What you have | How to use it |
+| --- | --- |
+| An `.ics` file from a school or calendar app | Import the file to keep a local copy. If Google exports a ZIP archive, extract it first and select the individual `.ics` file. [Google export instructions](https://support.google.com/calendar/answer/37111?hl=en) |
+| A calendar subscription link | Paste the provider’s iCal, ICS or webcal feed URL into Calendar Sources. In Canvas, open Calendar and select **Calendar Feed** to copy your personal URL. The address must return calendar data directly. [Canvas Calendar Feed instructions](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
+
+Use **Month** to see which dates have classes, **Week** to plan classes and assignments together, and **Day** to read the day’s times and locations. Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. Backups include the feed addresses, so keep backups containing personal subscription tokens private. Use version 1.7 or later on both computers when moving calendars between them.
+
+Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
+
 ### See list and task deadlines on one calendar
 
-In the screenshot above, the **读书计划** (Reading Plan) list is due at **17:00 on December 16**. One of its tasks, **整理读书笔记** (Organize Reading Notes), has its own deadline at **20:00**. Select December 16 to see both in the day’s agenda, alongside **方案评审** (Proposal Review) from the Work list at **18:00**. Each entry tells you whether a task or an entire list is due.
+In the screenshot above, **February 22** starts with a **09:00–10:30** Signals and Systems lecture in room A201. The first lab preparation task is due at **17:00**, and its parent list is due at **18:00**. Choosing the date brings all three into the day’s agenda.
 
 Set just a date or add an exact time. A task created from the calendar starts with the selected date. A task created inside a list starts in that list. In Settings, choose whether to show completed tasks and list deadlines independently, and whether the week starts on Monday or Sunday.
 
@@ -98,6 +111,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 4, 2026 | [v1.5.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.5.0) | Added sidebar reordering, edge scrolling, and dragging across pages. Improved focus and background refresh during task entry. Native keyboard tests covered Microsoft Pinyin candidate selection, Backspace, line breaks, and saving. |
 | Dec 4, 2026 | [v1.6.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0) | Fixed rendering on high-DPI displays and when moving between screens with different scaling. Improved narrow layouts at 150% text size. Switching views and calendar months reuses task and date indexes, and the widget keeps its existing controls when its contents stay the same. |
 | Dec 11, 2026 | [v1.6.0 for Mac](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | Released one disk image for Apple silicon and Intel Macs. Added Windows-compatible backups, menu bar commands, a desktop-level widget, system notifications, and support for the macOS dark appearance. |
+| Dec 11, 2026 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Shipped timetable imports, calendar subscriptions, and month, week and day views on both platforms. Calendar sources and the selected view travel with backups. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

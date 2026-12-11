@@ -15,6 +15,12 @@ class ModelWindowsFixture
         state.WidgetY = 75.25;
         var options = state.Options;
         options.StartView = "calendar";
+        options.CalendarView = "week";
+        state.ScheduleSources.Add(new ScheduleSource {
+            Id = "course-feed", Name = "课程 <A> & B", Url = "https://example.invalid/calendar.ics",
+            Content = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:math@example.invalid\nDTSTART:20280131T090000\nSUMMARY:数学 & 应用\nEND:VEVENT\nEND:VCALENDAR",
+            UpdatedUtc = "2028-01-01T00:00:00Z"
+        });
         options.WorkspaceOrder = new[] { "calendar", "important", "today", "upcoming", "completed", "all" };
         options.TaskSort = "priority";
         options.SundayFirst = options.CompactRows = true;

@@ -12,6 +12,7 @@ contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources/web" "$work/CKYTODO.iconset"
 cp "$root/mac/Info.plist" "$contents/Info.plist"
 cp "$root/mac/web/"* "$contents/Resources/web/"
+cp "$root/third_party/Unicode-LICENSE.txt" "$contents/Resources/"
 cp "$root/assets/CKYTODO.png" "$contents/Resources/web/icon.png"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do

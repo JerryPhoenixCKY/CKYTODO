@@ -163,6 +163,9 @@
             try { const restored = model.parseXML(event.xml); change(null, { restore: restored }).catch(report); }
             catch (error) { report(error); }
             break;
+        case "scheduleResult":
+            window.CKSchedules?.receive(event);
+            break;
         case "action":
             if (["widgetSize", "widgetVisible", "widgetPosition"].includes(event.name)) {
                 change(s => {

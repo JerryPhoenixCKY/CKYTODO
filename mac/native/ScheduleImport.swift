@@ -1,0 +1,137 @@
+import AppKit
+import Foundation
+import UniformTypeIdentifiers
+
+private let scheduleByteLimit = 2 * 1024 * 1024
+
+// Read the body incrementally. Content-Length can be absent or refer to a
+// compressed body, so the limit must also apply to the delivered bytes.
+private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private var bytes = Data()
+    private var redirects = 0
+    private var failure: MacError?
+    private let complete: (Result<String, Error>) -> Void
+    init(complete: @escaping (Result<String, Error>) -> Void) { self.complete = complete }
+
+    static func subscriptionURL(_ input: String) -> URL? {
+        guard var parts = URLComponents(string: input),
+              let scheme = parts.scheme?.lowercased(), ["webcal", "https"].contains(scheme),
+              let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.fragment == nil else { return nil }
+        parts.scheme = "https"
+        return parts.url
+    }
+
+    func fetch(_ url: URL) {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 30
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        var request = URLRequest(url: url)
+        request.setValue("text/calendar, application/octet-stream;q=0.7, */*;q=0.2", forHTTPHeaderField: "Accept")
+        session.dataTask(with: request).resume()
+        session.finishTasksAndInvalidate()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        redirects += 1
+        guard redirects <= 5, let url = request.url, url.scheme?.lowercased() == "https",
+              Self.subscriptionURL(url.absoluteString) != nil else {
+            failure = .message("订阅地址的重定向无效。")
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            if failure == nil { failure = .message("日历服务没有返回可读取的日程，请检查订阅链接。") }
+            completionHandler(.cancel)
+            return
+        }
+        guard response.expectedContentLength <= Int64(scheduleByteLimit) else {
+            failure = .message("单个日历最多可导入 2 MiB。")
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard failure == nil else { return }
+        guard bytes.count + data.count <= scheduleByteLimit else {
+            failure = .message("单个日历最多可导入 2 MiB。")
+            dataTask.cancel()
+            return
+        }
+        bytes.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let failure = failure { complete(.failure(failure)) }
+        else if error != nil { complete(.failure(MacError.message("暂时无法读取日历，请检查网络及订阅链接后重试。"))) }
+        else { complete(Result { try PlannerFiles.decodeXML(bytes) }) }
+    }
+}
+
+extension MacHost {
+    func importSchedule(id: String) {
+        if let fixture = testFolder?.appendingPathComponent("课表.ics") {
+            readSchedule(id: id, file: fixture)
+            return
+        }
+        showMain()
+        let panel = NSOpenPanel()
+        panel.title = "导入课程表或日历"
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .data]
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let url = panel.url else {
+                self.send(self.mainView, ["type": "scheduleResult", "id": id, "cancelled": true])
+                return
+            }
+            self.readSchedule(id: id, file: url)
+        }
+    }
+
+    private func readSchedule(id: String, file: URL) {
+        fileQueue.async {
+            let text = Result { try PlannerFiles.decodeXML(PlannerFiles.readData(file, limit: scheduleByteLimit)) }
+            DispatchQueue.main.async {
+                self.scheduleResult(id, name: file.deletingPathExtension().lastPathComponent, result: text)
+            }
+        }
+    }
+
+    func fetchSchedule(id: String, address: String) {
+        guard let url = ScheduleDownload.subscriptionURL(address) else {
+            scheduleResult(id, name: "", result: .failure(MacError.message("请粘贴 HTTPS 或 webcal 日历订阅链接。")))
+            return
+        }
+        let download = ScheduleDownload { result in
+            DispatchQueue.main.async { self.scheduleResult(id, name: url.host ?? "日历", result: result) }
+        }
+        download.fetch(url)
+    }
+
+    private func scheduleResult(_ id: String, name: String, result: Result<String, Error>) {
+        var value: [String: Any] = ["type": "scheduleResult", "id": id]
+        switch result {
+        case let .success(text): value["content"] = text; value["name"] = name
+        case let .failure(error):
+            // File system and transport errors may include full paths or private
+            // calendar tokens. Only display our own messages.
+            value["message"] = (error as? MacError)?.errorDescription ?? "无法读取所选日历。"
+        }
+        send(mainView, value)
+    }
+}

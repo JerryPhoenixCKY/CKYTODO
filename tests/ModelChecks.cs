@@ -31,6 +31,7 @@ namespace Dayfold.Tests
                 InStore(directory, "formats", DocumentLimits);
                 Console.WriteLine("PASS  First-save backup, file locks, manual recovery, version and XML limits");
                 InStore(directory, "options", PreferencesRoundTrip);
+                InStore(directory, "schedules", ScheduleBackups);
                 TaskDefaultsAndReminders();
                 Console.WriteLine("PASS  Legacy preferences, deep copies, settings backups, task defaults and reminder controls");
                 InStore(directory, "sidebar", SidebarOrder);
@@ -130,6 +131,37 @@ namespace Dayfold.Tests
             Require(restored.Options.WorkspaceOrder.SequenceEqual(customized) &&
                 restored.Lists.First().Id == "study" && restored.Lists.Last().Id == "inbox" &&
                 restored.Tasks.First().ListId == "inbox", "restore from an exported backup preserves both orders and links");
+        }
+
+        private static void ScheduleBackups(Store store)
+        {
+            var state = AppState.Fresh();
+            var original = new ScheduleSource { Id = "campus", Name = "课程 & 教室", Url = "https://example.invalid/term.ics",
+                Content = "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR", UpdatedUtc = "2027-02-18T12:00:00Z" };
+            state.ScheduleSources.Add(original);
+            state.Options.CalendarView = "week";
+            var draft = state.Copy();
+            draft.ScheduleSources[0].Name = "changed";
+            Require(original.Name == "课程 & 教室", "schedule edits leave prior snapshots intact");
+            store.Save(state);
+            var loaded = store.Load();
+            Require(loaded.Options.CalendarView == "week" && loaded.ScheduleSources.Single().Content == original.Content &&
+                loaded.ScheduleSources[0].Url == original.Url, "schedule, subscription and view survive restart");
+            var previous = File.ReadAllBytes(store.DataFile);
+            draft.ScheduleSources.Add(original.Copy());
+            try { store.Save(draft); throw new Exception("duplicate source accepted"); }
+            catch (InvalidDataException) { }
+            Require(File.ReadAllBytes(store.DataFile).SequenceEqual(previous), "invalid calendar change leaves prior data intact");
+            var xml = new XmlDocument { XmlResolver = null };
+            xml.Load(store.DataFile);
+            foreach (string field in new[] { "/Dayfold/ScheduleSources", "/Dayfold/Options/CalendarView" })
+            {
+                var node = xml.SelectSingleNode(field);
+                node.ParentNode.RemoveChild(node);
+            }
+            xml.Save(store.DataFile);
+            loaded = store.Load();
+            Require(loaded.ScheduleSources.Count == 0 && loaded.Options.CalendarView == "month", "legacy calendar defaults");
         }
 
         private static void PersistenceAndLists(string directory)

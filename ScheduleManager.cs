@@ -1,0 +1,231 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace Dayfold
+{
+    public sealed partial class MainWindow
+    {
+        bool sourcesOpen;
+
+        Window ScheduleDialog(string title, int width, int height)
+        {
+            var dialog = new Window {
+                Owner = this, Title = title + " · CKYTODO", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = Brand.Font, Background = B(Paper), ShowInTaskbar = false, UseLayoutRounding = true
+            };
+            var area = WindowWorkArea.For(dialog);
+            dialog.Width = Math.Min(width, area.Width); dialog.Height = Math.Min(height, area.Height);
+            dialog.MinWidth = Math.Min(330, area.Width); dialog.MinHeight = Math.Min(290, area.Height);
+            return dialog;
+        }
+
+        static bool SameSource(ScheduleSource saved, ScheduleSource expected)
+        {
+            return saved != null && saved.Id == expected.Id && saved.Url == expected.Url &&
+                saved.Content == expected.Content && saved.UpdatedUtc == expected.UpdatedUtc;
+        }
+
+        bool SaveCalendar(string name, string url, string content, ScheduleSource expected = null)
+        {
+            var current = app.State.ScheduleSources;
+            var previous = expected == null ?
+                current.FirstOrDefault(s => String.IsNullOrEmpty(url) ? String.IsNullOrEmpty(s.Url) &&
+                    String.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase) : s.Url == url) :
+                current.FirstOrDefault(s => s.Id == expected.Id);
+            if (expected != null && !SameSource(previous, expected)) return false;
+            if (previous == null && current.Count >= 32) throw new InvalidDataException("最多可添加 32 个日程来源。");
+            if (current.Sum(s => (long)s.Content.Length) - (previous == null ? 0 : previous.Content.Length) + content.Length > 16L * 1024 * 1024)
+                throw new InvalidDataException("所有日程来源的总容量已达上限，请先移除不用的来源。");
+            var next = new ScheduleSource {
+                Id = previous == null ? Guid.NewGuid().ToString("N") : previous.Id,
+                Name = name, Url = url ?? "", Content = content,
+                UpdatedUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)
+            };
+            staleFailures.Remove(next.Id);
+            return app.Commit(s => {
+                if (previous == null) s.ScheduleSources.Add(next);
+                else s.ScheduleSources[s.ScheduleSources.FindIndex(x => x.Id == previous.Id)] = next;
+            });
+        }
+
+        async void RefreshStaleSources()
+        {
+            if (refreshRunning || sourcesOpen || scheduleLifetime.IsCancellationRequested) return;
+            var now = DateTimeOffset.UtcNow;
+            var source = app.State.ScheduleSources.FirstOrDefault(s => {
+                DateTimeOffset updated, attempt;
+                return !String.IsNullOrEmpty(s.Url) &&
+                    (!DateTimeOffset.TryParse(s.UpdatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out updated) || now - updated >= TimeSpan.FromHours(6)) &&
+                    (!refreshAttempts.TryGetValue(s.Id, out attempt) || now - attempt >= TimeSpan.FromMinutes(10));
+            });
+            if (source == null) return;
+            refreshRunning = true; refreshAttempts[source.Id] = now;
+            try {
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                var token = scheduleLifetime.Token;
+                var content = await Task.Run(() => ScheduleTransfer.FromUrl(ScheduleTransfer.Address(source.Url), token), token);
+                if (!token.IsCancellationRequested) SaveCalendar(source.Name, source.Url, content, source);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) {
+                staleFailures.Add(source.Id);
+                if (view == "calendar" && !scheduleLifetime.IsCancellationRequested) RefreshView();
+            }
+            finally {
+                refreshRunning = false;
+                if (!scheduleLifetime.IsCancellationRequested && IsVisible && view == "calendar") RefreshStaleSources();
+            }
+        }
+
+        void OpenScheduleManager()
+        {
+            if (sourcesOpen) return;
+            sourcesOpen = true;
+            try { new ScheduleManager(this).Show(); }
+            finally { sourcesOpen = false; }
+        }
+
+        sealed class ScheduleManager
+        {
+            readonly MainWindow host;
+            readonly Window dialog;
+            readonly StackPanel body = new StackPanel { Margin = new Thickness(20) };
+            readonly StackPanel sources = new StackPanel();
+            readonly TextBox link = new TextBox(), name = new TextBox();
+            readonly TextBlock status = Wrapped("", 13, Soft);
+            readonly CancellationTokenSource operation = new CancellationTokenSource();
+            bool busy;
+
+            public ScheduleManager(MainWindow host)
+            {
+                this.host = host;
+                dialog = host.ScheduleDialog("日程来源", 575, 600);
+                body.Children.Add(Text("日程来源", 24, Ink, true));
+                AddLabel("从学校或日历服务导出 .ics 课程表，或使用 iCalendar 订阅链接。导入同名文件会更新已有课程表。", 13);
+                AddAction(body, "导入 .ics 文件", PickFile);
+                AddLabel("订阅链接（HTTPS / webcal）", 14);
+                Input(link, "日历订阅链接");
+                AddLabel("订阅名称（可选）", 13); Input(name, "订阅名称");
+                name.MaxLength = 120; link.MaxLength = 8192;
+                AddAction(body, "添加订阅", Subscribe);
+                AddLabel("订阅每 6 小时可在打开日历时自动刷新，也可手动刷新。私密链接会随 CKYTODO 备份保存。", 12);
+                status.Margin = new Thickness(0, 7, 0, 5); body.Children.Add(status);
+                body.Children.Add(Line(new Thickness(0, 8, 0, 10)));
+                body.Children.Add(Text("已添加的日历", 17, Ink, true)); body.Children.Add(sources);
+                dialog.Content = Scroll(body); TextScale.Apply(body, host.app.State.Options.FontScalePercent);
+                dialog.Closed += delegate { operation.Cancel(); host.app.Changed -= DrawSources; };
+                host.app.Changed += DrawSources;
+                DrawSources();
+            }
+
+            public void Show() { dialog.ShowDialog(); }
+
+            void AddLabel(string value, int size)
+            {
+                var label = Wrapped(value, size, Soft, size == 14);
+                label.Margin = new Thickness(0, 8, 0, 4); body.Children.Add(label);
+            }
+
+            void Input(TextBox input, string label)
+            {
+                input.FontFamily = Brand.Font; input.FontSize = 14; input.Padding = new Thickness(7, 5, 7, 5);
+                input.BorderBrush = B(Rule); input.BorderThickness = new Thickness(1);
+                AutomationProperties.SetName(input, label); body.Children.Add(input);
+            }
+
+            static Button AddAction(Panel panel, string title, Action action)
+            {
+                var button = DialogTheme.Button(title, DialogTheme.Lavender, DialogTheme.Ink);
+                button.HorizontalAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 4, 5, 4);
+                AutomationProperties.SetName(button, title);
+                button.Click += delegate { action(); }; panel.Children.Add(button); return button;
+            }
+
+            void DrawSources()
+            {
+                sources.Children.Clear();
+                if (host.app.State.ScheduleSources.Count == 0) {
+                    var empty = Text("尚未添加日历", 13, Muted); empty.Margin = new Thickness(0, 6, 0, 0); sources.Children.Add(empty);
+                }
+                foreach (var source in host.app.State.ScheduleSources) {
+                    var s = source;
+                    var title = Wrapped(s.Name, 15, Ink, true); title.Margin = new Thickness(0, 10, 0, 3); sources.Children.Add(title);
+                    DateTimeOffset updated;
+                    string stamp = DateTimeOffset.TryParse(s.UpdatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out updated)
+                        ? " · " + updated.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "";
+                    string origin = String.IsNullOrEmpty(s.Url) ? "本地文件" : "订阅";
+                    sources.Children.Add(Wrapped(origin + stamp + (host.staleFailures.Contains(s.Id) ? " · 上次刷新失败" : ""), 12, Soft));
+                    var actions = new WrapPanel(); sources.Children.Add(actions);
+                    if (!String.IsNullOrEmpty(s.Url)) AddAction(actions, "刷新", delegate { Refresh(s); });
+                    AddAction(actions, "移除", delegate {
+                        if (MessageBox.Show(dialog, "要从日历移除「" + s.Name + "」及其中的日程吗？", "移除日程来源", MessageBoxButton.YesNo,
+                            MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) {
+                            host.app.Commit(state => state.ScheduleSources.RemoveAll(x => x.Id == s.Id));
+                            host.staleFailures.Remove(s.Id); host.refreshAttempts.Remove(s.Id);
+                        }
+                    });
+                }
+            }
+
+            void PickFile()
+            {
+                var pick = new Microsoft.Win32.OpenFileDialog { Filter = "iCalendar 日历 (*.ics)|*.ics", CheckFileExists = true, Title = "导入课程表或日历" };
+                if (pick.ShowDialog(dialog) != true) return;
+                string path = pick.FileName;
+                Run("正在导入课程表…", () => ScheduleTransfer.FromFile(path, operation.Token),
+                    content => host.SaveCalendar(Path.GetFileNameWithoutExtension(path), "", content));
+            }
+
+            void Subscribe()
+            {
+                Uri uri;
+                try { uri = ScheduleTransfer.Address(link.Text); }
+                catch (InvalidDataException e) { Status(e.Message, true); link.Focus(); return; }
+                string title = name.Text.Trim();
+                if (title.Length == 0) title = uri.Host;
+                Run("正在读取订阅…", () => ScheduleTransfer.FromUrl(uri, operation.Token), content => {
+                    bool saved = host.SaveCalendar(title, uri.AbsoluteUri, content);
+                    if (saved) { link.Clear(); name.Clear(); } return saved;
+                });
+            }
+
+            void Refresh(ScheduleSource source)
+            {
+                Run("正在刷新日历…", () => ScheduleTransfer.FromUrl(ScheduleTransfer.Address(source.Url), operation.Token),
+                    content => host.SaveCalendar(source.Name, source.Url, content, source));
+            }
+
+            void Status(string text, bool error)
+            {
+                status.Text = text; status.Foreground = B(error ? Urgent : Link); status.BringIntoView();
+            }
+
+            async void Run(string progress, Func<string> read, Func<string, bool> save)
+            {
+                if (busy) return;
+                busy = true; body.IsEnabled = false; Status(progress, false);
+                try {
+                    string content = await Task.Run(read, operation.Token);
+                    if (operation.IsCancellationRequested) return;
+                    if (save(content)) Status("日历已更新。", false);
+                    else Status("未保存更改，请检查来源后重试。", true);
+                }
+                catch (Exception e) {
+                    if (!operation.IsCancellationRequested) {
+                        string detail = e is InvalidDataException || e is FormatException || e is ArgumentException ? e.Message :
+                            "无法导入日历，请检查文件、订阅链接和网络后重试。";
+                        Status(detail, true);
+                    }
+                }
+                finally { busy = false; body.IsEnabled = true; }
+            }
+        }
+    }
+}

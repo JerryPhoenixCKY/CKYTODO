@@ -266,6 +266,12 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         case "alert": if let text = payload["message"] as? String { alert(text) }
         case "exportBackup": exportBackup(payload["xml"] as? String ?? xml)
         case "importBackup": importBackup()
+        case "importSchedule" where web === mainView:
+            if let id = payload["id"] as? String { importSchedule(id: id) }
+        case "fetchSchedule" where web === mainView:
+            if let id = payload["id"] as? String, let address = payload["url"] as? String {
+                fetchSchedule(id: id, address: address)
+            }
         case "openData": NSWorkspace.shared.open(files.directory)
         case "importFont": importFont()
         case "setLogin": setLogin(payload["enabled"] as? Bool == true)

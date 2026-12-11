@@ -12,7 +12,7 @@
     fs.cpSync(path.join(repo,"mac/web"),web,{recursive:true});fs.copyFileSync(path.join(repo,"assets/CKYTODO.png"),path.join(web,"icon.png"));
     const child=spawn(browser,["--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check",
         "--disable-background-timer-throttling","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore",windowsHide:true});
-    let xml=null,revision=0,failNext=false;
+    let xml=null,revision=0,failNext=false, timetable="", failFeed=false;
     const pages=[],exception=[],commands=[];
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     async function until(fn,desc){
@@ -42,6 +42,10 @@
             }
             if(msg.type==="command"){
                 commands.push(msg);
+                if(["importSchedule","fetchSchedule"].includes(msg.name)){
+                    await view.receive({type:"scheduleResult",id:msg.payload.id,name:msg.name==="importSchedule"?"本地课表":"example.invalid",
+                        ...(failFeed?{message:"网络暂时离线"}:{content:timetable})});
+                }
                 if(msg.name==="mainAction"){await pages[0].receive({type:"action",...msg.payload});}
                 if(msg.name==="setLogin"){await pages[0].receive({type:"environment",loginEnabled:msg.payload.enabled});}
             }
@@ -87,6 +91,42 @@
         await main.js('CKHost.change(s=>{s.tasks[0].reminderMinutes=45;})');
         await main.click('.nav-row[data-id="calendar"]');await main.click(`button[data-date="${today}"]`);
         assert.match(await main.read(".rail"),/示例项目/);assert.match(await main.read(".rail"),/测试中文输入 task/);
+        const stamp=today.replaceAll("-","");
+        timetable=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CKYTODO//QA//EN","BEGIN:VEVENT","UID:qacourse","DTSTAMP:20260101T000000Z",
+            "DTSTART:"+stamp+"T093000","DTEND:"+stamp+"T110000","RRULE:FREQ=WEEKLY;COUNT=3","SUMMARY:实验课 <img>","LOCATION:实验室 3",
+            "END:VEVENT","END:VCALENDAR"].join("\r\n");
+        await main.click('[data-action="scheduleSources"]');await main.click('#sources [data-file]');
+        await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources [data-file]").disabled');
+        await main.click('#sources [data-file]');await wait('!document.querySelector("#sources [data-file]").disabled');
+        assert.equal((await main.state()).scheduleSources.length,1);
+        await main.fill('#feed-url',"file:///Users/private/calendar.ics");await main.click('#sources [data-subscribe]');
+        await wait('document.querySelector("#sources [data-status]").textContent.includes("HTTPS")');
+        assert.equal(commands.filter(c=>c.name==="fetchSchedule").length,0);
+        await main.fill('#feed-url',"webcal://example.invalid/feed?key=private");await main.fill("#feed-name","订阅课表");
+        await main.click('#sources [data-subscribe]');
+        await wait('CKHost.state.scheduleSources.length===2 && !document.querySelector("#sources [data-subscribe]").disabled');
+        const subscription=(await main.state()).scheduleSources.find(s=>s.url);
+        assert.equal(subscription.name,"订阅课表");assert.equal(subscription.url,"https://example.invalid/feed?key=private");
+        assert.ok(!(await main.read("#sources")).includes("key=private"));
+        failFeed=true;await main.click("#sources [data-refresh]");
+        await wait('document.querySelector("#sources [data-status]").textContent==="网络暂时离线"');
+        assert.deepEqual((await main.state()).scheduleSources.find(s=>s.url),subscription);
+        failFeed=false;await main.click("#sources [data-dismiss]");
+        assert.match(await main.read(".rail"),/实验课 <img>/);
+        assert.equal(await main.js('document.querySelectorAll(".rail img").length'),0);
+        await main.click('[data-calendar-view="week"]');await wait('Boolean(document.querySelector(".week-days"))');
+        await main.click('[data-period="1"]');assert.match(await main.read(".week-days"),/实验课/);
+        await main.click('[data-calendar-view="day"]');await wait('CKHost.state.options.calendarView==="day"');
+        assert.match(await main.read(".pane"),/09:30–11:00/);
+        await act("calendarToday");assert.match(await main.read(".pane"),/示例项目/);
+        timetable=timetable.replace("实验课 <img>","调课后");
+        const beforeRefresh=commands.filter(c=>c.name==="fetchSchedule").length;
+        await main.js('CKHost.change(s=>{s.scheduleSources.find(x=>x.url).updatedUtc="2000-01-01T00:00:00Z";})');
+        await until(()=>commands.filter(c=>c.name==="fetchSchedule").length>beforeRefresh,"automatic subscription refresh");
+        await wait('CKHost.state.scheduleSources.find(s=>s.url).content.includes("调课后")');
+        await main.click('[data-action="scheduleSources"]');await main.js("window.confirm=()=>true");
+        await main.click("#sources [data-remove]");await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources [data-file]").disabled');
+        await main.click("#sources [data-dismiss]");
         await main.fill("#query","会议纪要");await wait('document.querySelector(".row-title")?.textContent==="测试中文输入 task"');
         await main.click('button[data-edit="task"]');await main.fill("#task-notes","编辑途中完成");await main.js('document.querySelector("#task-notes").focus()');
         assert.equal(await main.js('document.querySelector("#task-reminder").value'),"45");

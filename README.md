@@ -2,11 +2,11 @@
 
 **简体中文** · [English](README.en.md)
 
-CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**任务和清单各有自己的截止时间**，可以放在同一张月历上看。做计划时打开主窗口，回到桌面时用小组件查看下一件事。
+CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。打开日历，可以按月、周或天查看课程、会议、任务截止时间和整份清单的截止时间。回到桌面时，可以用小组件查看下一件待办。
 
-**[下载 Windows 安装包](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[下载 Mac 通用安装镜像](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.6.0-mac.1/CKYTODO-macOS-universal.dmg)** · [所有版本与校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+**[下载 Windows 安装包](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[下载 Mac 通用安装镜像](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)** · [所有版本与校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-![CKYTODO 月历。12 月 16 日的当日安排分别列出 17:00 的清单截止、18:00 和 20:00 的任务截止。](docs/screenshots/calendar.png)
+![CKYTODO 月历。2 月 22 日的当日安排显示 09:00 的信号与系统课、17:00 的预习任务和 18:00 的清单截止时间。](docs/screenshots/timetable.png)
 
 ## 开始使用
 
@@ -34,9 +34,22 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**�
 
 「今日待办」把已经逾期、今天截止和今天截止且已完成的事项分开。「未来七天」适合提前安排本周工作。需要找一件旧事时，按 `Ctrl + F` 搜任务标题、备注、标签或清单名称。任务列表也可以按截止时间、重要程度或创建时间排序。
 
-### 在月历里看两种截止时间
+### 导入课程表和订阅日历
 
-以截图中的「读书计划」为例。整份清单在 **12 月 16 日 17:00** 截止，其中的「整理读书笔记」有自己的截止时间 **20:00**。点选 16 日，「当日安排」会分别列出这两项，也会列出工作清单里 **18:00** 截止的「方案评审」。这样能直接看到同一天有哪些安排，以及每件事属于哪个清单。
+打开左侧「日历」，从「日程来源」添加课表或其他日历。两种入口都使用 iCalendar 格式。[iCalendar 标准](https://datatracker.ietf.org/doc/rfc5545/)
+
+| 手上有什么 | 怎样使用 |
+| --- | --- |
+| 学校或日历应用导出的 `.ics` 文件 | 选择文件导入，之后可以离线查看。如果 Google 导出的是 ZIP，先解压，再选择里面的 `.ics`。[Google 导出说明](https://support.google.com/calendar/answer/37111) |
+| 日历订阅地址 | 从提供方复制 iCal、ICS 或 webcal 订阅地址，粘贴到「日程来源」中。Canvas 用户可以从「日历 → Calendar Feed」复制个人订阅地址。链接应直接返回日历数据。[Canvas 操作说明](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
+
+**月视图**适合找哪几天有课；切到**周视图**可以一起核对一周的课程和作业；**日视图**列出当天的全天事项、上课时间和截止时间。带时区的课程会随电脑所在的时区显示，全天事项保留原日期。订阅保留最近成功更新的内容，断网仍可查看。备份包含日程及订阅地址，带个人访问令牌的备份请自行保管。两端都升级到 1.7 或更高版本后即可通过备份迁移课表。
+
+可以先用示例试一遍。导入后翻到 **2027 年 2 月 22 日**所在的一周，可以看到周一的「信号与系统」、隔周三的实验和周五的全天选课确认日。下一周的周一课程调到了 **3 月 2 日周二**，**3 月 8 日**停课。示例中的上课时间以中国标准时间为准。[下载示例课表](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
+
+### 在日历里看两种截止时间
+
+以截图中的 **2 月 22 日**为例。上午 **09:00–10:30** 在教学楼 A201 上「信号与系统」，下午 **17:00** 要交第一份实验预习，整份「实验准备」清单则到 **18:00** 才截止。点击当天，右侧会按时间列出这三项。
 
 日期可以只精确到天，也可以指定几点几分。从日历中新建任务会带入选中日期，从某个清单中新建则会带入该清单。设置里可以分别控制月历是否显示已完成任务、是否显示清单截止日期，以及每周从周一还是周日开始。
 
@@ -98,6 +111,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。**�
 | 2026-12-04 | [v1.5.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.5.0) | 侧栏支持组内拖动、边缘滚动和跨页排序。优化新建任务时的焦点和后台刷新，并用真实键盘验证微软拼音选词、退格、换行和保存。 |
 | 2026-12-04 | [v1.6.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0) | 修复高分屏和不同缩放显示器之间的绘制问题，改善 150% 字号下的窄窗布局。切换视图和翻月时复用任务与日期索引，桌面卡片在内容相同时保留已有控件。 |
 | 2026-12-11 | [v1.6.0 Mac 版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | 为 Apple 芯片和 Intel Mac 提供同一份安装镜像。加入与 Windows 互通的备份、菜单栏快捷操作、桌面层卡片、系统通知，以及跟随 macOS 的深色外观。 |
+| 2026-12-11 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Windows 和 Mac 同步加入课表文件导入、日历订阅、月／周／日视图。日程来源和视图选择随备份迁移。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 

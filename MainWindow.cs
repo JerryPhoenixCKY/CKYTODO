@@ -148,12 +148,13 @@ namespace Dayfold
             app.Changed += RefreshView;
             clock.Interval = TimeSpan.FromMinutes(1);
             clock.Tick += delegate {
+                if (IsVisible && view == "calendar") RefreshStaleSources();
                 if (lastToday == DateTime.Today) { if (nextDeadline.HasValue && nextDeadline <= DateTime.Now) RefreshView(); return; }
                 if (selected == lastToday) { selected = DateTime.Today; month = FirstOfMonth(selected); }
                 lastToday = DateTime.Today; RefreshView();
             };
             clock.Start();
-            Closed += delegate { clock.Stop(); app.Changed -= RefreshView; if (searchRefresh != null) searchRefresh.Abort(); };
+            Closed += delegate { StopScheduleWork(); clock.Stop(); app.Changed -= RefreshView; if (searchRefresh != null) searchRefresh.Abort(); };
             RefreshView();
         }
 
@@ -361,7 +362,7 @@ namespace Dayfold
                 if (configuredSort != savedSort) { sort = configuredSort = savedSort; pageNumbers.Clear(); }
                 if (view == "list" && (listId == null || !listsById.ContainsKey(listId))) { view = "all"; listId = null; }
                 string query = search.Text.Trim();
-                string pageKey = view + "|" + listId + "|" + query + "|" + (view == "calendar" ? month.ToString("yyyyMM") : "");
+                string pageKey = view + "|" + listId + "|" + query + "|" + (view == "calendar" ? options.CalendarView + "|" + (options.CalendarView == "month" ? month.ToString("yyyyMM") : selected.ToString("yyyyMMdd")) : "");
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
                 if (lastPageKey != pageKey) pageNumbers.Clear();
                 lastPageKey = pageKey; agendaHeading = null;
@@ -379,8 +380,9 @@ namespace Dayfold
                     foreach (var pair in listSelection) pair.Value(query.Length == 0 && view == "list" && pair.Key == listId);
                 }
                 if (page.ColumnDefinitions.Count == 0) page.ColumnDefinitions.Add(Star());
-                if (compact && page.ColumnDefinitions.Count > 1) page.ColumnDefinitions.RemoveAt(1);
-                if (!compact && page.ColumnDefinitions.Count == 1) page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(258) });
+                bool singleColumn = compact || (view == "calendar" && query.Length == 0 && options.CalendarView != "month");
+                if (singleColumn && page.ColumnDefinitions.Count > 1) page.ColumnDefinitions.RemoveAt(1);
+                if (!singleColumn && page.ColumnDefinitions.Count == 1) page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(258) });
                 bool keepAside = !compact && (view != "calendar" || query.Length > 0) && asideMonth == month && asideSundayFirst == options.SundayFirst;
                 for (int i = page.Children.Count - 1; i >= 0; i--)
                     if (!keepAside || page.Children[i] != aside) page.Children.RemoveAt(i);
@@ -734,47 +736,6 @@ namespace Dayfold
             }
             return bar;
         }
-        void BuildCalendarPage()
-        {
-            var panel = new StackPanel { Margin = new Thickness(compact ? 18 : 26, 20, compact ? 18 : 26, 22) };
-            contentScroll = Scroll(panel); page.Children.Add(contentScroll);
-            panel.Children.Add(Text("日历", 33, Ink, true));
-            int count; monthCounts.TryGetValue(month, out count);
-            var stats = Text("本月有 " + count + " 项截止事项", 13, Soft); stats.Margin = new Thickness(0, 4, 0, 20); panel.Children.Add(stats);
-            var bar = MonthBar(false); bar.Margin = new Thickness(0, 0, 0, 11); panel.Children.Add(bar);
-            var frame = Surface(White, 2, Ink, new Thickness(1.7)); frame.Child = MonthGrid(false); panel.Children.Add(ShadowBox(frame, 3));
-            Panel agenda = panel;
-            if (!compact)
-            {
-                var aside = Surface("#F0E9F8", 0, Rule, new Thickness(1, 0, 0, 0));
-                agenda = new StackPanel { Margin = new Thickness(15, 23, 15, 20) }; aside.Child = Scroll(agenda); Put(page, aside, 0, 1);
-                agenda.Children.Add(Text("当日安排", 17, Ink, true));
-            }
-            var row = Columns(-1, -2); row.Margin = new Thickness(0, 14, 0, 10);
-            var dateTitle = new StackPanel(); dateTitle.Children.Add(Text(selected.ToString("M月d日"), compact ? 17 : 24, Ink, true));
-            dateTitle.Children.Add(Text(Weekday(selected), 12, Soft)); row.Children.Add(dateTitle);
-            var add = compact ? ActionButton("plus", "当天任务", delegate { app.EditTask(null, null, selected); }) : Btn(Glyph("plus", Link, 15), delegate { app.EditTask(null, null, selected); }, "在这一天添加任务");
-            if (!compact) { add.Width = add.Height = 28; add.Background = B(Lavender); add.BorderBrush = B(Ink); add.BorderThickness = new Thickness(1.2); }
-            Put(row, add, 0, 1); agenda.Children.Add(row); agendaHeading = row;
-            List<Entry> onDate;
-            if (dated.TryGetValue(selected, out onDate))
-            {
-                if (compact) AddSection(agenda, null, onDate);
-                else Paged(agenda, onDate.Count, "当日安排", 24, delegate(Panel container, int start, int end) {
-                    for (int index = start; index < end; index++) {
-                    var entry = onDate[index]; var item = Columns(8, -1); item.Margin = new Thickness(0, 3, 0, 3);
-                    var stripe = Surface(entry.Color, 2); stripe.Width = 3; stripe.Margin = new Thickness(0, 7, 0, 7); item.Children.Add(stripe);
-                    var copy = new StackPanel { Margin = new Thickness(6, 5, 3, 5) };
-                    var label = Text(entry.Task == null ? "清单截止" : "任务截止", 11, Link, true); copy.Children.Add(label);
-                    var title = Text(entry.Title, 14, entry.Done ? Muted : Ink, true); title.TextWrapping = TextWrapping.Wrap; title.TextTrimming = TextTrimming.None; if (entry.Done) title.TextDecorations = TextDecorations.Strikethrough; copy.Children.Add(title);
-                    string time = entry.Timed ? entry.Due.Value.ToString("HH:mm") : "全天";
-                    copy.Children.Add(Text(time + (entry.Task != null && entry.List != null ? "  ·  " + entry.List.Title : ""), 11, Soft));
-                    Put(item, copy, 0, 1); var button = Btn(item, delegate { OpenEntry(entry); }, "编辑 " + entry.Title); button.Background = B(White); button.BorderBrush = B("#B9A9C7"); button.BorderThickness = new Thickness(1); button.Padding = new Thickness(6, 0, 4, 0); button.Margin = new Thickness(0, 1, 1, 5); container.Children.Add(button);
-                    }
-                });
-            }
-            else { var note = Text("当天没有截止事项", 13, Soft); note.Margin = new Thickness(0, 3, 0, 6); agenda.Children.Add(note); }
-        }
         FrameworkElement MonthGrid(bool mini)
         {
             int firstWeekday = (int)WorkspaceOptions.FirstWeekday(app.State.Options);
@@ -795,6 +756,7 @@ namespace Dayfold
                     DateTime d;
                     if (!WorkspaceOptions.TryCalendarDay(month, w * 7 + i - leadingDays, out d)) continue;
                     List<Entry> daily; dated.TryGetValue(d, out daily);
+                    var items = mini ? null : CalendarItems(d);
                     bool now = d == DateTime.Today, chosen = !mini && d == selected, inside = d.Month == month.Month;
                     FrameworkElement face;
                     if (mini)
@@ -813,20 +775,23 @@ namespace Dayfold
                         var number = Number(d.Day.ToString(), 14, inside ? Ink : Muted, true);
                         var chip = Surface(now ? Lime : "#00000000", 2, now ? Ink : null, new Thickness(now ? 1 : 0)); chip.Width = 23; chip.Height = 21; chip.HorizontalAlignment = HorizontalAlignment.Left;
                         number.HorizontalAlignment = HorizontalAlignment.Center; chip.Child = number; content.Children.Add(chip);
-                        if (daily != null && daily.Count > 0)
+                        if (items.Count > 0)
                         {
                             var detail = new StackPanel(); Put(content, detail, 1, 0);
-                            var first = daily[0]; var item = Columns(4, -1); item.Margin = new Thickness(0, 2, 0, 0);
+                            var first = items[0]; var item = Columns(4, -1); item.Margin = new Thickness(0, 2, 0, 0);
                             var strip = Surface(first.Color, 1); strip.Width = 3; strip.Height = 10; item.Children.Add(strip);
-                            bool showCount = narrow && daily.Count > 1;
-                            var name = Text(showCount ? daily.Count + " 项" : (first.Task == null ? "清单 · " : "") + first.Title, 11, first.Done ? Muted : Ink);
+                            bool showCount = narrow && items.Count > 1;
+                            var name = Text(showCount ? items.Count + " 项" : first.Title, 11, first.Done ? Muted : Ink);
                             name.Margin = new Thickness(3, 0, 0, 0); Put(item, name, 0, 1); detail.Children.Add(item);
-                            if (daily.Count > 1 && !compact) detail.Children.Add(Text("+" + (daily.Count - 1) + " 项", 10, Soft));
-                            else if (daily.Count > 1 && !showCount) { var n = Text("+" + (daily.Count - 1), 10, Link, true); n.HorizontalAlignment = HorizontalAlignment.Right; content.Children.Add(n); }
+                            if (items.Count > 1 && !compact) detail.Children.Add(Text("+" + (items.Count - 1) + " 项", 10, Soft));
+                            else if (items.Count > 1 && !showCount) { var n = Text("+" + (items.Count - 1), 10, Link, true); n.HorizontalAlignment = HorizontalAlignment.Right; content.Children.Add(n); }
                         }
                         face = cell;
                     }
-                    var button = Btn(face, delegate { SelectDate(d); }, d.ToString("yyyy年M月d日") + (daily == null ? " · 无截止事项" : " · " + daily.Count + " 项截止"));
+                    string dayLabel = d.ToString("yyyy年M月d日") + (daily == null ? " · 无截止事项" : " · " + daily.Count + " 项截止");
+                    int meetings = mini ? 0 : items.Count(x => x.Event != null);
+                    if (meetings > 0) dayLabel += " · " + meetings + " 项日程";
+                    var button = Btn(face, delegate { SelectDate(d); }, dayLabel);
                     button.VerticalContentAlignment = VerticalAlignment.Stretch; Put(grid, button, w + 1, i);
                 }
             }

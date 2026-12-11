@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 namespace Dayfold
 {
@@ -251,8 +251,9 @@ namespace Dayfold
             return true;
         }
 
-        private bool Commit(Action<AppState> change)
+        internal bool Commit(Action<AppState> change)
         {
+            if (exiting) return false;
             var next = State.Copy();
             change(next);
             return Replace(next);

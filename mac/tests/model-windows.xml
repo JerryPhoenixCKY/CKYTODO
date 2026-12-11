@@ -97,6 +97,22 @@
       <Steps />
     </TodoItem>
   </Tasks>
+  <ScheduleSources>
+    <ScheduleSource>
+      <Id>course-feed</Id>
+      <Name>课程 &lt;A&gt; &amp; B</Name>
+      <Url>https://example.invalid/calendar.ics</Url>
+      <Content>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:math@example.invalid
+DTSTART:20280131T090000
+SUMMARY:数学 &amp; 应用
+END:VEVENT
+END:VCALENDAR</Content>
+      <UpdatedUtc>2028-01-01T00:00:00Z</UpdatedUtc>
+    </ScheduleSource>
+  </ScheduleSources>
   <WidgetVisible>false</WidgetVisible>
   <WidgetX>-432.5</WidgetX>
   <WidgetY>75.25</WidgetY>
@@ -113,6 +129,7 @@
     <TaskSort>priority</TaskSort>
     <SundayFirst>true</SundayFirst>
     <CalendarCompleted>false</CalendarCompleted>
+    <CalendarView>week</CalendarView>
     <CalendarListDeadlines>false</CalendarListDeadlines>
     <CompactRows>true</CompactRows>
     <FontScalePercent>150</FontScalePercent>

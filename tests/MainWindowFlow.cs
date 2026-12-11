@@ -81,6 +81,7 @@ namespace Dayfold.Tests
                     var dayAdd = ButtonNamed("当天任务"); dayAdd.BringIntoView(); Layout();
                     Check(Inside(dayAdd, (FrameworkElement)Field("contentScroll")) && HasText(LongTitle), "narrow day agenda and its add button");
                     CheckTimeBoundaries(deadline);
+                    CheckSchedules(planner, store.DirectoryPath, today);
                     window.Close();
                 }
                 Console.WriteLine("PASS  Workspace indexes, latest search, navigation, state replacement, calendar filters, exact deadlines/midnight, 150% drawer/task/calendar");
@@ -95,6 +96,56 @@ namespace Dayfold.Tests
                     Directory.Delete(store.DirectoryPath);
                 }
             }
+        }
+
+        static void CheckSchedules(Planner planner, string directory, DateTime today)
+        {
+            var transfer = typeof(MainWindow).Assembly.GetType("Dayfold.ScheduleTransfer");
+            const BindingFlags utility = BindingFlags.Static | BindingFlags.NonPublic;
+            var address = transfer.GetMethod("Address", utility);
+            Check(((Uri)address.Invoke(null, new object[] { "webcal://example.org/class.ics" })).Scheme == "https", "webcal becomes HTTPS");
+            try {
+                address.Invoke(null, new object[] { "http://example.org/class.ics" });
+                throw new InvalidOperationException("Expected insecure URL to be rejected");
+            } catch (TargetInvocationException e) { Check(e.InnerException is InvalidDataException, "invalid scheme status"); }
+            string fixture = Path.Combine(directory, "classes.ics");
+            string title = "信号与系统 · 课程实验";
+            string raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CKYTODO//Calendar Test//EN\r\nBEGIN:VEVENT\r\nUID:cke1\r\n" +
+                "DTSTAMP:20260101T000000Z\r\nDTSTART:" + today.ToString("yyyyMMdd") + "T090000\r\nDTEND:" + today.ToString("yyyyMMdd") +
+                "T101500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:" + title + "\r\nLOCATION:教学楼 301\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            File.WriteAllText(fixture, raw);
+            var read = transfer.GetMethod("FromFile", utility);
+            var args = new object[] { fixture, System.Threading.CancellationToken.None };
+            string content = (string)read.Invoke(null, args);
+            var save = typeof(MainWindow).GetMethod("SaveCalendar", Private);
+            object[] values = { "课表", "", content, null };
+            Check((bool)save.Invoke(window, values), "imported calendar persisted");
+            Check((bool)save.Invoke(window, values) && planner.State.ScheduleSources.Count == 1, "same file replaces snapshot");
+            File.WriteAllText(fixture, "This is a login page.");
+            try {
+                read.Invoke(null, args);
+                throw new InvalidOperationException("Expected malformed ICS to fail");
+            } catch (TargetInvocationException) { Check(planner.State.ScheduleSources[0].Content == content, "old snapshot survives malformed file"); }
+            WaitForCalendar();
+            ButtonNamed(today.ToString("yyyy年M月d日") + " · 2 项截止 · 1 项日程");
+            Check(HasText(title) && HasText("教学楼 301") && HasText(LongTitle), "month mixes course and deadlines");
+            Click("周视图"); WaitForCalendar();
+            ButtonNamed("下一周");
+            Click("查看" + today.ToString("M月d日") + "的日程"); WaitForCalendar();
+            Check(planner.State.Options.CalendarView == "day" && HasText("09:00 – 10:15  ·  课表"), "weekly drill-down to timed agenda");
+            Click("下一天"); WaitForCalendar();
+            Check(HasText(title) && !HasText(LongTitle), "recurring course follows day navigation");
+            Click("下一天"); WaitForCalendar();
+            Check(!HasText(title), "recurrence count respected");
+            Click("回到今天"); Click("月视图"); WaitForCalendar();
+        }
+
+        static void WaitForCalendar()
+        {
+            var end = DateTime.UtcNow.AddSeconds(6);
+            do { Layout(); if (!(bool)Field("readingCalendar")) return; System.Threading.Thread.Sleep(5); }
+            while (DateTime.UtcNow < end);
+            throw new TimeoutException("Calendar expansion did not settle");
         }
 
         static void CheckTimeBoundaries(DateTime deadline)

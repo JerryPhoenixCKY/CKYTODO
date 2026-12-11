@@ -33,6 +33,7 @@ extension MacHost {
         list.keyEquivalentModifierMask = [.command, .shift]
         file.addItem(list)
         file.addItem(.separator())
+        file.addItem(menuItem("导入或订阅日程…", #selector(openScheduleSources), target: self))
         file.addItem(menuItem("导出备份…", #selector(exportFromMenu), target: self))
         file.addItem(menuItem("恢复备份…", #selector(importFromMenu), target: self))
         file.addItem(menuItem("关闭窗口", #selector(NSWindow.performClose(_:)), "w"))
@@ -71,6 +72,7 @@ extension MacHost {
     @objc func newTask() { showMain(); mainAction("newTask") }
     @objc func newList() { showMain(); mainAction("newList") }
     @objc func focusSearch() { showMain(); mainAction("search") }
+    @objc func openScheduleSources() { showMain(); mainAction("scheduleSources") }
     @objc func openToday() { showMain(); mainAction("today") }
     @objc func toggleWidget() {
         if card.requestedVisible { mainAction("widgetVisible", ["visible": false]) } else { recallWidget() }

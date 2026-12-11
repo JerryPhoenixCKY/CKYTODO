@@ -79,6 +79,17 @@ extension MacHost {
         if let flag = args.firstIndex(of: "--self-test"), flag+1 < args.count {
             let url = URL(fileURLWithPath: args[flag+1])
             do {
+                let stamp = DateFormatter()
+                stamp.locale = Locale(identifier: "en_US_POSIX")
+                stamp.dateFormat = "yyyyMMdd"
+                let day = stamp.string(from: Date())
+                let timetable = [
+                    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CKYTODO//QA//EN", "BEGIN:VEVENT",
+                    "UID:qa-lecture@ckytodo", "DTSTAMP:20260101T000000Z", "DTSTART:\(day)T100000",
+                    "DTEND:\(day)T113000", "RRULE:FREQ=WEEKLY;COUNT=2", "SUMMARY:音乐基础",
+                    "LOCATION:教室 A", "END:VEVENT", "END:VCALENDAR"
+                ].joined(separator: "\r\n")
+                try timetable.write(to: files.directory.appendingPathComponent("课表.ics"), atomically: true, encoding: .utf8)
                 let script = try String(contentsOf: url, encoding: .utf8)
                 evaluate(script, in: mainView) { result in
                     if let ok = result as? Bool, !ok { self.failTest("Application-level fixture returned false.") }

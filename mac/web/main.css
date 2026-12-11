@@ -106,6 +106,29 @@ h2 { font-size:1.04rem; } h3 { font-size:.88rem; }
 .rail-card { display:block; width:100%; text-align:left; border-left:3px solid var(--dot); padding:.4rem .55rem; border-radius:4px; margin:.38rem 0; font-size:.82rem; overflow-wrap:anywhere; }
 .rail-card small { display:block; color:var(--muted); font-size:.7rem; }
 .rail .aside-sect { margin-top:1.45rem; }
+.calendar-modes { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+.calendar-modes button { border:0; border-radius:0; min-width:2.5rem; padding:.28rem .55rem; }
+.calendar-modes [aria-pressed=true] { color:#28173c; background:var(--accent); font-weight:700; }
+.week-days { display:grid; gap:.35rem; }
+.week-day { display:grid; grid-template-columns:minmax(3rem,17%) minmax(0,1fr); gap:.8rem; align-items:start; text-align:left; width:100%; }
+.week-day[aria-pressed=true] { box-shadow:inset 3px 0 var(--accent); border-color:var(--accent); }
+.week-date,.week-summary { display:grid; gap:.12rem; }
+.week-day small { color:var(--muted); font-size:.72rem; }
+.week-event { display:block; overflow-wrap:anywhere; font-size:.85rem; }
+.week-event small { display:inline-block; min-width:3.1rem; margin-right:.4rem; }
+.schedule-card { --dot:#a882ff; background:var(--paper); border:1px solid var(--line); border-left:3px solid var(--dot); }
+.schedule-card summary { cursor:pointer; }
+.schedule-card summary::marker { color:#9771d4; }
+.schedule-card .event-description { font-size:.76rem; white-space:pre-wrap; margin:.3rem 0; }
+.subscribe-form { display:flex; flex-wrap:wrap; gap:.55rem; align-items:flex-end; }
+.subscribe-form label.field { flex:1; min-width:0; margin-bottom:0; }
+.subscribe-form label.field:first-child { flex-basis:100%; }
+.source-row { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem; padding:.55rem 0; border-bottom:1px solid var(--line); }
+.source-row>div { min-width:5rem; flex:1; overflow-wrap:anywhere; }
+.source-row small { display:block; color:var(--muted); font-size:.73rem; }
+.source-row button { font-size:.78rem; }
+.source-row .danger,.setting-note.danger { color:var(--urgent); }
+#sources [data-status]:empty { display:none; }
 .linkbtn { font-size:.76rem; padding:.21rem .45rem; }
 .pager { display:flex; align-items:center; justify-content:center; gap:.5rem; margin:.5rem 0; font-size:.75rem; }
 button:disabled { opacity:.42; cursor:default; transform:none; }

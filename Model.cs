@@ -77,12 +77,23 @@ namespace Dayfold
         }
     }
 
+    public sealed class ScheduleSource
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Url { get; set; }
+        public string Content { get; set; }
+        public string UpdatedUtc { get; set; }
+        public ScheduleSource Copy() { return (ScheduleSource)MemberwiseClone(); }
+    }
+
     [XmlRoot("Dayfold")]
     public sealed class AppState
     {
         [XmlAttribute] public int Version { get; set; }
         public List<TodoList> Lists { get; set; }
         public List<TodoItem> Tasks { get; set; }
+        public List<ScheduleSource> ScheduleSources { get; set; }
         public bool WidgetVisible { get; set; }
         public double WidgetX { get; set; }
         public double WidgetY { get; set; }
@@ -94,6 +105,7 @@ namespace Dayfold
             Version = 1;
             Lists = new List<TodoList>();
             Tasks = new List<TodoItem>();
+            ScheduleSources = new List<ScheduleSource>();
             WidgetVisible = true;
             WidgetX = WidgetY = double.NaN;
         }
@@ -113,6 +125,7 @@ namespace Dayfold
             var copy = (AppState)MemberwiseClone();
             copy.Lists = Lists.Select(x => x.Copy()).ToList();
             copy.Tasks = Tasks.Select(x => x.Copy()).ToList();
+            copy.ScheduleSources = ScheduleSources.Select(x => x.Copy()).ToList();
             copy.Options = Options.Copy();
             return copy;
         }
@@ -365,6 +378,19 @@ namespace Dayfold
                     list.Color = "#788374";
             }
             if (!listIds.Contains("inbox")) throw new InvalidDataException("备份缺少收集箱。");
+            if (state.ScheduleSources == null || state.ScheduleSources.Count > 32)
+                throw new InvalidDataException("最多可保存 32 个日程来源。");
+            var sourceIds = new HashSet<string>();
+            long sourceLength = 0;
+            foreach (var source in state.ScheduleSources)
+            {
+                if (source == null || string.IsNullOrWhiteSpace(source.Id) || !sourceIds.Add(source.Id) ||
+                    string.IsNullOrWhiteSpace(source.Name) || string.IsNullOrEmpty(source.Content))
+                    throw new InvalidDataException("日程来源的编号、名称或内容无效。");
+                sourceLength += source.Content.Length;
+                if (source.Content.Length > 2 * 1024 * 1024 || sourceLength > 16 * 1024 * 1024)
+                    throw new InvalidDataException("日程来源内容超出大小限制。");
+            }
             if (normalize) state.Options.Normalize(listIds);
             var taskIds = new HashSet<string>();
             foreach (var t in state.Tasks)

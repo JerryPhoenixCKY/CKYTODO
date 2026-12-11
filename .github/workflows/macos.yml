@@ -2,9 +2,9 @@ name: macOS build and verification
 on:
   push:
     branches: [main, macos-desktop]
-    paths: ['mac/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['mac/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read

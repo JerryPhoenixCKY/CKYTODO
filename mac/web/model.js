@@ -33,7 +33,7 @@
     function defaults() {
         return {
             startView: "today", workspaceOrder: views.slice(), taskSort: "due", sundayFirst: false,
-            calendarCompleted: true, calendarListDeadlines: true, compactRows: false, fontScalePercent: 100,
+            calendarCompleted: true, calendarListDeadlines: true, calendarView: "month", compactRows: false, fontScalePercent: 100,
             widgetRows: 4, widgetWidthDip: 0, widgetHeightDip: 0, widgetScope: "all",
             widgetImportantOnly: false, widgetListDeadlines: true, defaultPriority: 0,
             defaultDue: "none", defaultReminder: -1, defaultListId: "inbox", remindersEnabled: true,
@@ -45,7 +45,7 @@
         const lists = [["inbox", "收集箱", "#788374"], ["work", "工作", "#578392"],
             ["study", "学习", "#947CAB"], ["life", "生活", "#C78A53"]];
         return { version: 1, lists: lists.map(([id, title, color]) => ({ id, title, color, due: null, hasDueTime: false })),
-            tasks: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
+            tasks: [], scheduleSources: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
     }
 
     function localISO(date = new Date()) {
@@ -119,6 +119,7 @@
                 break;
             }
             case "startView": options[key] = choice(raw, views); break;
+            case "calendarView": options[key] = choice(raw, ["month", "week", "day"]); break;
             case "taskSort": options[key] = choice(raw, ["due", "priority", "created"]); break;
             case "widgetScope": options[key] = choice(raw, ["all", "today", "week"]); break;
             case "defaultDue": options[key] = choice(raw, ["none", "today", "tomorrow", "week"]); break;
@@ -162,9 +163,23 @@
                 previousOccurrence: text(task.previousOccurrence) || null, repeatDay: clamp(integer(task.repeatDay ?? 0), 0, 31),
                 steps: (task.steps || []).filter(s => s && text(s.title).trim()).map(s => ({ title: text(s.title), done: bool(s.done ?? false) })) };
         });
+        const sources = input.scheduleSources ?? [];
+        if (!Array.isArray(sources) || sources.length > 32) fail("最多可保存 32 个日程来源。");
+        const sourceIds = new Set();
+        let sourceLength = 0;
+        const scheduleSources = sources.map(s => {
+            const id = required(s && s.id, "日程来源编号"), name = required(s.name, "日程来源名称");
+            if (sourceIds.has(id)) fail("日程来源编号重复。");
+            sourceIds.add(id);
+            const content = text(s.content);
+            if (!content) fail("日程来源缺少内容。");
+            sourceLength += content.length;
+            if (content.length > 2 * 1024 * 1024 || sourceLength > 16 * 1024 * 1024) fail("日程来源内容超出大小限制。");
+            return { id, name, url: text(s.url), content, updatedUtc: text(s.updatedUtc) };
+        });
         const coords = [input.widgetX, input.widgetY];
         const haveCoords = coords.every(n => n != null && n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 2147483647);
-        return { version: 1, lists, tasks, widgetVisible: bool(input.widgetVisible ?? true),
+        return { version: 1, lists, tasks, scheduleSources, widgetVisible: bool(input.widgetVisible ?? true),
             widgetX: haveCoords ? Number(coords[0]) : null, widgetY: haveCoords ? Number(coords[1]) : null,
             options: normalizeOptions(input.options, listIds) };
     }
@@ -277,6 +292,7 @@
     const xmlName = key => key[0].toUpperCase() + key.slice(1);
     const jsName = name => name[0].toLowerCase() + name.slice(1);
     const listKeys = ["id", "title", "color", "due", "hasDueTime"];
+    const sourceKeys = ["id", "name", "url", "content", "updatedUtc"];
     const taskKeys = ["id", "listId", "title", "notes", "tags", "repeat", "priority", "done", "due",
         "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay"];
     const optionKeys = Object.keys(defaults());
@@ -333,7 +349,9 @@
             task.steps = steps ? direct(steps, "TodoStep").map(s => readFields(s, ["title", "done"])) : [];
             return task;
         }) : [];
-        return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks,
+        const sourceNode = child(root, "ScheduleSources");
+        const scheduleSources = sourceNode ? direct(sourceNode, "ScheduleSource").map(el => readFields(el, sourceKeys)) : [];
+        return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks, scheduleSources,
             options: options ? readFields(options, optionKeys) : {} });
     }
 
@@ -364,7 +382,8 @@
             const steps = element("Steps", t.steps.map(s => element("TodoStep", fields(s, ["title", "done"]))).join(""));
             return element("TodoItem", fields(t, taskKeys) + steps);
         }).join(""));
-        const body = lists + tasks + fields(state, rootKeys) + element("Options", fields(state.options, optionKeys));
+        const sources = element("ScheduleSources", state.scheduleSources.map(s => element("ScheduleSource", fields(s, sourceKeys))).join(""));
+        const body = lists + tasks + sources + fields(state, rootKeys) + element("Options", fields(state.options, optionKeys));
         const source = '<?xml version="1.0" encoding="utf-8"?>\n' + element("Dayfold", body, ' Version="1"');
         checkSize(source);
         return source;

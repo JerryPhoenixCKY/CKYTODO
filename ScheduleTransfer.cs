@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Xml;
+
+namespace Dayfold
+{
+    internal static class ScheduleTransfer
+    {
+        internal const int MaxBytes = 2 * 1024 * 1024;
+
+        internal static Uri Address(string value)
+        {
+            value = (value ?? "").Trim();
+            if (value.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
+                value = "https://" + value.Substring(9);
+            Uri uri;
+            if (value.Length > 8192 || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
+                uri.Scheme != Uri.UriSchemeHttps || String.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0)
+                throw new InvalidDataException("请输入完整的 HTTPS 或 webcal 日历订阅链接。");
+            if (uri.Fragment.Length != 0) uri = new UriBuilder(uri) { Fragment = "" }.Uri;
+            return uri;
+        }
+
+        internal static string FromFile(string path, CancellationToken token)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                if (stream.Length > MaxBytes) throw TooLarge();
+                return ReadContent(stream, token);
+            }
+        }
+
+        internal static string FromUrl(Uri initial, CancellationToken token)
+        {
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token)) {
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                Uri uri = initial;
+                var visited = new HashSet<string>(StringComparer.Ordinal);
+                try {
+                    for (int i = 0; i <= 5 && visited.Add(uri.AbsoluteUri); i++) {
+                        timeout.Token.ThrowIfCancellationRequested();
+                        var request = (HttpWebRequest)WebRequest.Create(uri);
+                        request.Method = "GET"; request.AllowAutoRedirect = false;
+                        request.Accept = "text/calendar, application/octet-stream;q=0.8, */*;q=0.2";
+                        request.Timeout = request.ReadWriteTimeout = 30000;
+                        request.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
+                        using (timeout.Token.Register(request.Abort))
+                        using (var response = (HttpWebResponse)request.GetResponse()) {
+                            int status = (int)response.StatusCode;
+                            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                                Uri next;
+                                string redirect = response.Headers[HttpResponseHeader.Location];
+                                if (String.IsNullOrWhiteSpace(redirect) || !Uri.TryCreate(uri, redirect, out next) ||
+                                    next.Scheme != Uri.UriSchemeHttps) throw new InvalidDataException("订阅服务返回了无效的 HTTPS 跳转。");
+                                uri = Address(next.AbsoluteUri); continue;
+                            }
+                            if (status != 200) throw new InvalidDataException("订阅服务未返回日历数据。");
+                            if (response.ContentLength > MaxBytes) throw TooLarge();
+                            using (var stream = response.GetResponseStream()) return ReadContent(stream, timeout.Token);
+                        }
+                    }
+                    throw new InvalidDataException("订阅链接的跳转次数过多。");
+                }
+                catch (WebException e) {
+                    if (e.Response != null) e.Response.Close();
+                    token.ThrowIfCancellationRequested();
+                    throw new InvalidDataException(timeout.IsCancellationRequested ? "订阅请求超时，请稍后重试。" : "无法读取订阅，请检查网络以及链接是否仍然有效。");
+                }
+                catch (OperationCanceledException) {
+                    token.ThrowIfCancellationRequested();
+                    throw new InvalidDataException("订阅请求超时，请稍后重试。");
+                }
+            }
+        }
+
+        static InvalidDataException TooLarge() { return new InvalidDataException("单个日历最多可导入 2 MiB。"); }
+
+        static string ReadContent(Stream stream, CancellationToken token)
+        {
+            using (var buffer = new MemoryStream()) {
+                var chunk = new byte[8192];
+                int count;
+                while ((count = stream.Read(chunk, 0, chunk.Length)) > 0) {
+                    token.ThrowIfCancellationRequested();
+                    if (count > MaxBytes - buffer.Length) throw TooLarge();
+                    buffer.Write(chunk, 0, count);
+                }
+                string content;
+                try { content = new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length).TrimStart('\uFEFF'); }
+                catch (DecoderFallbackException) { throw new InvalidDataException("请使用 UTF-8 编码的 iCalendar 文件。"); }
+                try { XmlConvert.VerifyXmlChars(content); }
+                catch (XmlException) { throw new InvalidDataException("日历中含有无法保存的控制字符。"); }
+                CalendarEngine.Validate(content);
+                return content;
+            }
+        }
+    }
+}
