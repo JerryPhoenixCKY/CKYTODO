@@ -51,6 +51,20 @@ expect($(".rail").textContent.includes(list.title) && $(".rail").textContent.inc
 $('[data-action="scheduleSources"]').click();
 $('#sources [data-file]').click();
 await until(() => CKHost.state.scheduleSources.some(s=>s.name==="课表") && $('#sources [data-file]')?.disabled===false, "native .ics import");
+fill("#feed-url", "webcal://calendar.example.test/semester");
+fill("#feed-name", "讲座订阅");
+$('#sources [data-subscribe]').click();
+await until(() => CKHost.state.scheduleSources.some(s=>s.url==="https://calendar.example.test/semester" &&
+    s.name==="讲座订阅" && s.content.includes("订阅讲座")) && !$('#sources [data-subscribe]').disabled, "native HTTPS subscription");
+const lastGood = CKHost.state.scheduleSources.find(s=>s.url);
+$('#sources [data-refresh]').click();
+await until(() => $('#sources [data-status]').textContent.includes("日历服务没有返回") && !$('#sources [data-subscribe]').disabled, "native HTTP failure");
+const afterFailure = CKHost.state.scheduleSources.find(s=>s.id===lastGood.id);
+expect(afterFailure.content===lastGood.content && afterFailure.updatedUtc===lastGood.updatedUtc, "failed refresh changed last good schedule");
+fill("#feed-url", "https://calendar.example.test/oversize");
+$('#sources [data-subscribe]').click();
+await until(() => $('#sources [data-status]').textContent==="单个日历最多可导入 2 MiB。" && !$('#sources [data-subscribe]').disabled, "native streamed size limit");
+expect(CKHost.state.scheduleSources.length===2, "oversized feed persisted");
 $('#sources [data-dismiss]').click();
 expect($(".rail").textContent.includes("音乐基础") && $(".rail").textContent.includes("教室 A"), "month timetable");
 $('[data-calendar-view="week"]').click();

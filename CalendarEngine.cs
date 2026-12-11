@@ -20,6 +20,11 @@ namespace Dayfold
         const int MaxEvents = 10000;
         static readonly string[] Weekdays = { "SU", "MO", "TU", "WE", "TH", "FR", "SA" };
         static FormatException Bad(string message) { return new FormatException(message); }
+        static DateTime AddClamped(DateTime date, TimeSpan delta)
+        {
+            long ticks = Math.Max(-date.Ticks, Math.Min(DateTime.MaxValue.Ticks-date.Ticks,delta.Ticks));
+            return date.AddTicks(ticks);
+        }
 
         sealed class Field
         {
@@ -71,17 +76,24 @@ namespace Dayfold
                 var z = Zone ?? TimeZoneInfo.Local;
                 TimeSpan offset = z.IsAmbiguousTime(wall) ? z.GetAmbiguousTimeOffsets(wall).Max() :
                     z.GetUtcOffset(z.IsInvalidTime(wall) ? wall.AddHours(-4) : wall);
-                return new DateTimeOffset(wall, offset).UtcDateTime;
+                return DateTime.SpecifyKind(AddClamped(wall,-offset),DateTimeKind.Utc);
             }
         }
         static Stamp Date(Field field, string value, IDictionary<string,string> aliases, Stamp fallback)
         {
+            // Older Google birthday exports append Z to all-day recurrence dates.
+            if (fallback != null && fallback.AllDay && (field.Key=="RDATE" || field.Key=="EXDATE") &&
+                value.Length==9 && value.EndsWith("Z",StringComparison.OrdinalIgnoreCase)) value=value.Substring(0,8);
+            if (field.Param("VALUE").Equals("PERIOD",StringComparison.OrdinalIgnoreCase) || value.Contains("/"))
+                throw Bad("暂不支持 RDATE 时段。请将其导出为单独的日程。");
             bool allDay = value.Length == 8, utc = value.EndsWith("Z", StringComparison.OrdinalIgnoreCase);
+            string kind = field.Param("VALUE").ToUpperInvariant();
+            if (kind != "" && kind != (allDay ? "DATE" : "DATE-TIME")) throw Bad("日历日期的类型无效。");
             DateTime wall;
             string raw = utc ? value.Substring(0, value.Length - 1) : value;
             string[] formats = allDay ? new[]{"yyyyMMdd"} : new[]{"yyyyMMdd'T'HHmmss", "yyyyMMdd'T'HHmm"};
             if (!DateTime.TryParseExact(raw, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out wall)
-                || wall.Year < 100 || wall.Year > 9998 || (field.Param("VALUE").Equals("DATE", StringComparison.OrdinalIgnoreCase) && !allDay))
+                || wall.Year < 100)
                 throw Bad("日历中含有无效的日期或时间。");
             string id = field.Param("TZID");
             TimeZoneInfo zone = null;
@@ -140,7 +152,7 @@ namespace Dayfold
                                 r.Days.Add(new KeyValuePair<int,int>(Array.IndexOf(Weekdays,match.Groups[2].Value),ordinal));
                             }
                             break;
-                        default: throw Bad("暂不支持此重复规则：" + kv[0]);
+                        default: throw Bad("暂不支持此重复规则：" + kv[0].Substring(0,Math.Min(24,kv[0].Length)));
                     }
                 }
                 if (!new[]{"DAILY","WEEKLY","MONTHLY","YEARLY"}.Contains(r.Freq))
@@ -154,7 +166,7 @@ namespace Dayfold
                 switch (Freq)
                 {
                     case "DAILY": return d.Date;
-                    case "WEEKLY": return d.Date.AddDays(-(((int)d.DayOfWeek - WeekStart + 7) % 7));
+                    case "WEEKLY": return AddClamped(d.Date,TimeSpan.FromDays(-(((int)d.DayOfWeek - WeekStart + 7) % 7)));
                     case "MONTHLY": return new DateTime(d.Year,d.Month,1);
                     default: return new DateTime(d.Year,1,1);
                 }
@@ -190,10 +202,13 @@ namespace Dayfold
             public List<DateTime> Candidates(DateTime period, DateTime start, Budget budget)
             {
                 var dates = new List<DateTime>();
-                DateTime end = Shift(period,1);
-                for (DateTime d = period; d < end; d = d.AddDays(1))
+                int count = Freq == "YEARLY" ? (DateTime.IsLeapYear(period.Year) ? 366 : 365) :
+                    Freq == "MONTHLY" ? DateTime.DaysInMonth(period.Year,period.Month) : Freq == "WEEKLY" ? 7 : 1;
+                count = Math.Min(count,(DateTime.MaxValue.Date-period).Days+1);
+                for (int i=0; i<count; i++)
                 {
                     budget.Spend();
+                    DateTime d = period.AddDays(i);
                     if (Matches(d,start)) dates.Add(d + start.TimeOfDay);
                 }
                 if (ByPos.Length == 0) return dates;
@@ -244,12 +259,14 @@ namespace Dayfold
             {
                 var m = Regex.Match(duration, @"^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)$");
                 if (!m.Success || duration.EndsWith("T") || !m.Groups.Cast<Group>().Skip(1).Any(g => g.Success)) throw Bad("日程时长无效。");
-                Func<int,int> n = i => m.Groups[i].Success ? int.Parse(m.Groups[i].Value,CultureInfo.InvariantCulture) : 0;
-                e.NominalDays = checked(n(1)*7+n(2)); e.Duration = new TimeSpan(n(3),n(4),n(5));
+                Func<int,double> n = i => m.Groups[i].Success ? double.Parse(m.Groups[i].Value,CultureInfo.InvariantCulture) : 0;
+                double nominal = n(1)*7+n(2), seconds = n(3)*3600+n(4)*60+n(5);
+                if (nominal+seconds/86400 > 3652059) throw Bad("日程时长超出了日期范围。");
+                e.NominalDays = (int)nominal; e.Duration = TimeSpan.FromSeconds(seconds);
             }
             else if (e.Start.AllDay) e.NominalDays = 1;
             if (e.NominalDays < 0 || e.Duration < TimeSpan.Zero || (e.Start.AllDay && e.Duration != TimeSpan.Zero)) throw Bad("日程结束时间无效。");
-            if (e.NominalDays + e.Duration.TotalDays >= (DateTime.MaxValue.Date - e.Start.Wall.Date).TotalDays) throw Bad("日程时长超出了日期范围。");
+            if (e.NominalDays + e.Duration.TotalDays > (DateTime.MaxValue.Date - e.Start.Wall.Date).TotalDays+1) throw Bad("日程时长超出了日期范围。");
             foreach (var f in fields)
             {
                 if (f.Key == "RRULE")
@@ -263,6 +280,7 @@ namespace Dayfold
                     foreach (var part in f.Value.Split(','))
                     {
                         var d = Date(f,part,aliases,e.Start);
+                        if (d.AllDay != e.Start.AllDay) throw Bad("重复日期与日程开始时间的类型不一致。");
                         if (f.Key == "RDATE") e.Extra.Add(d); else e.Omit.Add(d.Instant(d.Wall).Ticks);
                     }
                 }
@@ -359,7 +377,7 @@ namespace Dayfold
             for (long p = (long)first*r.Interval; p <= max && seen < r.Count; p += r.Interval)
             {
                 var period = r.Shift(origin,(int)p);
-                if (r.Until != null && period.Date > r.Until.Wall.Date.AddDays(1)) yield break;
+                if (r.Until != null && period.Date > AddClamped(r.Until.Wall.Date,TimeSpan.FromDays(1))) yield break;
                 foreach (var wall in r.Candidates(period,s.Wall,budget))
                 {
                     if (wall <= s.Wall || s.MissingTime(wall)) continue;
@@ -372,7 +390,8 @@ namespace Dayfold
         static void Emit(List<ScheduleEvent> result, Entry e, Stamp s, DateTime from, DateTime to)
         {
             DateTime start = s.AllDay ? s.Wall : s.Instant(s.Wall).ToLocalTime();
-            DateTime end = s.AllDay ? s.Wall.AddDays(e.NominalDays) : (s.Instant(s.Wall.AddDays(e.NominalDays))+e.Duration).ToLocalTime();
+            DateTime endDay = AddClamped(s.Wall,TimeSpan.FromDays(e.NominalDays));
+            DateTime end = s.AllDay ? endDay : AddClamped(s.Instant(endDay),e.Duration).ToLocalTime();
             if (start >= to || (end == start ? start < from : end <= from)) return;
             if (result.Count >= 30000) throw Bad("此日期范围内的日程过多。");
             result.Add(new ScheduleEvent { Title=e.Title,Location=e.Location,Description=e.Description,Start=start,End=end,AllDay=s.AllDay });
@@ -392,8 +411,8 @@ namespace Dayfold
                 if (master == null) continue;
                 var seen = new HashSet<long>(master.Omit); seen.UnionWith(detached.Keys);
                 long lookback = (long)master.NominalDays + master.Duration.Days + 3;
-                DateTime lower = fromLocalInclusive.Date.AddDays(-Math.Min(lookback,(fromLocalInclusive.Date-new DateTime(1,1,8)).Days));
-                DateTime upper = toLocalExclusive.Date.AddDays(Math.Min(3,(DateTime.MaxValue.Date-toLocalExclusive.Date).Days));
+                DateTime lower = AddClamped(fromLocalInclusive.Date,TimeSpan.FromDays(-lookback));
+                DateTime upper = AddClamped(toLocalExclusive.Date,TimeSpan.FromDays(3));
                 foreach (var s in Starts(master,lower,upper,budget))
                     if (seen.Add(s.Instant(s.Wall).Ticks)) Emit(result,master,s,fromLocalInclusive,toLocalExclusive);
             }

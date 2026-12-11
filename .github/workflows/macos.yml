@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Exercise concurrent edits and backup recovery
         run: node mac/tests/bridge-check.cjs
+      - name: Check recurring timetables and time zones
+        run: node tests/calendar/check.cjs
       - name: Verify native architecture and build both slices
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
@@ -64,6 +66,9 @@ jobs:
           node-version: '22'
       - name: Exercise editing, drag sorting, reminders and widget interactions
         run: node mac/tests/ui-smoke.cjs
+      - name: Check the Windows recurrence engine against the shared timetable
+        shell: pwsh
+        run: ./tests/calendar/check.ps1
       - uses: actions/download-artifact@v4
         with:
           name: mac-backup-interop

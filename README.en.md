@@ -47,6 +47,10 @@ Use **Month** to see which dates have classes, **Week** to plan classes and assi
 
 Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
 
+While the calendar is open, CKYTODO checks subscriptions that were last updated at least **six hours** ago. Open Calendar Sources to refresh or remove a feed manually. Reimport a local file with the same name to update it. Each source can be up to **2 MiB**, with up to **32 sources**. For a spreadsheet, image or signed-in timetable page, first export iCalendar events from the original service. Imported events are read-only. Edit them in the original calendar, then refresh the subscription or reimport the file.
+
+Supported schedules include daily, weekly, monthly and yearly series, occurrence counts or end dates, extra classes, and individual moves and cancellations. Sub-daily recurrence, changes to all future occurrences in a series, and unrecognized custom time zones produce an import error. Course alarms remain with the original calendar.
+
 ### See list and task deadlines on one calendar
 
 In the screenshot above, **February 22** starts with a **09:00–10:30** Signals and Systems lecture in room A201. The first lab preparation task is due at **17:00**, and its parent list is due at **18:00**. Choosing the date brings all three into the day’s agenda.

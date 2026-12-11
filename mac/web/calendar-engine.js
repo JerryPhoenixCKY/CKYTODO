@@ -80,12 +80,17 @@
         fail("日历属性的格式无效。");
     }
     function dateField(f,value,aliases,fallback) {
+        if (fallback?.allDay && (f.key==="RDATE" || f.key==="EXDATE") && /^\d{8}Z$/i.test(value)) value=value.slice(0,8);
+        if ((f.params.VALUE || "").toUpperCase()==="PERIOD" || value.includes("/"))
+            fail("暂不支持 RDATE 时段。请将其导出为单独的日程。");
         const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/i.exec(value);
         if (!m) fail("日历中含有无效的日期或时间。");
         const [year,month,date,h,i,s] = m.slice(1,7).map(n => Number(n || 0));
         const wall = civil(year,month,date,h,i,s), dt = new Date(wall), allDay = !m[4];
-        if (year<100 || year>9998 || month<1 || month>12 || date<1 || dt.getUTCDate()!==date || h>23 || i>59 || s>59 ||
-            ((f.params.VALUE || "").toUpperCase()==="DATE" && !allDay)) fail("日历中含有无效的日期或时间。");
+        const kind = (f.params.VALUE || "").toUpperCase();
+        if (kind && kind!==(allDay ? "DATE" : "DATE-TIME")) fail("日历日期的类型无效。");
+        if (year<100 || month<1 || month>12 || date<1 || dt.getUTCDate()!==date || h>23 || i>59 || s>59)
+            fail("日历中含有无效的日期或时间。");
         const zone = allDay ? null : m[7] ? "UTC" : f.params.TZID ? zoneFor(f.params.TZID,aliases) : fallback && fallback.zone;
         return {wall,zone,allDay};
     }
@@ -122,7 +127,7 @@
                         r.days.push([weekDays.indexOf(m[2]),m[1] ? numbers(m[1],-53,53)[0] : 0]);
                     }
                     break;
-                default: fail("暂不支持此重复规则：" + key);
+                default: fail("暂不支持此重复规则：" + key.slice(0,24));
             }
         }
         if (!["DAILY","WEEKLY","MONTHLY","YEARLY"].includes(r.freq)) fail("支持按日、周、月和年重复的日程。");
@@ -199,7 +204,7 @@
             e.days=w*7+d; e.duration=((h*60+i)*60+s)*1000;
         } else if (e.start.allDay) e.days=1;
         if (e.days<0 || e.duration<0 || !Number.isFinite(e.days+e.duration) || (e.start.allDay && e.duration!==0)) fail("日程结束时间无效。");
-        if (e.days*day+e.duration>=civil(9999,12,31)-midnight(e.start.wall)) fail("日程时长超出了日期范围。");
+        if (e.days*day+e.duration>civil(10000,1,1)-midnight(e.start.wall)) fail("日程时长超出了日期范围。");
         for (const f of fields) {
             if (f.key==="RRULE") {
                 if (e.rule) fail("同一日程有多个重复规则。"); e.rule=rule(f,e.start,aliases);
@@ -207,6 +212,7 @@
             if (f.key==="EXRULE") fail("暂不支持 EXRULE，请使用 EXDATE 表示停课日期。");
             if (f.key==="RDATE" || f.key==="EXDATE") for (const part of f.value.split(",")) {
                 const d=dateField(f,part,aliases,e.start);
+                if (d.allDay!==e.start.allDay) fail("重复日期与日程开始时间的类型不一致。");
                 if (f.key==="RDATE") e.extra.push(d); else e.omit.add(instant(d));
             }
         }

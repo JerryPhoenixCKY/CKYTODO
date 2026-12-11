@@ -1,0 +1,2 @@
+# Keep the downloadable iCalendar example in its RFC 5545 wire format (CRLF).
+docs/examples/*.ics -text -diff

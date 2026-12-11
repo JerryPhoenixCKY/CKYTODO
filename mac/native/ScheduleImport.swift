@@ -22,8 +22,7 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
         return parts.url
     }
 
-    func fetch(_ url: URL) {
-        let config = URLSessionConfiguration.ephemeral
+    func fetch(_ url: URL, configuration config: URLSessionConfiguration) {
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 30
         config.httpShouldSetCookies = false
@@ -120,7 +119,9 @@ extension MacHost {
         let download = ScheduleDownload { result in
             DispatchQueue.main.async { self.scheduleResult(id, name: url.host ?? "日历", result: result) }
         }
-        download.fetch(url)
+        let config = URLSessionConfiguration.ephemeral
+        if testing { config.protocolClasses = [ScheduleFixtureProtocol.self] }
+        download.fetch(url, configuration: config)
     }
 
     private func scheduleResult(_ id: String, name: String, result: Result<String, Error>) {

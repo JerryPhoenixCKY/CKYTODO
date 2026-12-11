@@ -1,0 +1,47 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+require("../../mac/web/calendar-zones.js");
+require("../../mac/web/calendar-engine.js");
+const {read, validate} = globalThis.CKCalendar;
+const fixture = fs.readFileSync(path.join(__dirname, "course.ics"), "utf8");
+const expected = fs.readFileSync(path.join(__dirname, "expected.tsv"), "utf8").trim().split(/\r?\n/).slice(1);
+function stamp(date, utc) {
+    const getter = part => date["get" + (utc ? "UTC" : "") + part]();
+    const pad = n => String(n).padStart(2, "0");
+    return getter("FullYear") + "-" + pad(getter("Month")+1) + "-" + pad(getter("Date")) + " " +
+        pad(getter("Hours")) + ":" + pad(getter("Minutes"));
+}
+const march = read(fixture, new Date(2026,2,2), new Date(2026,2,30));
+const actual = march.map(e => {
+    const type = e.allDay ? "date" : e.title === "Floating midnight" ? "local" : "utc";
+    return [type,e.title,stamp(e.start,type==="utc"),stamp(e.end,type==="utc")].join("\t");
+});
+assert.deepEqual(actual.sort(), expected.sort());
+assert.equal(march.find(e => e.title === "Signals, part II").description, "First\nSecond");
+assert.equal(march.find(e => e.title === "Signals, part II").location, "Lab;3");
+assert(read(fixture,new Date(2026,2,13),new Date(2026,2,14)).some(e=>e.allDay));
+assert(!read(fixture,new Date(2026,2,14),new Date(2026,2,15)).some(e=>e.allDay));
+const fall = read(fixture,new Date(2026,9,30),new Date(2026,10,3));
+assert.equal(fall.find(e=>e.title==="Fall fold").start.toISOString(),"2026-11-01T05:30:00.000Z");
+const event = lines => ["BEGIN:VCALENDAR","VERSION:2.0","BEGIN:VEVENT","UID:edge",...lines,"END:VEVENT","END:VCALENDAR"].join("\r\n");
+for (const lines of [
+    ["DTSTART:20260231T090000"],
+    ["DTSTART;TZID=No/Such_Zone:20260301T090000"],
+    ["DTSTART:20260301T090000","RRULE:FREQ=SECONDLY"],
+    ["DTSTART:20260301T090000","RRULE:FREQ=YEARLY;BYYEARDAY=1"],
+    ["DTSTART:20260301T090000","DURATION:P999999999D"]
+]) assert.throws(()=>validate(event(lines)));
+assert.throws(()=>validate(fixture.slice(0,fixture.lastIndexOf("END:VCALENDAR"))));
+assert.throws(()=>validate("<html></html>"));
+validate("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n");
+const old = event(["DTSTART:18000106T100000Z","RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=99991231T235959Z"]);
+assert.equal(read(old,new Date(2026,2,2),new Date(2026,2,30)).length,4);
+const birthday = event(["DTSTART;VALUE=DATE:20260303","RDATE:20260304Z"]);
+assert.equal(read(birthday,new Date(2026,2,3),new Date(2026,2,5)).filter(e=>e.allDay).length,2);
+const endOfCalendar = event(["DTSTART:99991220T090000","RRULE:FREQ=DAILY;UNTIL=99991231T235959Z"]);
+assert.equal(read(endOfCalendar,new Date(9999,11,24),new Date(9999,11,31)).length,7);
+const impossible = event(["DTSTART:19900101T080000Z","RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5000"]);
+assert.equal(read(impossible,new Date(2026,2,2),new Date(2026,2,30)).length,0);
+assert.throws(()=>validate(event(["DTSTART:20260301T090000Z","RDATE;VALUE=PERIOD:20260303T080000Z/PT2H"])));
+console.log("iCalendar JS passed: 18 March occurrences, DST, civil duration, exceptions, bounds, malformed inputs.");

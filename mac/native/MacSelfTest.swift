@@ -1,6 +1,48 @@
 import AppKit
 import WebKit
 
+// Installed only in the isolated self-test's URLSession. Exercise Foundation's
+// real data delegate without contacting a campus service or resolving a host.
+final class ScheduleFixtureProtocol: URLProtocol, @unchecked Sendable {
+    private static let lock = NSLock()
+    private static var requests = 0
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "calendar.example.test", url.scheme == "https" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        var status = 200, chunks = [Data]()
+        switch url.path {
+        case "/semester":
+            Self.lock.lock()
+            Self.requests += 1
+            let first = Self.requests == 1
+            Self.lock.unlock()
+            if first {
+                chunks = [Data("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CKYTODO//QA//EN\r\nBEGIN:VEVENT\r\n".utf8),
+                          Data("UID:semester\r\nDTSTAMP:20260101T000000Z\r\nDTSTART;VALUE=DATE:20300107\r\nSUMMARY:订阅讲座\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n".utf8)]
+            } else { status = 503 }
+        case "/oversize":
+            chunks = [Data(repeating: 65, count: 1024 * 1024), Data(repeating: 66, count: 1024 * 1024 + 1)]
+        default:
+            status = 404
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": "text/calendar"]) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for data in chunks { client?.urlProtocol(self, didLoad: data) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 extension MacHost {
     func failTest(_ message: String) -> Never {
         FileHandle.standardError.write(Data(("FAIL  CKYTODO native self-test: " + message + "\n").utf8))

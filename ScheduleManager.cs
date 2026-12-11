@@ -179,8 +179,15 @@ namespace Dayfold
                 var pick = new Microsoft.Win32.OpenFileDialog { Filter = "iCalendar 日历 (*.ics)|*.ics", CheckFileExists = true, Title = "导入课程表或日历" };
                 if (pick.ShowDialog(dialog) != true) return;
                 string path = pick.FileName;
-                Run("正在导入课程表…", () => ScheduleTransfer.FromFile(path, operation.Token),
-                    content => host.SaveCalendar(Path.GetFileNameWithoutExtension(path), "", content));
+                string fileName = Path.GetFileNameWithoutExtension(path);
+                Run("正在导入课程表…", () => ScheduleTransfer.FromFile(path, operation.Token), content => {
+                    var existing = host.app.State.ScheduleSources.FirstOrDefault(s => String.IsNullOrEmpty(s.Url) &&
+                        String.Equals(fileName, s.Name, StringComparison.OrdinalIgnoreCase));
+                    if (existing != null && existing.Content.Replace("\r\n", "\n") != content.Replace("\r\n", "\n") &&
+                        MessageBox.Show(dialog, "用选中的文件更新「" + existing.Name + "」？", "更新同名课表",
+                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+                    return host.SaveCalendar(fileName, "", content, existing);
+                });
             }
 
             void Subscribe()
@@ -189,9 +196,10 @@ namespace Dayfold
                 try { uri = ScheduleTransfer.Address(link.Text); }
                 catch (InvalidDataException e) { Status(e.Message, true); link.Focus(); return; }
                 string title = name.Text.Trim();
-                if (title.Length == 0) title = uri.Host;
+                var existing = host.app.State.ScheduleSources.FirstOrDefault(s => s.Url == uri.AbsoluteUri);
+                if (title.Length == 0) title = existing == null ? uri.Host : existing.Name;
                 Run("正在读取订阅…", () => ScheduleTransfer.FromUrl(uri, operation.Token), content => {
-                    bool saved = host.SaveCalendar(title, uri.AbsoluteUri, content);
+                    bool saved = host.SaveCalendar(title, uri.AbsoluteUri, content, existing);
                     if (saved) { link.Clear(); name.Clear(); } return saved;
                 });
             }
@@ -215,7 +223,7 @@ namespace Dayfold
                     string content = await Task.Run(read, operation.Token);
                     if (operation.IsCancellationRequested) return;
                     if (save(content)) Status("日历已更新。", false);
-                    else Status("未保存更改，请检查来源后重试。", true);
+                    else Status("已保留原有日程。", false);
                 }
                 catch (Exception e) {
                     if (!operation.IsCancellationRequested) {
