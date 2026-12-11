@@ -44,7 +44,11 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。打�
 | 单个 `.ics` 文件 | 直接选择文件即可离线查看。如果导出方提供的是日历订阅地址，也可以订阅更新。[Google 日历导出说明](https://support.google.com/calendar/answer/37111) |
 | 日历订阅地址 | 从提供方复制 iCal、ICS 或 webcal 订阅地址，粘贴到「日程来源」中。Canvas 用户可以从「日历 → Calendar Feed」复制个人订阅地址。链接应直接返回日历数据。[Canvas 操作说明](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
 
-**月视图**适合找哪几天有课；切到**周视图**可以一起核对一周的课程和作业；**日视图**列出当天的全天事项、上课时间和截止时间。带时区的课程会随电脑所在的时区显示，全天事项保留原日期。订阅保留最近成功更新的内容，断网仍可查看。备份包含日程及订阅地址，带个人访问令牌的备份请自行保管。两端都升级到 1.7 或更高版本后即可通过备份迁移课表。
+**月视图**的日期格随窗口宽高伸缩。选中一天可查看课程、任务和清单的详情。切到**周视图**，每一列是一天，左边是时间轴。**日视图**把同一套时间表展开为一列。全天课程和只设日期的待办放在顶部，有具体时间的事项按时刻排列。课程块的长度对应上课时长，同一时间的多门课并排显示。有早课或晚间截止事项时，时间轴会自动延伸。
+
+![周时间表。周一上午是信号与系统，下午有两个截止时间；周三下午是电子电路实验，周五是全天选课确认日。](docs/screenshots/week-timetable.png)
+
+带时区的课程会随电脑所在的时区显示，全天事项保留原日期。订阅保留最近成功更新的内容，断网仍可查看。备份包含日程及订阅地址，带个人访问令牌的备份请自行保管。两端都升级到 1.7 或更高版本后即可通过备份迁移课表。
 
 可以先用示例试一遍。导入后翻到 **2027 年 2 月 22 日**所在的一周，可以看到周一的「信号与系统」、隔周三的实验和周五的全天选课确认日。下一周的周一课程调到了 **3 月 2 日周二**，**3 月 8 日**停课。示例中的上课时间以中国标准时间为准。[下载示例课表](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
 
@@ -123,6 +127,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。打�
 | 2026-12-11 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Windows 和 Mac 同步加入课表文件导入、日历订阅、月／周／日视图。日程来源和视图选择随备份迁移。 |
 | 2026-12-11 | [v1.8.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.0) | 重排今日待办，统一主窗口、编辑器、设置和小组件的视觉样式。日历新增直接导入课表和跳转到指定日期的入口。 |
 | 2026-12-11 | [v1.8.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.1) | Windows 和 Mac 可直接导入包含多份 ICS 的 ZIP 课表，保留各日历的时区、重复安排及同一时段的不同课程。 |
+| 2026-12-11 | [v1.9.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.0) | 月历随窗口伸缩。周和日视图改为时间表，可同时查看课程时长、重叠安排、任务和清单截止时间。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 

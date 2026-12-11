@@ -42,7 +42,7 @@ namespace Dayfold
         readonly Dictionary<string, Action<bool>> workspaceSelection = new Dictionary<string, Action<bool>>();
         readonly Dictionary<string, Action<bool>> listSelection = new Dictionary<string, Action<bool>>();
         int listPage;
-        ScrollViewer contentScroll, listScroll;
+        ScrollViewer contentScroll, listScroll, timelineHorizontal;
         FrameworkElement agendaHeading;
         string lastPageKey = "";
         DateTime selected = DateTime.Today, month = FirstOfMonth(DateTime.Today), lastToday = DateTime.Today;
@@ -370,8 +370,9 @@ namespace Dayfold
                 string query = search.Text.Trim();
                 string pageKey = view + "|" + listId + "|" + query + "|" + (view == "calendar" ? options.CalendarView + "|" + (options.CalendarView == "month" ? month.ToString("yyyyMM") : selected.ToString("yyyyMMdd")) : "");
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
+                double horizontal = pageKey == lastPageKey && timelineHorizontal != null ? timelineHorizontal.HorizontalOffset : 0;
                 if (lastPageKey != pageKey) pageNumbers.Clear();
-                lastPageKey = pageKey; agendaHeading = null;
+                lastPageKey = pageKey; agendaHeading = null; timelineHorizontal = null;
                 sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 204);
                 Grid.SetColumnSpan(sideFrame, navExpanded ? 2 : 1);
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
@@ -394,6 +395,7 @@ namespace Dayfold
                     if (!keepAside || page.Children[i] != aside) page.Children.RemoveAt(i);
                 if (query.Length == 0 && view == "calendar") BuildCalendarPage(); else BuildTasksPage(query);
                 if (offset > 0) contentScroll.ScrollToVerticalOffset(offset);
+                if (horizontal > 0 && timelineHorizontal != null) timelineHorizontal.ScrollToHorizontalOffset(horizontal);
             }
             finally { rebuilding = false; }
         }
@@ -715,6 +717,7 @@ namespace Dayfold
         {
             int firstWeekday = (int)WorkspaceOptions.FirstWeekday(app.State.Options);
             var grid = new Grid(); for (int i = 0; i < 7; i++) grid.ColumnDefinitions.Add(Star());
+            if (!mini) AutomationProperties.SetAutomationId(grid, "MonthGrid");
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(mini ? 23 : 27) });
             for (int i = 0; i < 7; i++)
             {
@@ -725,7 +728,7 @@ namespace Dayfold
             int weeks = (leadingDays + days + 6) / 7;
             for (int w = 0; w < weeks; w++)
             {
-                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(mini ? 27 : compact ? 53 : 65) });
+                grid.RowDefinitions.Add(new RowDefinition { Height = mini ? new GridLength(27) : new GridLength(1, GridUnitType.Star) });
                 for (int i = 0; i < 7; i++)
                 {
                     DateTime d;
@@ -746,20 +749,13 @@ namespace Dayfold
                     {
                         var cell = Surface(chosen ? "#F1EAFE" : inside ? White : Paper, 0, chosen ? "#9670D4" : Rule,
                             chosen ? new Thickness(2) : new Thickness(i == 0 ? 0 : 1, 1, 0, 0));
-                        var content = new Grid { Margin = new Thickness(4, 3, 4, 2) }; content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); content.RowDefinitions.Add(new RowDefinition()); cell.Child = content;
+                        var content = new Grid { Margin = new Thickness(4, 3, 4, 2), ClipToBounds = true }; content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); content.RowDefinitions.Add(new RowDefinition()); cell.Child = content;
                         var number = Number(d.Day.ToString(), 14, now ? White : chosen ? Link : inside ? Ink : Muted, true);
                         var chip = Surface(now ? Link : "#00000000", 11); chip.Width = 24; chip.Height = 22; chip.HorizontalAlignment = HorizontalAlignment.Left;
                         number.HorizontalAlignment = HorizontalAlignment.Center; chip.Child = number; content.Children.Add(chip);
                         if (items.Count > 0)
                         {
-                            var detail = new StackPanel(); Put(content, detail, 1, 0);
-                            var first = items[0]; var item = Columns(4, -1); item.Margin = new Thickness(0, 2, 0, 0);
-                            var strip = Surface(first.Color, 1); strip.Width = 3; strip.Height = 10; item.Children.Add(strip);
-                            bool showCount = narrow && items.Count > 1;
-                            var name = Text(showCount ? items.Count + " 项" : first.Title, 11, first.Done ? Muted : Ink);
-                            name.Margin = new Thickness(3, 0, 0, 0); Put(item, name, 0, 1); detail.Children.Add(item);
-                            if (items.Count > 1 && !compact) detail.Children.Add(Text("+" + (items.Count - 1) + " 项", 10, Soft));
-                            else if (items.Count > 1 && !showCount) { var n = Text("+" + (items.Count - 1), 10, Link, true); n.HorizontalAlignment = HorizontalAlignment.Right; content.Children.Add(n); }
+                            AddMonthPreview(content,items);
                         }
                         face = cell;
                     }

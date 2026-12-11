@@ -44,7 +44,11 @@ Open **日历** (Calendar), click **导入课表** (Import Timetable), and selec
 | An individual `.ics` file | Select the file to keep an offline copy. If your provider also offers a feed URL, you can subscribe for updates. [Google Calendar export instructions](https://support.google.com/calendar/answer/37111?hl=en) |
 | A calendar subscription link | Paste the provider’s iCal, ICS or webcal feed URL into Calendar Sources. In Canvas, open Calendar and select **Calendar Feed** to copy your personal URL. The address must return calendar data directly. [Canvas Calendar Feed instructions](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
 
-Use **Month** to see which dates have classes, **Week** to plan classes and assignments together, and **Day** to read the day’s times and locations. Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. Backups include the feed addresses, so keep backups containing personal subscription tokens private. Use version 1.7 or later on both computers when moving calendars between them.
+In **Month**, date cells expand as you resize the window. Select a date to see its classes, tasks, and list deadlines. **Week** shows one column per day against a shared time axis. **Day** gives one date the full width. All-day classes and date-only deadlines appear at the top. Timed classes span their duration, overlapping classes sit side by side, and deadlines appear at the time they are due. Early classes and late deadlines automatically extend the visible hours.
+
+![Week timetable with a Monday lecture and two deadlines, a Wednesday electronics lab and an all-day registration date on Friday.](docs/screenshots/week-timetable.png)
+
+Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. Backups include the feed addresses, so keep backups containing personal subscription tokens private. Use version 1.7 or later on both computers when moving calendars between them.
 
 Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
 
@@ -123,6 +127,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Shipped timetable imports, calendar subscriptions, and month, week and day views on both platforms. Calendar sources and the selected view travel with backups. |
 | Dec 11, 2026 | [v1.8.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.0) | Redesigned Today, editors, settings and the desktop widget. Added direct timetable import and date navigation from the calendar toolbar and period heading. |
 | Dec 11, 2026 | [v1.8.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.1) | Windows and Mac can import multiple calendars from a ZIP timetable in one step. Each calendar keeps its time zone, recurring events and overlapping classes. |
+| Dec 11, 2026 | [v1.9.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.0) | The month grid fills the workspace as the window resizes. Week and day timetables show class durations and overlapping events alongside task and list deadlines. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

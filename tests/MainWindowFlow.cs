@@ -83,9 +83,10 @@ namespace Dayfold.Tests
                     Check(Inside(dayAdd, (FrameworkElement)Field("contentScroll")) && HasText(LongTitle), "narrow day agenda and its add button");
                     CheckTimeBoundaries(deadline);
                     CheckSchedules(planner, store.DirectoryPath, today);
+                    CheckCalendarLayout(planner);
                     window.Close();
                 }
-                Console.WriteLine("PASS  Workspace indexes, latest search, navigation, state replacement, calendar filters, exact deadlines/midnight, 150% drawer/task/calendar");
+                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters, shrinking and expanding month/week/day grids, overlap and midnight, 150% drawer/task/calendar");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -171,6 +172,129 @@ namespace Dayfold.Tests
                     "date jump keeps the selected calendar view");
                 target = target.AddMonths(3);
             }
+        }
+
+        static void CheckCalendarLayout(Planner planner)
+        {
+            DateTime monday = new DateTime(2027, 2, 22);
+            var state = AppState.Fresh();
+            state.Tasks.Add(new TodoItem { ListId = "study", Title = "分组登记", Due = monday });
+            state.Tasks.Add(new TodoItem { ListId = "study", Title = "提交草图", Due = monday.AddHours(14), HasDueTime = true });
+            var list = state.Lists.Single(l => l.Id == "work"); list.Due = monday.AddHours(18); list.HasDueTime = true;
+            string meetings = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+                TestEvent("晨间研讨", "DTSTART:20270222T090000", "DTEND:20270222T110000") +
+                TestEvent("小组答疑", "DTSTART:20270222T100000", "DTEND:20270222T113000") +
+                TestEvent("报名日", "DTSTART;VALUE=DATE:20270222", "DTEND;VALUE=DATE:20270223") +
+                TestEvent("夜间观测", "DTSTART:20270222T230000", "DTEND:20270223T013000") +
+                "END:VCALENDAR\r\n";
+            state.ScheduleSources.Add(new ScheduleSource { Id = "example", Name = "测试课表", Url = "", Content = meetings, UpdatedUtc = "2026-12-01T00:00:00Z" });
+            typeof(Planner).GetMethod("Restore", Private).Invoke(planner, new object[] { state });
+            typeof(MainWindow).GetMethod("SelectDate", Private).Invoke(window, new object[] { monday });
+            foreach (var view in new[] { "月", "周", "日" })
+            {
+                window.Width = 1110; window.Height = 680; Layout(); Click(view + "视图"); WaitForCalendar();
+                var first = Element("CalendarTable").RenderSize;
+                window.Width = 1390; window.Height = 880; Layout(); WaitForCalendar();
+                var table = Element("CalendarTable"); var page = (Grid)Field("page");
+                Check(table.ActualHeight > first.Height + 160 && table.ActualWidth > first.Width + 240,
+                    view + " table expands horizontally and vertically with the window");
+                var region = Bounds(table, page);
+                double rightGutter = page.ColumnDefinitions[0].ActualWidth - region.Right;
+                Check(region.Left >= 0 && region.Left <= 36 && rightGutter >= -2 && rightGutter <= 36 &&
+                    page.ActualHeight - region.Bottom <= 36 && region.Bottom <= page.ActualHeight + 2, view + " table fills its central area");
+                if (view == "月") {
+                    var grid = (Grid)Element("MonthGrid");
+                    Check(grid.ColumnDefinitions.Count == 7 && grid.RowDefinitions.Count == 5, "four-week February grid");
+                    var last = ButtonNamed("2027年2月28日 · 无截止事项");
+                    Check(Math.Abs(Bounds(last, table).Bottom - table.ActualHeight) <= 12, "last date row fills the month frame");
+                    for (int i = 0; i < 3; i++) Click("下个月");
+                    WaitForCalendar();
+                    grid = (Grid)Element("MonthGrid"); table = Element("CalendarTable");
+                    Check(grid.RowDefinitions.Count == 7 &&
+                        Math.Abs(Bounds(ButtonNamed("2027年6月6日 · 无截止事项"), table).Bottom - table.ActualHeight) <= 12,
+                        "six-week May fills the same viewport");
+                    for (int i = 0; i < 3; i++) Click("上个月");
+                    WaitForCalendar();
+                    continue;
+                }
+                var headers = Element("TimelineDates");
+                if (view == "周") {
+                    var dayButtons = Walk(headers).OfType<Button>().Where(b => AutomationProperties.GetName(b).StartsWith("查看")).ToArray();
+                    Check(dayButtons.Length == 7 && dayButtons.Select(b => Bounds(b, headers).Left).Distinct().Count() == 7,
+                        "seven separate date columns in the weekly timetable");
+                }
+                var allDay = Element("TimelineAllDay");
+                Check(Walk(allDay).Contains(ButtonNamed("编辑 分组登记")) && Walk(allDay).Contains(ButtonNamed("查看日程 报名日")),
+                    view + " date-only task and all-day course are in the all-day row");
+                var hours = Element("TimelineHours");
+                var seminar = Bounds(ButtonNamed("查看日程 晨间研讨"), hours);
+                var office = Bounds(ButtonNamed("查看日程 小组答疑"), hours);
+                var task = Bounds(ButtonNamed("编辑 提交草图"), hours);
+                var deadline = Bounds(ButtonNamed("编辑 工作"), hours);
+                CheckTitleFits(ButtonNamed("查看日程 晨间研讨"), "晨间研讨");
+                CheckTitleFits(ButtonNamed("编辑 提交草图"), "提交草图");
+                Check(!seminar.IntersectsWith(office) && seminar.Top < office.Top && office.Top < seminar.Bottom,
+                    view + " simultaneous courses occupy side-by-side lanes");
+                Check(seminar.Height > office.Height && office.Bottom <= task.Top && task.Top < deadline.Top,
+                    view + " duration, task and list deadline positions follow the clock");
+                Check(Walk(hours).OfType<Button>().Count(b => AutomationProperties.GetName(b) == "查看日程 夜间观测") == (view == "周" ? 2 : 1),
+                    view + " overnight event is clipped per calendar day");
+                if (view == "周") {
+                    planner.UpdateOptions(o => o.SundayFirst = true); WaitForCalendar();
+                    var firstHeader = Walk(Element("TimelineDates")).OfType<Button>().OrderBy(b => Bounds(b, Element("TimelineDates")).Left).First();
+                    Check(AutomationProperties.GetName(firstHeader) == "查看2月21日的日程", "Sunday-first preference changes weekly columns");
+                    planner.UpdateOptions(o => o.SundayFirst = false); WaitForCalendar();
+                }
+            }
+            window.Width = 680; window.Height = 510; planner.UpdateOptions(o => o.FontScalePercent = 150); Layout();
+            foreach (var view in new[] { "月", "周", "日" }) {
+                Click(view + "视图"); WaitForCalendar();
+                var board = Element("CalendarTable");
+                Check(board.ActualWidth > 140 && board.ActualHeight > 50 &&
+                    ButtonNamed("跳转到日期").IsEnabled && ButtonNamed("导入课表").IsEnabled,
+                    view + " grid and navigation remain available in the minimum window at 150 percent");
+                if (view == "月") {
+                    for (int i = 0; i < 3; i++) Click("下个月");
+                    WaitForCalendar();
+                    var last = ButtonNamed("2027年6月6日 · 无截止事项");
+                    last.BringIntoView(); Layout();
+                    Check(Inside(last, (FrameworkElement)Field("contentScroll")), "last week reachable at 150 percent");
+                    Click(AutomationProperties.GetName(last)); WaitForCalendar();
+                    Check((DateTime)Field("selected") == new DateTime(2027,6,6), "last week can be selected in the compact month");
+                    typeof(MainWindow).GetMethod("SelectDate", Private).Invoke(window, new object[] { monday });
+                    WaitForCalendar();
+                } else {
+                    var scroller = (ScrollViewer)Field("contentScroll");
+                    Check(scroller.ViewportHeight >= 44, view + " provides at least an hour of scrolling space at 150 percent");
+                    var task = ButtonNamed("编辑 提交草图");
+                    task.BringIntoView(); Layout();
+                    Check(Inside(task, scroller), view + " scrolled task is fully reachable at 150 percent");
+                }
+            }
+        }
+
+        static string TestEvent(string title, string start, string end)
+        {
+            return "BEGIN:VEVENT\r\nUID:" + title + "@example.invalid\r\n" + start + "\r\n" + end +
+                "\r\nSUMMARY:" + title + "\r\nEND:VEVENT\r\n";
+        }
+        static FrameworkElement Element(string id)
+        {
+            var element = Walk(window).OfType<FrameworkElement>().SingleOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
+            Check(element != null, "calendar contains " + id); return element;
+        }
+        static Rect Bounds(FrameworkElement element, FrameworkElement relativeTo)
+        {
+            return element.TransformToVisual(relativeTo).TransformBounds(new Rect(element.RenderSize));
+        }
+
+        static void CheckTitleFits(Button button, string title)
+        {
+            var label = Walk(button).OfType<TextBlock>().Single(t => t.Text == title);
+            var natural = new TextBlock { Text = title, FontFamily = label.FontFamily, FontWeight = label.FontWeight, FontSize = label.FontSize };
+            natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Check(label.ActualWidth + 2 >= natural.DesiredSize.Width && label.ActualHeight + 2 >= natural.DesiredSize.Height,
+                "time card has room to render its short title: " + title);
         }
 
         static void WaitForCalendar()

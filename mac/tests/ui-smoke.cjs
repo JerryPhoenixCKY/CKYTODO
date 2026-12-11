@@ -96,9 +96,27 @@
         await main.click('.nav-row[data-id="calendar"]');await main.click(`button[data-date="${today}"]`);
         assert.match(await main.read(".rail"),/示例项目/);assert.match(await main.read(".rail"),/测试中文输入 task/);
         const stamp=today.replaceAll("-","");
+        const nextStamp=await main.js('(()=>{const d=new Date();d.setDate(d.getDate()+1);return CKModel.localISO(d).slice(0,10).replaceAll("-","");})()');
         timetable=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CKYTODO//QA//EN","BEGIN:VEVENT","UID:qacourse","DTSTAMP:20260101T000000Z",
             "DTSTART:"+stamp+"T093000","DTEND:"+stamp+"T110000","RRULE:FREQ=WEEKLY;COUNT=3","SUMMARY:实验课 <img>","LOCATION:实验室 3",
+            "END:VEVENT","BEGIN:VEVENT","UID:day","DTSTART;VALUE=DATE:"+stamp,"SUMMARY:全天选课",
+            "END:VEVENT","BEGIN:VEVENT","UID:short","DTSTART:"+stamp+"T234900","DTEND:"+stamp+"T235900","SUMMARY:十分钟讨论",
+            "END:VEVENT","BEGIN:VEVENT","UID:overnight","DTSTART:"+stamp+"T223000","DTEND:"+nextStamp+"T013000","SUMMARY:跨夜观测",
             "END:VEVENT","END:VCALENDAR"].join("\r\n");
+        async function fillsPane(selector) {
+            const fits=await main.js(`(()=>{const pane=document.querySelector(".calendar-pane"), grid=document.querySelector(${JSON.stringify(selector)});
+                if(!grid)return false;
+                return Math.abs(pane.getBoundingClientRect().bottom - parseFloat(getComputedStyle(pane).paddingBottom) - grid.getBoundingClientRect().bottom)<2;
+            })()`);assert.ok(fits,selector+" fills remaining calendar height");
+        }
+        async function resize(width,height){
+            await main.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:2,mobile:false});
+            await wait("innerHeight==="+height);
+        }
+        await resize(1360,800);await fillsPane(".calendar-pane>.monthgrid");
+        const monthHeight=()=>main.js('document.querySelector(".calendar-pane>.monthgrid").clientHeight');
+        const height=await monthHeight();await resize(1360,1000);await fillsPane(".calendar-pane>.monthgrid");
+        assert.ok((await monthHeight())-height>195,"month rows grow when the window grows");
         await main.click('[data-action="jumpDate"]');await main.fill("#jump-value","2027-02-22");
         await main.click('#date-jump button[type=submit]');await wait('document.querySelector(".day.selected")?.dataset.date==="2027-02-22"');
         assert.equal(await main.js("CKHost.state.options.calendarView"),"month");
@@ -124,10 +142,31 @@
         assert.match(await main.read(".rail"),/实验课 <img>/);
         assert.equal(await main.js('document.querySelectorAll(".rail img").length'),0);
         await main.click('[data-calendar-view="week"]');await wait('Boolean(document.querySelector(".week-days"))');
+        await fillsPane(".time-grid-scroll");
+        assert.equal(await main.js('document.querySelectorAll(".time-track").length'),7);
+        assert.match(await main.read(".all-row"),/全天选课/);
+        const parallel=await main.js(`[...document.querySelectorAll(".time-track .time-chip.event")].filter(b=>b.textContent.includes("实验课")).map(b=>{
+            const r=b.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top};}).sort((a,b)=>a.left-b.left)`);
+        assert.equal(parallel.length,2);assert.equal(parallel[0].top,parallel[1].top);assert.ok(parallel[0].right<=parallel[1].left+1);
+        await main.js('document.querySelector(".time-grid-scroll").scrollTop=185');
+        const offset=await main.js('document.querySelector(".time-grid-scroll").scrollTop');
+        await main.js('CKHost.change(s=>{s.options.calendarCompleted=!s.options.calendarCompleted;})');
+        assert.ok(offset>0);assert.equal(await main.js('document.querySelector(".time-grid-scroll").scrollTop'),offset);
         await main.click('[data-period="1"]');assert.match(await main.read(".week-days"),/实验课/);
+        await resize(1360,815);
+        assert.ok(await main.js(`(()=>{const grid=document.querySelector(".time-grid-scroll");
+            return document.querySelector(".hour-axis").lastElementChild.textContent==="18:00" && grid.scrollHeight<=grid.clientHeight+1;})()`),
+            "the full standard week fits on a desktop window");
         await main.click('[data-calendar-view="day"]');await wait('CKHost.state.options.calendarView==="day"');
         assert.match(await main.read(".pane"),/09:30–11:00/);
         await act("calendarToday");assert.match(await main.read(".pane"),/示例项目/);
+        await fillsPane(".time-grid-scroll");
+        const duration=await main.js(`(()=>{const b=[...document.querySelectorAll(".time-chip")].find(b=>b.textContent.includes("十分钟讨论"));
+            const mark=b.parentElement.querySelector(".time-span").getBoundingClientRect(),body=b.closest(".time-track").getBoundingClientRect();
+            return [(mark.top-body.top)/body.height*1440,mark.height/body.height*1440];})()`);
+        assert.ok(Math.abs(duration[0]-(23*60+49))<.1 && Math.abs(duration[1]-10)<.1,"short course uses its true start and end");
+        await main.click(".time-track .time-chip.event");
+        assert.ok(await main.js('Boolean(document.querySelector(".rail details[open]"))'));
         timetable=timetable.replace("实验课 <img>","调课后");
         const beforeRefresh=commands.filter(c=>c.name==="fetchSchedule").length;
         await main.js('CKHost.change(s=>{s.scheduleSources.find(x=>x.url).updatedUtc="2000-01-01T00:00:00Z";})');
@@ -169,6 +208,19 @@
         await main.send("Emulation.setDeviceMetricsOverride",{width:660,height:500,deviceScaleFactor:2,mobile:false});
         await main.js("matchMedia('(max-width:720px)').matches");await main.click(".drawer-button");assert.ok(await main.js('document.querySelector(".shell").classList.contains("drawer-open")'));
         await main.click('.nav-row[data-id="calendar"]');assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
+        await main.click('[data-calendar-view="week"]');await wait('Boolean(document.querySelector(".time-grid-scroll.week-days"))');
+        await fillsPane(".time-grid-scroll");
+        assert.ok(await main.js('document.querySelector(".time-grid-scroll").scrollWidth>document.querySelector(".time-grid-scroll").clientWidth'));
+        assert.ok(await main.js(`(()=>{const head=document.querySelector(".time-head").getBoundingClientRect(),table=document.querySelector(".time-grid-scroll").getBoundingClientRect();
+            return head.height<45 && table.bottom-head.bottom>160;})()`),"compact headers leave space for the timetable");
+        await main.js('document.querySelector(".time-grid-scroll").scrollLeft=139');
+        const left=await main.js('document.querySelector(".time-grid-scroll").scrollLeft');assert.ok(left>0);
+        await main.js('CKHost.change(s=>{s.options.calendarCompleted=!s.options.calendarCompleted;})');
+        assert.equal(await main.js('document.querySelector(".time-grid-scroll").scrollLeft'),left);
+        await main.click(".time-head .week-day");await wait('Boolean(document.querySelector(".agenda-heading"))');
+        await main.click(".back-calendar");
+        assert.ok(await main.js('document.activeElement.matches(".calendar-pane [data-date]")'));
+        assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
         await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
         assert.equal(exception.join("\n"),"");
         console.log("PASS: list/task CRUD, deadlines, calendar, search, Chinese text, recovery from failed save, simultaneous widget completion and recurring task, editor focus, settings, backup, sidebar drag, narrow Retina layout, and desktop-card actions.");
