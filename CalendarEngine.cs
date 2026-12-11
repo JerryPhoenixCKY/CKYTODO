@@ -79,7 +79,35 @@ namespace Dayfold
                 return DateTime.SpecifyKind(AddClamped(wall,-offset),DateTimeKind.Utc);
             }
         }
-        static Stamp Date(Field field, string value, IDictionary<string,string> aliases, Stamp fallback)
+        sealed class SourceZones
+        {
+            readonly Dictionary<string,string> aliases = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            readonly Dictionary<string,TimeZoneInfo> fixedZones = new Dictionary<string,TimeZoneInfo>(StringComparer.OrdinalIgnoreCase);
+
+            public void Register(List<Field> zone, List<Field> standard, int observances)
+            {
+                string id = Value(zone,"TZID"), location = Value(zone,"X-LIC-LOCATION");
+                if (id == "") return;
+                if (location != "") aliases[id] = location;
+                string offset = Value(standard,"TZOFFSETTO");
+                if (observances != 1 || offset != Value(standard,"TZOFFSETFROM")) return;
+                var match = Regex.Match(offset, @"^([+-])([0-9]{2})([0-9]{2})(?:00)?$");
+                if (!match.Success) return;
+                int hours = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+                int minutes = int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
+                if (minutes >= 60 || hours*60+minutes > 840) return;
+                var span = TimeSpan.FromMinutes((hours*60+minutes) * (offset[0]=='-' ? -1 : 1));
+                string label = "UTC" + offset;
+                fixedZones[id] = TimeZoneInfo.CreateCustomTimeZone(label,span,label,label);
+            }
+
+            public TimeZoneInfo Find(string id)
+            {
+                TimeZoneInfo zone;
+                return fixedZones.TryGetValue(id,out zone) ? zone : CalendarZones.Find(id,aliases);
+            }
+        }
+        static Stamp Date(Field field, string value, SourceZones aliases, Stamp fallback)
         {
             // Older Google birthday exports append Z to all-day recurrence dates.
             if (fallback != null && fallback.AllDay && (field.Key=="RDATE" || field.Key=="EXDATE") &&
@@ -100,7 +128,7 @@ namespace Dayfold
             if (!allDay)
             {
                 if (utc) zone = TimeZoneInfo.Utc;
-                else if (id != "") zone = CalendarZones.Find(id, aliases);
+                else if (id != "") zone = aliases.Find(id);
                 else if (fallback != null) zone = fallback.Zone;
             }
             return new Stamp { Wall = wall, Zone = zone, AllDay = allDay };
@@ -126,7 +154,7 @@ namespace Dayfold
                 int n; if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n <= 0) throw Bad("重复间隔或次数无效。");
                 return n;
             }
-            public static Rule Parse(Field f, Stamp start, IDictionary<string,string> aliases)
+            public static Rule Parse(Field f, Stamp start, SourceZones aliases)
             {
                 var r = new Rule(); var seen = new HashSet<string>();
                 foreach (string part in f.Value.ToUpperInvariant().Split(';'))
@@ -227,7 +255,7 @@ namespace Dayfold
             public List<Stamp> Extra = new List<Stamp>();
             public HashSet<long> Omit = new HashSet<long>();
         }
-        static Entry ParseEvent(List<Field> fields, IDictionary<string,string> aliases, int index, bool cancel)
+        static Entry ParseEvent(List<Field> fields, SourceZones aliases, int index, bool cancel)
         {
             var e = new Entry { Uid = Value(fields,"UID"), Title = Unescape(Value(fields,"SUMMARY")),
                 Location = Unescape(Value(fields,"LOCATION")), Description = Unescape(Value(fields,"DESCRIPTION")),
@@ -300,28 +328,45 @@ namespace Dayfold
             }
             if (current.Length > 0) lines.Add(current.ToString());
             var stack = new Stack<string>(); var entries = new List<List<Field>>();
-            var aliases = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            var zone = new List<Field>(); bool begun = false, closed = false, cancel = false;
+            var parsed = new List<Entry>();
+            var aliases = new SourceZones();
+            var zone = new List<Field>(); var standard = new List<Field>();
+            int calendarCount = 0, observances = 0;
+            bool cancel = false, inStandard = false;
             foreach (var line in lines)
             {
                 var f = Field.Parse(line);
                 if (f.Key == "BEGIN")
                 {
                     string name = f.Value.ToUpperInvariant();
-                    if ((stack.Count == 0 && (begun || name != "VCALENDAR")) || stack.Count > 16) throw Bad("需要一个有效的 iCalendar 文件。");
-                    begun = true; stack.Push(name);
-                    if (stack.Count == 2 && name == "VEVENT") { if (entries.Count >= MaxEvents) throw Bad("单个来源的日程过多。"); entries.Add(new List<Field>()); }
-                    if (stack.Count == 2 && name == "VTIMEZONE") zone.Clear();
+                    if ((stack.Count == 0) != (name == "VCALENDAR") || stack.Count > 16) throw Bad("需要一个有效的 iCalendar 文件。");
+                    if (stack.Count == 2 && stack.Peek() == "VTIMEZONE" && (name == "STANDARD" || name == "DAYLIGHT"))
+                    {
+                        observances++;
+                        inStandard = name == "STANDARD";
+                    }
+                    stack.Push(name);
+                    if (stack.Count == 2 && name == "VEVENT") { if (parsed.Count + entries.Count >= MaxEvents) throw Bad("单个来源的日程过多。"); entries.Add(new List<Field>()); }
+                    if (stack.Count == 2 && name == "VTIMEZONE") { zone.Clear(); standard.Clear(); observances = 0; inStandard = false; }
                 }
                 else if (f.Key == "END")
                 {
                     if (stack.Count == 0 || !stack.Peek().Equals(f.Value,StringComparison.OrdinalIgnoreCase)) throw Bad("日历组件没有完整结束。");
                     if (stack.Count == 2 && stack.Peek() == "VTIMEZONE")
+                        aliases.Register(zone,standard,observances);
+                    if (stack.Count == 3 && stack.Peek() == "STANDARD") inStandard = false;
+                    stack.Pop();
+                    if (stack.Count == 0)
                     {
-                        string id = Value(zone,"TZID"), loc = Value(zone,"X-LIC-LOCATION");
-                        if (id != "" && loc != "") aliases[id] = loc;
+                        string prefix = calendarCount.ToString(CultureInfo.InvariantCulture) + ":";
+                        foreach (var fields in entries)
+                        {
+                            var entry = ParseEvent(fields,aliases,parsed.Count,cancel);
+                            entry.Uid = prefix + entry.Uid;
+                            parsed.Add(entry);
+                        }
+                        calendarCount++; entries.Clear(); aliases = new SourceZones(); cancel = false;
                     }
-                    stack.Pop(); if (stack.Count == 0) closed = true;
                 }
                 else if (stack.Count == 0) throw Bad("日历组件外含有无效内容。");
                 else if (stack.Count == 1 && f.Key == "VERSION" && f.Value != "2.0") throw Bad("仅支持 iCalendar 2.0 文件。");
@@ -329,9 +374,10 @@ namespace Dayfold
                 else if (stack.Count == 1 && f.Key == "METHOD" && f.Value.Equals("CANCEL",StringComparison.OrdinalIgnoreCase)) cancel = true;
                 else if (stack.Count == 2 && stack.Peek() == "VEVENT") entries.Last().Add(f);
                 else if (stack.Count == 2 && stack.Peek() == "VTIMEZONE") zone.Add(f);
+                else if (inStandard && stack.Count == 3 && stack.Peek() == "STANDARD") standard.Add(f);
             }
-            if (!closed || stack.Count != 0) throw Bad("日历文件不完整。");
-            return entries.Select((fields,i) => ParseEvent(fields,aliases,i,cancel)).ToList();
+            if (calendarCount == 0 || stack.Count != 0) throw Bad("日历文件不完整。");
+            return parsed;
         }
         static readonly object CacheLock = new object();
         static readonly LinkedList<KeyValuePair<string,List<Entry>>> Cache = new LinkedList<KeyValuePair<string,List<Entry>>>();

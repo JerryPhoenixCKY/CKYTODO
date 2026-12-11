@@ -18,7 +18,8 @@ namespace Dayfold
         static string PickCalendarPath(Window owner)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog {
-                Filter = "iCalendar 日历 (*.ics)|*.ics", CheckFileExists = true, Title = "导入课表或日历"
+                Filter = "日历与课表 (*.ics;*.zip)|*.ics;*.zip|iCalendar 日历 (*.ics)|*.ics|课表压缩包 (*.zip)|*.zip",
+                CheckFileExists = true, Title = "导入课表或日历"
             };
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
@@ -155,8 +156,8 @@ namespace Dayfold
                 this.host = host;
                 dialog = host.ScheduleDialog("日程来源", 575, 600);
                 body.Children.Add(Text("日程来源", 24, Ink, true));
-                AddLabel("从学校或日历服务导出 .ics 课程表，或使用 iCalendar 订阅链接。导入同名文件会更新已有课程表。", 13);
-                AddAction(body, "导入 .ics 文件", PickFile);
+                AddLabel("可直接导入 .ics 文件或包含多个 .ics 的 ZIP 课表，也可添加订阅。重新导入同名文件可更新课表。", 13);
+                AddAction(body, "导入课表文件", PickFile);
                 AddLabel("订阅链接（HTTPS / webcal）", 14);
                 Input(link, "日历订阅链接");
                 AddLabel("订阅名称（可选）", 13); Input(name, "订阅名称");

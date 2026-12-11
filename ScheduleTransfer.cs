@@ -29,6 +29,8 @@ namespace Dayfold
         internal static string FromFile(string path, CancellationToken token)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                if (String.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
+                    return CalendarZip.Read(stream, token);
                 if (stream.Length > MaxBytes) throw TooLarge();
                 return ReadContent(stream, token);
             }
@@ -89,14 +91,19 @@ namespace Dayfold
                     if (count > MaxBytes - buffer.Length) throw TooLarge();
                     buffer.Write(chunk, 0, count);
                 }
-                string content;
-                try { content = new UTF8Encoding(false, true).GetString(buffer.GetBuffer(), 0, (int)buffer.Length).TrimStart('\uFEFF'); }
-                catch (DecoderFallbackException) { throw new InvalidDataException("请使用 UTF-8 编码的 iCalendar 文件。"); }
-                try { XmlConvert.VerifyXmlChars(content); }
-                catch (XmlException) { throw new InvalidDataException("日历中含有无法保存的控制字符。"); }
-                CalendarEngine.Validate(content);
-                return content;
+                return DecodeCalendar(buffer.GetBuffer(), (int)buffer.Length);
             }
+        }
+
+        internal static string DecodeCalendar(byte[] bytes, int length)
+        {
+            string content;
+            try { content = new UTF8Encoding(false, true).GetString(bytes, 0, length).TrimStart('\uFEFF'); }
+            catch (DecoderFallbackException) { throw new InvalidDataException("请使用 UTF-8 编码的 iCalendar 文件。"); }
+            try { XmlConvert.VerifyXmlChars(content); }
+            catch (XmlException) { throw new InvalidDataException("日历中含有无法保存的控制字符。"); }
+            CalendarEngine.Validate(content);
+            return content;
         }
     }
 }

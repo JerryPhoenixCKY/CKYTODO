@@ -5,7 +5,7 @@ $output = Join-Path $project 'release'
 [void](New-Item -ItemType Directory -Force $output)
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
-$refs = @('System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Windows.Forms') | ForEach-Object { '/r:' + (Join-Path $framework ($_ + '.dll')) }
+$refs = @('System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Windows.Forms','System.IO.Compression') | ForEach-Object { '/r:' + (Join-Path $framework ($_ + '.dll')) }
 $refs += @('PresentationFramework','PresentationCore','WindowsBase','UIAutomationTypes','UIAutomationProvider') | ForEach-Object { '/r:' + (Join-Path $framework ('WPF\' + $_ + '.dll')) }
 $files = @(Get-ChildItem -LiteralPath $project -Filter '*.cs' -File | ForEach-Object FullName)
 $files += Join-Path $PSScriptRoot 'FrameworkTarget.cs'

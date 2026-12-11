@@ -7,6 +7,11 @@ try {
     if ($LASTEXITCODE) { throw 'Calendar checks could not compile.' }
     & $exe $PSScriptRoot
     if ($LASTEXITCODE) { throw 'Calendar checks failed.' }
+    $compression = Join-Path (Split-Path $compiler) 'System.IO.Compression.dll'
+    & $compiler /nologo /langversion:5 /codepage:65001 "/out:$exe" "/r:$compression" "$root\CalendarZones.cs" "$root\CalendarEngine.cs" "$root\ScheduleTransfer.cs" "$root\CalendarZip.cs" "$PSScriptRoot\ZipChecks.cs"
+    if ($LASTEXITCODE) { throw 'Calendar ZIP checks could not compile.' }
+    & $exe
+    if ($LASTEXITCODE) { throw 'Calendar ZIP checks failed.' }
 } finally {
     if ([IO.File]::Exists($exe)) { [IO.File]::Delete($exe) }
 }

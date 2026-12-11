@@ -5,6 +5,7 @@ $project = Split-Path -Parent $PSScriptRoot
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 $refs = @('PresentationFramework','PresentationCore','WindowsBase','UIAutomationTypes') | ForEach-Object { '/r:' + (Join-Path $framework ('WPF\' + $_ + '.dll')) }
+$refs += '/r:' + (Join-Path $framework 'System.IO.Compression.dll')
 $scratch = Join-Path $env:TEMP ('DayfoldCheck-' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $scratch)
 try {

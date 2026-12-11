@@ -112,8 +112,8 @@
         const sheet = dialog();
         if (sheet.open) return;
         sheet.innerHTML = `<div class="sheet-frame"><header class="sheet-header"><h2 id="sources-title">日程来源</h2><button type="button" data-dismiss aria-label="关闭">×</button></header>
-            <div class="sheet-body"><button type="button" data-file>导入 .ics 文件…</button>
-            <p class="setting-note">可导入教务系统、Canvas 或日历应用导出的 iCalendar 文件。</p>
+            <div class="sheet-body"><button type="button" data-file>导入 ICS 或 ZIP…</button>
+            <p class="setting-note">可直接选择教务系统导出的课表压缩包。包内的 ICS 会合并为一个日程来源。</p>
             <form class="subscribe-form"><label class="field"><span>日历订阅链接</span><input id="feed-url" type="password" autocomplete="off" spellcheck="false" placeholder="https:// 或 webcal://" required></label>
             <label class="field"><span>名称（选填）</span><input id="feed-name" placeholder="例如：秋季课表"></label><button type="submit" data-subscribe>订阅</button></form>
             <p class="setting-note">打开日历时，距上次更新满 6 小时的订阅会自动刷新。订阅链接随本地备份保存，分享备份前请留意私人链接。</p>

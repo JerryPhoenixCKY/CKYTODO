@@ -26,6 +26,7 @@ iconutil -c icns "$work/CKYTODO.iconset" -o "$contents/Resources/CKYTODO.icns"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 for arch in arm64 x86_64; do
   xcrun swiftc -swift-version 5 -O -sdk "$sdk" -target "$arch-apple-macosx13.0" \
+    -import-objc-header "$root/mac/native/ArchiveRead.h" -larchive \
     "$root"/mac/native/*.swift -o "$work/CKYTODO-$arch"
 done
 xcrun lipo -create "$work/CKYTODO-arm64" "$work/CKYTODO-x86_64" -output "$contents/MacOS/CKYTODO"

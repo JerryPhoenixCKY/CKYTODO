@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -108,23 +109,30 @@ namespace Dayfold.Tests
                 address.Invoke(null, new object[] { "http://example.org/class.ics" });
                 throw new InvalidOperationException("Expected insecure URL to be rejected");
             } catch (TargetInvocationException e) { Check(e.InnerException is InvalidDataException, "invalid scheme status"); }
-            string fixture = Path.Combine(directory, "classes.ics");
+            string fixture = Path.Combine(directory, "课表.zip");
             string title = "信号与系统 · 课程实验";
             string raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CKYTODO//Calendar Test//EN\r\nBEGIN:VEVENT\r\nUID:cke1\r\n" +
                 "DTSTAMP:20260101T000000Z\r\nDTSTART:" + today.ToString("yyyyMMdd") + "T090000\r\nDTEND:" + today.ToString("yyyyMMdd") +
                 "T101500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:" + title + "\r\nLOCATION:教学楼 301\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-            File.WriteAllText(fixture, raw);
+            using (var stream = File.Create(fixture))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            using (var writer = new StreamWriter(archive.CreateEntry("term/COURSE.ICS").Open()))
+                writer.Write(raw.Replace("\r\n", "\r"));
             var read = transfer.GetMethod("FromFile", utility);
             var args = new object[] { fixture, System.Threading.CancellationToken.None };
             string content = (string)read.Invoke(null, args);
-            var save = typeof(MainWindow).GetMethod("SaveCalendar", Private);
-            object[] values = { "课表", "", content, null };
+            var save = typeof(MainWindow).GetMethod("SaveCalendarFile", Private);
+            object[] values = { window, fixture, content };
             Check((bool)save.Invoke(window, values), "imported calendar persisted");
-            Check((bool)save.Invoke(window, values) && planner.State.ScheduleSources.Count == 1, "same file replaces snapshot");
+            string sourceId = planner.State.ScheduleSources.Single().Id;
+            Check((bool)save.Invoke(window, values) && planner.State.ScheduleSources.Single().Id == sourceId,
+                "repeat ZIP import keeps one source with a stable ID");
+            var persisted = new Store(directory).Load().ScheduleSources.Single();
+            Check(persisted.Name == "课表" && persisted.Content == content, "ZIP calendar survives reload");
             File.WriteAllText(fixture, "This is a login page.");
             try {
                 read.Invoke(null, args);
-                throw new InvalidOperationException("Expected malformed ICS to fail");
+                throw new InvalidOperationException("Expected malformed ZIP to fail");
             } catch (TargetInvocationException) { Check(planner.State.ScheduleSources[0].Content == content, "old snapshot survives malformed file"); }
             WaitForCalendar();
             ButtonNamed(today.ToString("yyyy年M月d日") + " · 2 项截止 · 1 项日程");

@@ -44,4 +44,10 @@ assert.equal(read(endOfCalendar,new Date(9999,11,24),new Date(9999,11,31)).lengt
 const impossible = event(["DTSTART:19900101T080000Z","RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5000"]);
 assert.equal(read(impossible,new Date(2026,2,2),new Date(2026,2,30)).length,0);
 assert.throws(()=>validate(event(["DTSTART:20260301T090000Z","RDATE;VALUE=PERIOD:20260303T080000Z/PT2H"])));
+const separate = fs.readFileSync(path.join(__dirname,"separate-calendars.ics"),"utf8").replace(/\r?\n/g,"\r");
+const imported = read(separate,new Date(2027,1,7),new Date(2027,1,17));
+assert.deepEqual(imported.map(e=>stamp(e.start,true)).sort(),["2027-02-08 01:00","2027-02-08 12:30","2027-02-15 01:00"]);
+assert.throws(()=>validate(separate+"\rBEGIN:VCALENDAR"));
+assert.throws(()=>validate(separate+"\r"+event(["DTSTART;TZID=示例时区:20270208T090000"])));
+assert.throws(()=>validate(separate.replace("BEGIN:STANDARD","BEGIN:DAYLIGHT").replace("END:STANDARD","END:DAYLIGHT")));
 console.log("iCalendar JS passed: 18 March occurrences, DST, civil duration, exceptions, bounds, malformed inputs.");

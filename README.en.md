@@ -36,11 +36,12 @@ Each task belongs to one list. Give lists a name and color, then add notes, tags
 
 ### Import a timetable or subscribe to a calendar
 
-Open **日历** (Calendar) and click **导入课表** (Import Timetable) to choose an `.ics` file. The adjacent **日程来源** (Calendar Sources) button lets you add or refresh a subscription. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
+Open **日历** (Calendar), click **导入课表** (Import Timetable), and select the ZIP from your school or an individual `.ics` file. The adjacent **日程来源** (Calendar Sources) button lets you add or refresh a subscription. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
 
 | What you have | How to use it |
 | --- | --- |
-| An `.ics` file from a school or calendar app | Import the file to keep a local copy. If Google exports a ZIP archive, extract it first and select the individual `.ics` file. [Google export instructions](https://support.google.com/calendar/answer/37111?hl=en) |
+| A ZIP timetable from a school or calendar app | Select the ZIP directly. CKYTODO imports the `.ics` and `.ICS` files inside it, including subfolders. The timetable appears as one local source. Reimport a ZIP with the same name to update it. |
+| An individual `.ics` file | Select the file to keep an offline copy. If your provider also offers a feed URL, you can subscribe for updates. [Google Calendar export instructions](https://support.google.com/calendar/answer/37111?hl=en) |
 | A calendar subscription link | Paste the provider’s iCal, ICS or webcal feed URL into Calendar Sources. In Canvas, open Calendar and select **Calendar Feed** to copy your personal URL. The address must return calendar data directly. [Canvas Calendar Feed instructions](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
 
 Use **Month** to see which dates have classes, **Week** to plan classes and assignments together, and **Day** to read the day’s times and locations. Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. Backups include the feed addresses, so keep backups containing personal subscription tokens private. Use version 1.7 or later on both computers when moving calendars between them.
@@ -49,7 +50,7 @@ Try the sample in the week of **February 22, 2027**. It includes a Monday lectur
 
 While the calendar is open, CKYTODO checks subscriptions that were last updated at least **six hours** ago. Open Calendar Sources to refresh or remove a feed manually. Reimport a local file with the same name to update it. Each source can be up to **2 MiB**, with up to **32 sources**. For a spreadsheet, image or signed-in timetable page, first export iCalendar events from the original service. Imported events are read-only. Edit them in the original calendar, then refresh the subscription or reimport the file.
 
-Supported schedules include daily, weekly, monthly and yearly series, occurrence counts or end dates, extra classes, and individual moves and cancellations. Sub-daily recurrence, changes to all future occurrences in a series, and unrecognized custom time zones produce an import error. Course alarms remain with the original calendar.
+Supported schedules include daily, weekly, monthly and yearly series, occurrence counts or end dates, extra classes, and individual moves and cancellations. ZIP files can be up to 16 MiB, with up to 128 calendar files and 2 MiB of calendar content after decompression. If a calendar is damaged, the existing timetable stays intact. Embedded fixed offsets also work with localized time zone names used by some Outlook exports. Sub-daily recurrence, changes to all future occurrences in a series, and unrecognized time zones produce an import error. Course alarms remain with the original calendar.
 
 ### See list and task deadlines on one calendar
 
@@ -121,6 +122,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.6.0 for Mac](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | Released one disk image for Apple silicon and Intel Macs. Added Windows-compatible backups, menu bar commands, a desktop-level widget, system notifications, and support for the macOS dark appearance. |
 | Dec 11, 2026 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Shipped timetable imports, calendar subscriptions, and month, week and day views on both platforms. Calendar sources and the selected view travel with backups. |
 | Dec 11, 2026 | [v1.8.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.0) | Redesigned Today, editors, settings and the desktop widget. Added direct timetable import and date navigation from the calendar toolbar and period heading. |
+| Dec 11, 2026 | [v1.8.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.1) | Windows and Mac can import multiple calendars from a ZIP timetable in one step. Each calendar keeps its time zone, recurring events and overlapping classes. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

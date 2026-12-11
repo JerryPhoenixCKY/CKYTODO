@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-private let scheduleByteLimit = 2 * 1024 * 1024
+private let scheduleByteLimit = ScheduleArchive.calendarLimit
 
 // Read the body incrementally. Content-Length can be absent or refer to a
 // compressed body, so the limit must also apply to the delivered bytes.
@@ -83,8 +83,9 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
 
 extension MacHost {
     func importSchedule(id: String) {
-        if let fixture = testFolder?.appendingPathComponent("课表.ics") {
-            readSchedule(id: id, file: fixture)
+        if testing {
+            guard !testScheduleSelections.isEmpty else { failTest("Missing schedule fixture for the open panel.") }
+            readSchedule(id: id, file: testScheduleSelections.removeFirst())
             return
         }
         showMain()
@@ -92,7 +93,7 @@ extension MacHost {
         panel.title = "导入课程表或日历"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .data]
+        panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .data, .zip]
         panel.beginSheetModal(for: window) { result in
             guard result == .OK, let url = panel.url else {
                 self.send(self.mainView, ["type": "scheduleResult", "id": id, "cancelled": true])
@@ -104,7 +105,10 @@ extension MacHost {
 
     private func readSchedule(id: String, file: URL) {
         fileQueue.async {
-            let text = Result { try PlannerFiles.decodeXML(PlannerFiles.readData(file, limit: scheduleByteLimit)) }
+            let text = Result { () throws -> String in
+                if file.pathExtension.lowercased() == "zip" { return try ScheduleArchive.read(file) }
+                return try PlannerFiles.decodeXML(PlannerFiles.readData(file, limit: scheduleByteLimit))
+            }
             DispatchQueue.main.async {
                 self.scheduleResult(id, name: file.deletingPathExtension().lastPathComponent, result: text)
             }

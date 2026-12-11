@@ -14,7 +14,9 @@
     }
     function zoneFor(id,aliases) {
         const original = id;
-        id = aliases.get(id) || id;
+        const definition = aliases.get(id);
+        if (definition && typeof definition === "object") return definition;
+        id = definition || id;
         const paths = [id,original];
         for (const name of [id, original]) {
             const tail = name.match(/(?:^|\/)((?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/.+)$/);
@@ -42,6 +44,7 @@
     function instant(stamp,wall=stamp.wall) {
         if (stamp.zone === "UTC") return wall;
         if (!stamp.zone) return localAt(wall);
+        if (stamp.zone.fixedOffset != null) return wall-stamp.zone.fixedOffset;
         const z = stamp.zone, key = midnight(wall);
         let offsets = z.offsets.get(key);
         if (!offsets) {
@@ -56,7 +59,7 @@
         return options.length ? Math.min(...options) : wall-offsets[0];
     }
     function missingTime(stamp,wall) {
-        if (stamp.allDay || stamp.zone==="UTC") return false;
+        if (stamp.allDay || stamp.zone==="UTC" || stamp.zone?.fixedOffset!=null) return false;
         if (!stamp.zone) return civilLocal(new Date(localAt(wall)))!==wall;
         const value=instant(stamp,wall), offsets=stamp.zone.offsets.get(midnight(wall));
         return offsets[0]!==offsets[1] && zoneWall(stamp.zone,value)!==wall;
@@ -218,46 +221,70 @@
         }
         return e;
     }
+    function registerZone(aliases,zone,standard,observances) {
+        const id=value(zone,"TZID"), location=value(zone,"X-LIC-LOCATION");
+        if (!id) return;
+        if (location) aliases.set(id,location);
+        const offset=value(standard,"TZOFFSETTO");
+        if (observances!==1 || offset!==value(standard,"TZOFFSETFROM")) return;
+        const match=/^([+-])(\d{2})(\d{2})(?:00)?$/.exec(offset);
+        if (!match) return;
+        const minutes=Number(match[2])*60+Number(match[3]);
+        if (Number(match[3])<60 && minutes<=840)
+            aliases.set(id,{fixedOffset:minutes*60000*(match[1]==="-" ? -1 : 1)});
+    }
+    function collectCalendar(groups,entries,aliases,cancel,calendarIndex) {
+        entries.forEach((fields,i)=>{
+            const e=parseEvent(fields,aliases,i,cancel), id=calendarIndex+":"+e.uid;
+            if (!groups.has(id)) groups.set(id,{master:null,detached:new Map()});
+            const group=groups.get(id);
+            if (e.rid) {
+                const key=instant(e.rid), existing=group.detached.get(key);
+                if (!existing || e.sequence>=existing.sequence) group.detached.set(key,e);
+            } else if (!group.master || e.sequence>=group.master.sequence) group.master=e;
+        });
+    }
     function load(text) {
         if (cache.has(text)) return cache.get(text);
         if (typeof text!=="string" || !text.trim() || text.length>2097152) fail("日历为空或超过 2 MiB。");
         const lines=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").replace(/\n[ \t]/g,"").split("\n");
-        const stack=[],entries=[],aliases=new Map();
-        let begun=false,closed=false,cancel=false,zone=[];
+        const stack=[],entries=[],aliases=new Map(),groups=new Map();
+        let calendars=0,eventCount=0,cancel=false,zone=[],standard=[],observances=0,inStandard=false;
         for (const line of lines) {
             if (!line) continue;
             const f=field(line), name=f.value.toUpperCase(), top=stack[stack.length-1];
             if (f.key==="BEGIN") {
-                if ((!stack.length && (begun || name!=="VCALENDAR")) || stack.length>16) fail("需要一个有效的 iCalendar 文件。");
-                begun=true; stack.push(name);
+                if ((stack.length===0)!==(name==="VCALENDAR") || stack.length>16) fail("需要一个有效的 iCalendar 文件。");
+                if (stack.length===2 && top==="VTIMEZONE" && (name==="STANDARD" || name==="DAYLIGHT")) {
+                    observances++;
+                    inStandard=name==="STANDARD";
+                }
+                stack.push(name);
                 if (stack.length===2 && name==="VEVENT") {
-                    if (entries.length>=10000) fail("单个来源的日程过多。");
+                    if (++eventCount>10000) fail("单个来源的日程过多。");
                     entries.push([]);
                 }
-                if (stack.length===2 && name==="VTIMEZONE") zone=[];
+                if (stack.length===2 && name==="VTIMEZONE") {
+                    zone=[]; standard=[]; observances=0; inStandard=false;
+                }
             } else if (f.key==="END") {
                 if (!stack.length || top!==name) fail("日历组件没有完整结束。");
-                if (stack.length===2 && top==="VTIMEZONE" && value(zone,"TZID") && value(zone,"X-LIC-LOCATION"))
-                    aliases.set(value(zone,"TZID"),value(zone,"X-LIC-LOCATION"));
-                stack.pop(); if (!stack.length) closed=true;
+                if (stack.length===2 && top==="VTIMEZONE") registerZone(aliases,zone,standard,observances);
+                if (stack.length===3 && top==="STANDARD") inStandard=false;
+                stack.pop();
+                if (!stack.length) {
+                    collectCalendar(groups,entries,aliases,cancel,calendars++);
+                    entries.length=0; aliases.clear(); cancel=false;
+                }
             } else if (!stack.length) fail("日历组件外含有无效内容。");
             else if (stack.length===1 && f.key==="VERSION" && f.value!=="2.0") fail("仅支持 iCalendar 2.0 文件。");
             else if (stack.length===1 && f.key==="CALSCALE" && name!=="GREGORIAN") fail("暂不支持此日历系统。");
             else if (stack.length===1 && f.key==="METHOD" && name==="CANCEL") cancel=true;
             else if (stack.length===2 && top==="VEVENT") entries[entries.length-1].push(f);
             else if (stack.length===2 && top==="VTIMEZONE") zone.push(f);
+            else if (inStandard && stack.length===3 && top==="STANDARD") standard.push(f);
         }
-        if (!closed || stack.length) fail("日历文件不完整。");
-        const groups=new Map();
-        entries.forEach((fields,i)=>{
-            const e=parseEvent(fields,aliases,i,cancel);
-            if (!groups.has(e.uid)) groups.set(e.uid,{master:null,detached:new Map()});
-            const group=groups.get(e.uid);
-            if (e.rid) {
-                const key=instant(e.rid), existing=group.detached.get(key);
-                if (!existing || e.sequence>=existing.sequence) group.detached.set(key,e);
-            } else if (!group.master || e.sequence>=group.master.sequence) group.master=e;
-        });
+        if (!calendars || stack.length) fail("日历文件不完整。");
         if (cache.size>=4) cache.delete(cache.keys().next().value);
         cache.set(text,groups); return groups;
     }
@@ -269,7 +296,7 @@
         if (max<0) return;
         let first=Math.max(0,Math.floor(distance(r,origin,period(r,from))/r.interval)), seen=1;
         if (Number.isFinite(r.count) && first>0) {
-            const fixed=s.allDay || s.zone==="UTC";
+            const fixed=s.allDay || s.zone==="UTC" || s.zone?.fixedOffset!=null;
             if (fixed && r.freq==="DAILY" && !r.days.length && !r.months.length && !r.monthDays.length && !r.pos.length) seen=first;
             else if (fixed && r.freq==="WEEKLY" && !r.months.length && !r.monthDays.length) {
                 const week=candidates(r,origin,s.wall,budget);

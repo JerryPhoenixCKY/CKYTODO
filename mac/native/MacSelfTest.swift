@@ -131,7 +131,9 @@ extension MacHost {
                     "DTEND:\(day)T113000", "RRULE:FREQ=WEEKLY;COUNT=2", "SUMMARY:音乐基础",
                     "LOCATION:教室 A", "END:VEVENT", "END:VCALENDAR"
                 ].joined(separator: "\r\n")
-                try timetable.write(to: files.directory.appendingPathComponent("课表.ics"), atomically: true, encoding: .utf8)
+                let plain = files.directory.appendingPathComponent("课表.ics")
+                try timetable.write(to: plain, atomically: true, encoding: .utf8)
+                testScheduleSelections = [plain] + args.dropFirst(flag + 2).map { URL(fileURLWithPath: $0) }
                 let script = try String(contentsOf: url, encoding: .utf8)
                 evaluate(script, in: mainView) { result in
                     if let ok = result as? Bool, !ok { self.failTest("Application-level fixture returned false.") }

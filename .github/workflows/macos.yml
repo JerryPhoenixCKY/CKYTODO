@@ -31,12 +31,7 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           bash mac/build.sh
       - name: Exercise the bundled app and widget in WebKit
-        run: |
-          python3 - <<'PY'
-          import os, subprocess
-          subprocess.run(["release/mac/CKYTODO.app/Contents/MacOS/CKYTODO", "--self-test",
-                          os.path.abspath("mac/tests/smoke.js")], timeout=150, check=True)
-          PY
+        run: python3 mac/tests/native-smoke.py
       - name: Import the Windows fixture in WebKit and export it for Windows
         run: swift mac/tests/model-check.swift --export "$RUNNER_TEMP/mac-export.xml"
       - uses: actions/upload-artifact@v4

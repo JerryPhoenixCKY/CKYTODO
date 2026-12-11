@@ -25,6 +25,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     var toggleItem: NSMenuItem?
     var timer: Timer?
     var testFolder: URL?
+    var testScheduleSelections = [URL]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {

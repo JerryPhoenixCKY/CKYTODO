@@ -58,6 +58,13 @@ static class CalendarChecks
         string impossible = Event("DTSTART:19900101T080000Z","RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5000");
         Check(CalendarEngine.Read(impossible,new DateTime(2026,3,2),new DateTime(2026,3,30)).Count==0,"Impossible filter returned an occurrence.");
         Invalid(Event("DTSTART:20260301T090000Z","RDATE;VALUE=PERIOD:20260303T080000Z/PT2H"));
+        string separate = File.ReadAllText(Path.Combine(args[0],"separate-calendars.ics")).Replace("\r\n","\n").Replace('\n','\r');
+        var imported = CalendarEngine.Read(separate,new DateTime(2027,2,7),new DateTime(2027,2,17));
+        Check(imported.Select(e=>Stamp(e.Start,true)).OrderBy(x=>x).SequenceEqual(new[]{"2027-02-08 01:00","2027-02-08 12:30","2027-02-15 01:00"}),
+            "Independent calendars must preserve their own UID, time zone and cancellation scope.");
+        Invalid(separate+"\rBEGIN:VCALENDAR");
+        Invalid(separate+"\r"+Event("DTSTART;TZID=示例时区:20270208T090000"));
+        Invalid(separate.Replace("BEGIN:STANDARD","BEGIN:DAYLIGHT").Replace("END:STANDARD","END:DAYLIGHT"));
         Console.WriteLine("iCalendar Windows passed: 18 March occurrences, DST, civil duration, exceptions, bounds, malformed inputs.");
     }
 }

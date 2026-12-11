@@ -51,6 +51,20 @@ expect($(".rail").textContent.includes(list.title) && $(".rail").textContent.inc
 $('[data-action="importSchedule"]').click();
 await until(() => CKHost.state.scheduleSources.some(s=>s.name==="课表") && !$("#sources").open && !$('[data-action="importSchedule"]').disabled, "direct native .ics import");
 $('[data-action="scheduleSources"]').click();
+$('#sources [data-file]').click();
+await until(() => CKHost.state.scheduleSources.some(s=>s.name==="模拟课程") && !$('#sources [data-file]').disabled, "native ZIP import");
+const packed = CKHost.state.scheduleSources.find(s=>s.name==="模拟课程");
+expect(packed.content.split("BEGIN:VCALENDAR").length===3 && !packed.content.includes("\r"), "ZIP calendar boundaries");
+$('#sources [data-file]').click();
+await until(() => $('#sources [data-status]').textContent==="已导入日程" && !$('#sources [data-file]').disabled, "native ZIP reimport");
+expect(CKHost.state.scheduleSources.length===2 && CKHost.state.scheduleSources.some(s=>s.id===packed.id), "ZIP source identity");
+const beforeFailedImports = JSON.stringify(CKHost.state.scheduleSources);
+for (const [message, label] of [["不完整","incomplete calendar"], ["无法读取 ZIP","ZIP checksum"],
+    ["无法读取 ZIP","truncated ZIP"], ["2 MiB","ZIP expanded size"]]) {
+    $('#sources [data-file]').click();
+    await until(() => $('#sources [data-status]').textContent.includes(message) && !$('#sources [data-file]').disabled, label);
+    expect(JSON.stringify(CKHost.state.scheduleSources)===beforeFailedImports, label+" changed the store");
+}
 fill("#feed-url", "webcal://calendar.example.test/semester");
 fill("#feed-name", "讲座订阅");
 $('#sources [data-subscribe]').click();
@@ -64,7 +78,7 @@ expect(afterFailure.content===lastGood.content && afterFailure.updatedUtc===last
 fill("#feed-url", "https://calendar.example.test/oversize");
 $('#sources [data-subscribe]').click();
 await until(() => $('#sources [data-status]').textContent==="单个日历最多可导入 2 MiB。" && !$('#sources [data-subscribe]').disabled, "native streamed size limit");
-expect(CKHost.state.scheduleSources.length===2, "oversized feed persisted");
+expect(CKHost.state.scheduleSources.length===3, "oversized feed persisted");
 $('#sources [data-dismiss]').click();
 expect($(".rail").textContent.includes("音乐基础") && $(".rail").textContent.includes("教室 A"), "month timetable");
 $('[data-calendar-view="week"]').click();
@@ -79,6 +93,13 @@ $('[data-calendar-view="day"]').click();
 await until(() => CKHost.state.options.calendarView==="day" && $(".pane .schedule-card")?.textContent.includes("10:00–11:30"), "day timetable");
 $('[data-action="calendarToday"]').click();
 expect($(".pane").textContent.includes(task.title) && $(".pane").textContent.includes(list.title), "day deadline integration");
+$('[data-action="jumpDate"]').click();fill("#jump-value","2030-01-16");
+$('#date-jump button[type="submit"]').click();
+await until(() => !$("#date-jump").open && $(".pane").textContent.includes("合成晨课") && $(".pane").textContent.includes("合成午课"), "recurring ZIP classes in day view");
+$('[data-calendar-view="week"]').click();
+await until(() => $(".week-days")?.textContent.includes("合成晨课") && $(".week-days").textContent.includes("合成午课"), "ZIP classes in week view");
+$('[data-calendar-view="month"]').click();
+await until(() => $('[data-date="2030-01-16"][aria-pressed="true"]') && $(".rail").textContent.includes("合成午课"), "ZIP classes in month view");
 fill("#query", "review-mac");
 await until(() => $("#page h1")?.textContent === "搜索结果" && $("#page").textContent.includes(task.title), "tag search");
 const check = $('[data-toggle="'+task.id+'"]');
