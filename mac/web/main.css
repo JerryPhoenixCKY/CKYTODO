@@ -199,6 +199,22 @@ dialog::backdrop { background:#21132e52; }
 .quick-dates [aria-pressed=true] { background:var(--lavender); color:var(--link); border-color:var(--focus); }
 .step { display:flex; align-items:center; gap:.4rem; margin:.3rem 0; } .step input[type=text] { flex:1; width:0; }
 .editor-actions { justify-content:flex-end; border-top:1px solid var(--line); background:var(--paper); } .editor-actions .delete { margin-right:auto; color:var(--urgent); }
+#delete-confirm { width:min(25rem,calc(100vw - 1.5rem)); max-width:none; border-color:var(--control-line); }
+#delete-confirm[open] { display:flex; flex-direction:column; }
+#delete-confirm::backdrop { background:rgba(46,31,63,.34); }
+.delete-header { display:flex; flex:none; align-items:center; gap:.72rem; padding:1.1rem 1.2rem .1rem; }
+.delete-header h2 { flex:1; font-size:1.12rem; }
+.delete-icon { flex:none; display:grid; place-items:center; width:2.45rem; height:2.45rem; border-radius:.65rem; background:var(--lavender); color:var(--link); }
+.delete-icon svg { width:1.36rem; height:1.36rem; }
+.delete-header button { flex:none; display:grid; place-items:center; width:1.75rem; height:1.75rem; padding:0; border:0; background:transparent; color:var(--muted); font:1.2rem/1 -apple-system,sans-serif; }
+.delete-header button:hover { background:var(--hover); }
+.delete-body { min-height:0; overflow:auto; padding:.85rem 1.2rem 1.05rem; }
+#delete-object { max-height:5rem; overflow:auto; padding:.55rem .75rem; border-left:3px solid var(--accent); border-radius:var(--radius); background:var(--tint); font-size:.95rem; font-weight:650; overflow-wrap:anywhere; white-space:pre-wrap; }
+#delete-impact { margin-top:.62rem; color:var(--muted); font-size:.84rem; overflow-wrap:anywhere; }
+.delete-actions { display:flex; flex:none; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:.55rem; padding:.7rem 1.2rem; background:var(--paper); border-top:1px solid var(--line); }
+.delete-actions button { min-width:4.4rem; }
+.delete-actions [data-confirm-delete] { background:var(--urgent); border-color:var(--urgent); color:var(--surface); font-weight:650; }
+.delete-actions [data-confirm-delete]:hover { filter:brightness(.92); }
 .form-error { color:var(--urgent); padding:0 1.12rem .35rem; font-size:.8rem; } .form-error:empty { display:none; }
 .settings-tabs { gap:.25rem; padding:.68rem 1.15rem 0; flex:none; }
 .settings-tabs button { font-size:.78rem; background:transparent; border-color:transparent; }

@@ -30,7 +30,9 @@ The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. 
 
 ### Organize tasks into lists
 
-Each task belongs to one list. Give lists a name and color, then add notes, tags, and individually checkable steps to each task. Choose **Normal**, **Important**, or **Urgent** as its priority. The **重要任务** (Important Tasks) view brings together unfinished tasks marked Important or Urgent. Deleting a custom list moves its tasks back to the inbox.
+Each task belongs to one list. Give lists a name and color, then add notes, tags, and individually checkable steps to each task. Choose **Normal**, **Important**, or **Urgent** as its priority. The **重要任务** (Important Tasks) view brings together unfinished tasks marked Important or Urgent.
+
+Choose **删除任务** (Delete Task) or **删除清单** (Delete List) in the editor to review the item’s name and what will happen. Deleting a task also removes its steps. Deleting a custom list moves its tasks back to the inbox. Press Esc or choose **取消** (Cancel) to return to your draft. [See the confirmation dialog](docs/screenshots/delete-confirmation.png)
 
 **今日待办** (Today) groups overdue items, items due today, and completed tasks that were due today. **未来七天** (Next Seven Days) helps you plan ahead. Press `Ctrl + F` to search task titles, notes, tags, and list names. Sort a task view by deadline, priority, or creation time.
 
@@ -129,6 +131,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.8.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.1) | Windows and Mac can import multiple calendars from a ZIP timetable in one step. Each calendar keeps its time zone, recurring events and overlapping classes. |
 | Dec 11, 2026 | [v1.9.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.0) | The month grid fills the workspace as the window resizes. Week and day timetables show class durations and overlapping events alongside task and list deadlines. |
 | Dec 11, 2026 | [v1.9.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.1) | Restored the illustrated Today progress card, large task count and completion percentage on Windows and Mac. |
+| Dec 11, 2026 | [v1.9.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.2) | Task and list deletion now uses an in-editor confirmation showing the item’s name and what happens to its contents. Cancel returns to the draft. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

@@ -36,6 +36,20 @@
     </main>
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="delete-confirm" role="alertdialog" aria-labelledby="delete-heading" aria-describedby="delete-object delete-impact">
+    <header class="delete-header">
+      <span class="delete-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 6.5h17M8.3 6.5l.8-3h5.8l.8 3M6 6.5l.9 13a1.5 1.5 0 0 0 1.5 1.4h7.2a1.5 1.5 0 0 0 1.5-1.4l.9-13M10 10.3l.3 6.5m3.7-6.5-.3 6.5"/></svg>
+      </span>
+      <h2 id="delete-heading"></h2>
+      <button type="button" data-dismiss-delete aria-label="关闭删除确认">×</button>
+    </header>
+    <div class="delete-body"><p id="delete-object" dir="auto"></p><p id="delete-impact"></p></div>
+    <footer class="delete-actions">
+      <button type="button" data-cancel-delete autofocus>取消</button>
+      <button type="button" data-confirm-delete></button>
+    </footer>
+  </dialog>
   <dialog id="sources" aria-labelledby="sources-title"></dialog>
   <dialog id="date-jump" aria-labelledby="jump-label">
     <form>

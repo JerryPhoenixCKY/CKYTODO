@@ -122,5 +122,17 @@ for (const tab of [1,2,3]) {
 }
 expect($('[data-native="exportBackup"]') && $('[data-native="importBackup"]'), "backup controls missing");
 $("#sheet [data-close]").click();
+CKMain.action("editTask",task.id);
+fill("#task-notes","继续编辑的草稿");
+$("#sheet [data-delete]").click();
+expect($("#delete-confirm").open && $("#delete-object").textContent===task.title && document.activeElement.matches("[data-cancel-delete]"),"task delete confirmation");
+$("#delete-confirm [data-cancel-delete]").click();
+expect($("#sheet").open && $("#task-notes").value==="继续编辑的草稿" && document.activeElement.matches("[data-delete]"),"cancel restores the editor");
+$("#sheet [data-close]").click();
+CKMain.action("editList",list.id);
+$("#sheet [data-delete]").click();
+expect($("#delete-impact").textContent.includes("会移入"),"list deletion explains where tasks go");
+$("#delete-confirm [data-confirm-delete]").click();
+await until(()=>!$("#sheet").open && CKHost.state.tasks.some(t=>t.id===task.id && t.listId==="inbox"),"deleting a list preserves its tasks");
 await CKHost.flush();
 return true;

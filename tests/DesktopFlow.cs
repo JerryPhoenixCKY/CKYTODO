@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -67,6 +68,8 @@ namespace Dayfold.Tests
                         Field(w, "截止时间").Text = "00:00";
                         Field(w, "备注").Text = "可通过备注检索";
                         Field(w, "标签").Text = "#复查";
+                        Click(w, "＋ 添加子步骤");
+                        Field(w, "子步骤名称").Text = "核对数据";
                         Get<ComboBox>(w, "重要程度").SelectedIndex = 2;
                         Get<ComboBox>(w, "重复周期").SelectedIndex = 3;
                         Click(w, "创建任务");
@@ -112,6 +115,7 @@ namespace Dayfold.Tests
                         Check(w.Title == "CKYTODO 设置", "settings accessible");
                         Click(w, "完成");
                     });
+                    CheckDeletePrompts(planner, store, task.Id, occurrence.Id, list.Id);
                     window.Close();
                     Check(!window.IsVisible, "close to tray");
                     planner.SetWidget(false);
@@ -121,7 +125,7 @@ namespace Dayfold.Tests
                     window.WindowState = WindowState.Minimized;
                     planner.OpenFromShortcut();
                     Check(window.IsVisible && window.WindowState != WindowState.Minimized, "shortcut reopens and restores minimized window");
-                    Console.WriteLine("PASS  Real desktop editors, calendar, search, concurrent completion, locked-file save retry, settings, tray lifecycle");
+                    Console.WriteLine("PASS  Real desktop editors, calendar, search, concurrent completion, locked-file save retry, delete confirmations, settings, tray lifecycle");
                 }
                 return 0;
             }
@@ -132,6 +136,95 @@ namespace Dayfold.Tests
                 foreach (string f in Directory.GetFiles(folder)) File.Delete(f);
                 Directory.Delete(folder);
             }
+        }
+
+        static void CheckDeletePrompts(Planner planner, Store store, string taskId, string otherId, string listId)
+        {
+            var savedTask = store.Load().Tasks.Single(t => t.Id == taskId);
+            Check(savedTask.Steps.Count == 1, "task with a saved substep");
+            WithDialog(delegate { planner.EditTask(taskId); }, w => {
+                var notes = Field(w, "备注");
+                notes.Text = "仍在编辑的备注";
+                var trigger = Get<Button>(w, "删除任务");
+                Click(w, "删除任务");
+                var cancel = Identified<Button>(w, "DeleteCancel");
+                Check(cancel.IsKeyboardFocused || FocusManager.GetFocusedElement(w) == cancel, "delete prompt initially focuses cancel");
+                Check(Identified<TextBlock>(w, "DeleteItemName").Text == savedTask.Title &&
+                    Identified<TextBlock>(w, "DeleteImpact").Text.Contains("子步骤"), "task name and substep impact");
+                SendDialogKey(cancel, Key.Escape);
+                Check(w.IsVisible && notes.Text == "仍在编辑的备注" && trigger.IsEnabled &&
+                    store.Load().Tasks.Single(t => t.Id == taskId).Notes == savedTask.Notes, "Escape restores the task editor and keeps unsaved input");
+                Click(w, "删除任务");
+                SendDialogKey(Identified<Button>(w, "DeleteCancel"), Key.Enter);
+                Check(w.IsVisible && trigger.IsEnabled && notes.Text == "仍在编辑的备注", "Enter with initial focus cancels");
+                Click(w, "删除任务");
+                w.Close();
+                Check(w.IsVisible && trigger.IsEnabled && notes.Text == "仍在编辑的备注", "closing dismisses the prompt first");
+                Click(w, "删除任务");
+                Identified<Button>(w, "DeleteConfirm").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+            var after = store.Load();
+            Check(!after.Tasks.Any(t => t.Id == taskId) && after.Tasks.Single(t => t.Id == otherId).Steps.Count == 1,
+                "only the confirmed task and its substeps are removed");
+
+            string longTitle = string.Concat(Enumerable.Repeat("实验安排与课程作业", 12));
+            WithDialog(delegate { planner.EditList(listId); }, w => {
+                Field(w, "清单名称").Text = longTitle;
+                Click(w, "保存更改");
+            });
+            planner.UpdateOptions(o => o.FontScalePercent = 150);
+            WithDialog(delegate { planner.EditList(listId); }, w => {
+                w.Width = 390; w.Height = 365; w.UpdateLayout();
+                var date = Field(w, "截止日期"); date.Text = "2027-03-05";
+                Click(w, "删除清单");
+                var name = Identified<TextBlock>(w, "DeleteItemName");
+                var impact = Identified<TextBlock>(w, "DeleteImpact");
+                Check(name.Text == longTitle && impact.Text.Contains("收集箱"),
+                    "long list name and task destination");
+                var prompt = Identified<FrameworkElement>(w, "EditorDeletePrompt");
+                Check(VisibleInPrompt(impact, prompt), "long names leave the consequence visible before scrolling");
+                foreach (string id in new[] {"DeleteCancel", "DeleteConfirm"}) {
+                    var action = Identified<Button>(w, id);
+                    Check(VisibleInPrompt(action, prompt), "large-text deletion action fits its card");
+                }
+                Identified<Button>(w, "DeleteCancel").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(w.IsVisible && date.Text == "2027-03-05" && store.Load().Lists.Any(l => l.Id == listId),
+                    "cancel retains the list and its date draft");
+                Click(w, "删除清单");
+                Identified<Button>(w, "DeleteConfirm").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+            after = store.Load();
+            Check(after.Lists.All(l => l.Id != listId) && after.Tasks.Single(t => t.Id == otherId).ListId == "inbox",
+                "confirmed list deletion keeps its tasks in the inbox");
+        }
+
+        static T Identified<T>(Window w, string id) where T : FrameworkElement
+        {
+            w.UpdateLayout();
+            return Descendants(w).OfType<T>().Single(el => el.IsVisible && AutomationProperties.GetAutomationId(el) == id);
+        }
+
+        static bool VisibleInPrompt(FrameworkElement item, FrameworkElement prompt)
+        {
+            for (DependencyObject node = VisualTreeHelper.GetParent(item); node != null; node = VisualTreeHelper.GetParent(node)) {
+                var parent = node as FrameworkElement;
+                if (parent == null || !(parent == prompt || parent.ClipToBounds || parent is ScrollContentPresenter)) continue;
+                var bounds = item.TransformToAncestor(parent).TransformBounds(new Rect(item.RenderSize));
+                if (bounds.Height < 1 || bounds.Width < 1 || bounds.Left < -1 || bounds.Top < -1 ||
+                    bounds.Right > parent.ActualWidth+1 || bounds.Bottom > parent.ActualHeight+1) return false;
+                if (parent == prompt) return true;
+            }
+            return false;
+        }
+
+        static void SendDialogKey(Button target, Key input)
+        {
+            var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target), 0, input);
+            key.RoutedEvent = Keyboard.PreviewKeyDownEvent;
+            target.RaiseEvent(key);
+            if (key.Handled) return;
+            key.RoutedEvent = Keyboard.KeyDownEvent;
+            target.RaiseEvent(key);
         }
 
         static void SaveRetryKeepsDraft(Planner planner, Store store, string taskId)
@@ -218,7 +311,12 @@ namespace Dayfold.Tests
                     act(dialog);
                     if (dialog.IsVisible) throw new Exception("Dialog did not close after submission: " + dialog.Title);
                 }
-                catch (Exception ex) { dialogFailure = ex; if (dialog.IsVisible) dialog.DialogResult = false; }
+                catch (Exception ex) {
+                    dialogFailure = ex;
+                    if (dialog.IsVisible) dialog.Close();
+                    // A pending delete prompt consumes the first close request.
+                    if (dialog.IsVisible) dialog.Close();
+                }
             }));
             open();
             if (dialogFailure != null) throw new Exception("Modal editor flow failed", dialogFailure);

@@ -2,6 +2,7 @@
     "use strict";
     const M=window.CKModel,H=window.CKHost,V=window.CKView;
     const {esc,getState}=V, sheet=document.querySelector("#sheet");
+    const deleteDialog=document.querySelector("#delete-confirm");
     const $=selector=>sheet.querySelector(selector);
     const reminders=[[-1,"不提醒"],[0,"截止时"],[5,"提前 5 分钟"],[10,"提前 10 分钟"],[15,"提前 15 分钟"],[30,"提前 30 分钟"],[60,"提前 1 小时"],[1440,"提前 1 天"]];
     const priorities=V.labels.map((x,i)=>[i,x]);
@@ -21,7 +22,8 @@
         if(focus)$(focus)?.focus();
     }
     function buttons(existing,label) {
-        return (existing?`<button type="button" data-delete class="delete">删除</button>`:"")+`<button type="button" data-close>取消</button><button type="button" class="primary" data-save>${label}</button>`;
+        const remove=mode==="task"?"删除任务":"删除清单";
+        return (existing?`<button type="button" data-delete class="delete" aria-haspopup="dialog" aria-controls="delete-confirm">${remove}</button>`:"")+`<button type="button" data-close>取消</button><button type="button" class="primary" data-save>${label}</button>`;
     }
     function closeSheet() {
         sheet.close();
@@ -112,7 +114,7 @@
                 Object.assign(curr,patch);
             });
         };
-        erase=existing?{message:`删除「${existing.title}」及其子步骤？`,apply:()=>H.change(s=>{s.tasks=s.tasks.filter(t=>t.id!==id);})}:null;
+        erase=existing?{id,apply:()=>H.change(s=>{s.tasks=s.tasks.filter(t=>t.id!==id);})}:null;
     }
     function list(id) {
         const state=getState(),existing=id?state.lists.find(l=>l.id===id):null;
@@ -131,8 +133,47 @@
                 Object.assign(curr,patch);
             });
         };
-        erase=existing&&id!=="inbox"?{message:`删除「${existing.title}」？其中的任务会移回收集箱。`,apply:()=>H.change(s=>{M.removeList(s,id);})}:null;
+        erase=existing&&id!=="inbox"?{id,apply:()=>H.change(s=>{M.removeList(s,id);})}:null;
     }
+    function askDelete() {
+        if(!erase || saving || deleteDialog.open)return;
+        const s=getState(), task=mode==="task", kind=task?"任务":"清单";
+        const object=(task?s.tasks:s.lists).find(item=>item.id===erase.id);
+        if(!object){$(".form-error").textContent="这"+(task?"项任务":"份清单")+"已被删除。";return;}
+        let impact;
+        if(task) {
+            const count=object.steps.length;
+            impact=count?`任务及其 ${count} 个子步骤会一并删除。`:"这项任务将从待办列表中删除。";
+        } else {
+            const count=s.tasks.filter(t=>t.listId===object.id).length;
+            const inbox=s.lists.find(l=>l.id==="inbox")?.title || "收集箱";
+            impact=count?`清单中的 ${count} 个任务会移入「${inbox}」。`:"这是一个空清单，删除后会从「我的清单」移除。";
+        }
+        const title=deleteDialog.querySelector("#delete-object");
+        title.textContent=object.title;
+        deleteDialog.querySelector("#delete-heading").textContent="删除"+kind+"？";
+        deleteDialog.querySelector("#delete-impact").textContent=impact;
+        deleteDialog.querySelector("[data-confirm-delete]").textContent="删除"+kind;
+        deleteDialog.showModal();
+        title.tabIndex=title.scrollHeight>title.clientHeight ? 0 : -1;
+        deleteDialog.querySelector("[data-cancel-delete]").focus();
+    }
+    function dismissDelete() {
+        deleteDialog.close();
+        $("[data-delete]")?.focus({preventScroll:true});
+    }
+    deleteDialog.addEventListener("cancel",e=>{e.preventDefault();dismissDelete();});
+    deleteDialog.addEventListener("click",e=>{
+        const button=e.target.closest("button");
+        if(!button || !deleteDialog.open)return;
+        dismissDelete();
+        if(button.hasAttribute("data-confirm-delete"))commit(erase?.apply);
+    });
+    deleteDialog.addEventListener("keydown",e=>{
+        if(e.key==="Enter" && (e.ctrlKey || e.metaKey || e.isComposing || e.keyCode===229)){
+            e.preventDefault();e.stopPropagation();
+        }
+    });
     async function commit(fn) {
         if(!fn||saving)return;
         saving=true;
@@ -227,8 +268,7 @@
             drawSteps(steps.length?Math.min(index,steps.length-1):null);
             if(!steps.length)$("[data-step]").focus();
         }
-        else if(el.hasAttribute("data-delete")&&erase){$(".form-error").textContent=erase.message;el.textContent="确认删除";el.removeAttribute("data-delete");el.setAttribute("data-confirm-delete","");el.nextElementSibling.focus();}
-        else if(el.hasAttribute("data-confirm-delete")&&erase)commit(erase.apply);
+        else if(el.hasAttribute("data-delete"))askDelete();
         else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);settingsFocus="";drawSettings();$(".sheet-body").scrollTop=0;}
         else if(el.hasAttribute("data-native"))runSetting(()=>H.command(el.dataset.native));
         else if(el.hasAttribute("data-reset-size"))runSetting(()=>H.change(s=>{s.options.widgetHeightDip=s.options.widgetWidthDip=0;}));

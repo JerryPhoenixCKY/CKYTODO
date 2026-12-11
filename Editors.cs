@@ -281,7 +281,12 @@ namespace Dayfold
                 return true;
             };
             if (existing)
-                dialog.EnableDelete("删除任务", "确定删除任务“" + draft.Title + "”及其子步骤吗？");
+            {
+                int count = draft.Steps == null ? 0 : draft.Steps.Count;
+                string impact = count == 0 ? "这项任务将从待办列表中删除。" :
+                    "任务及其 " + count + " 个子步骤会一并删除。";
+                dialog.EnableDelete("删除任务", draft.Title, impact);
+            }
             return dialog.Open(title, out delete);
         }
 
@@ -336,8 +341,9 @@ namespace Dayfold
                 TodoList inbox = state.Lists.FirstOrDefault(x => x.Id == "inbox");
                 string inboxName = inbox == null ? "收集箱" : inbox.Title;
                 int count = state.Tasks.Count(x => x.ListId == draft.Id);
-                string consequence = count > 0 ? "\n其中的 " + count + " 个任务会移入“" + inboxName + "”。" : "";
-                dialog.EnableDelete("删除清单", "确定删除清单“" + draft.Title + "”吗？" + consequence);
+                string impact = count > 0 ? "清单中的 " + count + " 个任务会移入「" + inboxName + "」。" :
+                    "这是一个空清单，删除后会从「我的清单」移除。";
+                dialog.EnableDelete("删除清单", draft.Title, impact);
             }
             return dialog.Open(title, out delete);
         }
@@ -447,6 +453,8 @@ namespace Dayfold
                 Foreground = DialogTheme.Error, TextWrapping = TextWrapping.Wrap,
                 Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8)
             };
+            private readonly Grid layers = new Grid();
+            private readonly DockPanel form = new DockPanel { Background = Paper };
             private readonly Grid actions;
             private readonly Button save, cancel;
             private bool deleted;
@@ -475,12 +483,12 @@ namespace Dayfold
                     Window.MinWidth = Math.Min(370, work.Width); Window.MinHeight = Math.Min(330, work.Height);
                     Window.MaxWidth = work.Width; Window.MaxHeight = work.Height;
                 });
-                DockPanel root = new DockPanel { Background = Paper };
-                TextScale.Apply(root, fontScalePercent);
-                Window.Content = root;
+                TextScale.Apply(layers, fontScalePercent);
+                layers.Children.Add(form);
+                Window.Content = layers;
                 Border head = DialogTheme.Header(heading, heading.EndsWith("任务") ? "\uE70F" : "\uE8FD");
                 DockPanel.SetDock(head, Dock.Top);
-                root.Children.Add(head);
+                form.Children.Add(head);
 
                 StackPanel footContent = new StackPanel { Margin = new Thickness(24, 13, 24, 13) };
                 footContent.Children.Add(error);
@@ -505,8 +513,8 @@ namespace Dayfold
                 actions.Children.Add(cancel);
                 Border foot = new Border { Child = footContent, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
-                root.Children.Add(foot);
-                root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+                form.Children.Add(foot);
+                form.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
                 Window.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
                     // Let the input method and the focused text control process their keys first.
@@ -529,7 +537,7 @@ namespace Dayfold
                 if (OnSave != null && OnSave()) Window.DialogResult = true;
             }
 
-            internal void EnableDelete(string label, string confirmation)
+            internal void EnableDelete(string label, string name, string impact)
             {
                 Button remove = Action(label, Brushes.Transparent, DialogTheme.Error);
                 remove.Padding = new Thickness(2, 5, 7, 5);
@@ -540,12 +548,34 @@ namespace Dayfold
                     Grid.SetColumnSpan(remove, stack ? 3 : 1);
                 };
                 actions.Children.Add(remove);
-                remove.Click += delegate
+                DeleteConfirmation prompt = null;
+                Action<bool> finish = delegate(bool confirmed)
                 {
-                    if (MessageBox.Show(Window, confirmation, label, MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    if (prompt == null) return;
+                    layers.Children.Remove(prompt);
+                    prompt = null;
+                    form.IsEnabled = true;
+                    if (!confirmed) { remove.Focus(); return; }
                     deleted = true;
                     Window.DialogResult = true;
+                };
+                remove.Click += delegate
+                {
+                    if (prompt != null) return;
+                    prompt = new DeleteConfirmation(label, name, impact, finish);
+                    form.IsEnabled = false;
+                    layers.Children.Add(prompt);
+                    prompt.FocusCancel();
+                };
+                Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (prompt != null) prompt.HandleKey(e);
+                };
+                Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
+                {
+                    if (prompt == null) return;
+                    e.Cancel = true;
+                    finish(false);
                 };
             }
 
