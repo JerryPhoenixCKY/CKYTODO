@@ -12,7 +12,53 @@ namespace Dayfold
 {
     public sealed partial class MainWindow
     {
-        bool sourcesOpen;
+        bool sourcesOpen, importingFile;
+        string importNotice;
+
+        static string PickCalendarPath(Window owner)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog {
+                Filter = "iCalendar 日历 (*.ics)|*.ics", CheckFileExists = true, Title = "导入课表或日历"
+            };
+            return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
+        }
+
+        bool SaveCalendarFile(Window owner, string path, string content)
+        {
+            string name = Path.GetFileNameWithoutExtension(path);
+            var previous = app.State.ScheduleSources.FirstOrDefault(s => String.IsNullOrEmpty(s.Url) &&
+                String.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase));
+            if (previous != null && previous.Content.Replace("\r\n", "\n") != content.Replace("\r\n", "\n") &&
+                MessageBox.Show(owner, "用选中的文件更新「" + previous.Name + "」？", "更新同名课表",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+            return SaveCalendar(name, "", content, previous);
+        }
+
+        static string ImportError(Exception error)
+        {
+            return error is InvalidDataException || error is FormatException || error is ArgumentException ? error.Message :
+                "无法导入日历，请检查文件、订阅链接和网络后重试。";
+        }
+
+        async void ImportFromCalendar()
+        {
+            if (importingFile || sourcesOpen) return;
+            string path = PickCalendarPath(this);
+            if (path == null) return;
+            var token = scheduleLifetime.Token;
+            importingFile = true;
+            importNotice = "正在导入课表…"; RefreshView();
+            try {
+                string content = await Task.Run(() => ScheduleTransfer.FromFile(path, token), token);
+                if (token.IsCancellationRequested) return;
+                importNotice = SaveCalendarFile(this, path, content) ? "已导入「" + Path.GetFileNameWithoutExtension(path) + "」。" : "已保留原有日程。";
+            }
+            catch (Exception error) { if (!token.IsCancellationRequested) importNotice = ImportError(error); }
+            finally {
+                importingFile = false;
+                if (!token.IsCancellationRequested && view == "calendar") RefreshView();
+            }
+        }
 
         Window ScheduleDialog(string title, int width, int height)
         {
@@ -86,7 +132,8 @@ namespace Dayfold
 
         void OpenScheduleManager()
         {
-            if (sourcesOpen) return;
+            if (sourcesOpen || importingFile) return;
+            importNotice = null;
             sourcesOpen = true;
             try { new ScheduleManager(this).Show(); }
             finally { sourcesOpen = false; }
@@ -176,18 +223,10 @@ namespace Dayfold
 
             void PickFile()
             {
-                var pick = new Microsoft.Win32.OpenFileDialog { Filter = "iCalendar 日历 (*.ics)|*.ics", CheckFileExists = true, Title = "导入课程表或日历" };
-                if (pick.ShowDialog(dialog) != true) return;
-                string path = pick.FileName;
-                string fileName = Path.GetFileNameWithoutExtension(path);
-                Run("正在导入课程表…", () => ScheduleTransfer.FromFile(path, operation.Token), content => {
-                    var existing = host.app.State.ScheduleSources.FirstOrDefault(s => String.IsNullOrEmpty(s.Url) &&
-                        String.Equals(fileName, s.Name, StringComparison.OrdinalIgnoreCase));
-                    if (existing != null && existing.Content.Replace("\r\n", "\n") != content.Replace("\r\n", "\n") &&
-                        MessageBox.Show(dialog, "用选中的文件更新「" + existing.Name + "」？", "更新同名课表",
-                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
-                    return host.SaveCalendar(fileName, "", content, existing);
-                });
+                string path = PickCalendarPath(dialog);
+                if (path == null) return;
+                Run("正在导入课表…", () => ScheduleTransfer.FromFile(path, operation.Token),
+                    content => host.SaveCalendarFile(dialog, path, content));
             }
 
             void Subscribe()
@@ -227,9 +266,7 @@ namespace Dayfold
                 }
                 catch (Exception e) {
                     if (!operation.IsCancellationRequested) {
-                        string detail = e is InvalidDataException || e is FormatException || e is ArgumentException ? e.Message :
-                            "无法导入日历，请检查文件、订阅链接和网络后重试。";
-                        Status(detail, true);
+                        Status(ImportError(e), true);
                     }
                 }
                 finally { busy = false; body.IsEnabled = true; }

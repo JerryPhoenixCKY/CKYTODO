@@ -136,31 +136,36 @@ namespace Dayfold
             var panel = new StackPanel { Margin = new Thickness(compact ? 18 : 26, 20, compact ? 18 : 26, 22) };
             contentScroll = Scroll(panel); page.Children.Add(contentScroll);
             var title = Columns(-1, -2); panel.Children.Add(title);
-            title.Children.Add(Text("日历", 33, Ink, true));
-            Put(title, ActionButton("calendar", "日程来源", OpenScheduleManager), 0, 1);
-            var modes = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 12) };
-            panel.Children.Add(modes);
+            title.Children.Add(Text("日历", 30, Ink, true));
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            var import = ActionButton("import", "导入课表", ImportFromCalendar);
+            import.Margin = new Thickness(0, 0, 6, 0); import.IsEnabled = !importingFile;
+            actions.Children.Add(import); actions.Children.Add(ActionButton("settings", "日程来源", OpenScheduleManager));
+            Put(title, actions, 0, 1);
+            var tools = new WrapPanel { Margin = new Thickness(0, 14, 0, 15) }; panel.Children.Add(tools);
+            var selector = Surface("#E9E3F1", 8); selector.Padding = new Thickness(3);
+            var modes = new StackPanel { Orientation = Orientation.Horizontal }; selector.Child = modes; tools.Children.Add(selector);
             var labels = new[] { "月", "周", "日" };
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
                 string choice = values[i], label = labels[i];
-                var button = Btn(Text(label, 13, mode == choice ? White : Ink, true), delegate {
+                var button = Btn(Text(label, 13, mode == choice ? Link : Soft, mode == choice), delegate {
                     if (mode != choice) app.UpdateOptions(o => o.CalendarView = choice);
                 }, label + "视图");
-                button.Width = 48; button.Height = 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;
-                button.Margin = new Thickness(0, 0, 4, 0); button.Background = B(mode == choice ? Link : White);
-                button.BorderBrush = B(mode == choice ? Link : Rule); button.BorderThickness = new Thickness(1);
+                button.Width = 47; button.Height = 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;
+                button.Background = B(mode == choice ? White : "#00000000");
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, mode == choice ? "已选择" : "");
                 modes.Children.Add(button);
             }
             if (mode == "month") {
                 int deadlines; monthCounts.TryGetValue(month, out deadlines);
                 var count = Text("本月 " + deadlines + " 项截止 · " + (readingCalendar ? "…" : MonthMeetings().ToString()) + " 项日程", 12, Soft);
-                count.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(count);
+                count.Margin = new Thickness(12, 5, 0, 5); tools.Children.Add(count);
             }
             var bar = mode == "month" ? MonthBar(false) : AgendaBar(mode, from, to);
             bar.Margin = new Thickness(0, 0, 0, 11); panel.Children.Add(bar);
             string notice = calendarWarning ?? (readingCalendar ? "正在读取日程…" :
-                app.State.ScheduleSources.Any(s => staleFailures.Contains(s.Id)) ? "订阅未能更新，正在显示上次保存的日程。可在「日程来源」重试。" : null);
+                app.State.ScheduleSources.Any(s => staleFailures.Contains(s.Id)) ? "订阅未能更新，正在显示上次保存的日程。可在「日程来源」重试。" : importNotice);
             if (notice != null) {
                 var status = Wrapped(notice, 12, Muted); status.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(status);
             }
@@ -173,9 +178,9 @@ namespace Dayfold
             }
             Panel agenda = panel;
             if (mode == "month") {
-                var frame = Surface(White, 2, Ink, new Thickness(1.7)); frame.Child = MonthGrid(false); panel.Children.Add(ShadowBox(frame, 3));
+                var frame = Surface(White, 8, Rule, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = MonthGrid(false); panel.Children.Add(ShadowBox(frame, 2));
                 if (!compact) {
-                    var side = Surface("#F0E9F8", 0, Rule, new Thickness(1, 0, 0, 0));
+                    var side = Surface(Rail, 0, Rule, new Thickness(1, 0, 0, 0));
                     agenda = new StackPanel { Margin = new Thickness(15, 23, 15, 20) }; side.Child = Scroll(agenda); Put(page, side, 0, 1);
                     agenda.Children.Add(Text("当日安排", 17, Ink, true));
                 }
@@ -189,17 +194,17 @@ namespace Dayfold
             var bar = Columns(-1, 30, 30, 55);
             string range = weekly ? from.ToString("yyyy年M月d日") + " – " + to.AddTicks(-1).ToString(from.Year == to.AddTicks(-1).Year ? "M月d日" : "yyyy年M月d日") :
                 selected.ToString("yyyy年M月d日");
-            var label = Wrapped(range, 19, Ink, true); bar.Children.Add(label);
+            bar.Children.Add(JumpDateHeading(range, 19));
             for (int i = 0; i < 2; i++) {
                 int step = (i == 0 ? -1 : 1) * (weekly ? 7 : 1);
                 var button = Btn(Glyph(i == 0 ? "left" : "right", Ink, 14), delegate { SelectDate(OffsetDay(selected, step)); },
                     (i == 0 ? "上" : "下") + (weekly ? "一周" : "一天"));
-                button.Height = 29; button.Background = B(White); button.BorderBrush = B(Ink); button.BorderThickness = new Thickness(1);
+                button.Height = 30; button.Background = B(White); button.BorderBrush = B(Rule); button.BorderThickness = new Thickness(1);
                 button.IsEnabled = OffsetDay(selected, step) != selected; button.Margin = new Thickness(1, 0, 1, 0); Put(bar, button, 0, i + 1);
             }
             var today = Btn(Text("今天", 12, Ink, true), delegate { SelectDate(DateTime.Today); }, "回到今天");
             today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Background = B(Lavender); today.Height = 29;
-            today.BorderBrush = B(Ink); today.BorderThickness = new Thickness(1); today.Margin = new Thickness(4, 0, 0, 0); Put(bar, today, 0, 3);
+            today.Margin = new Thickness(4, 0, 0, 0); Put(bar, today, 0, 3);
             return bar;
         }
 
@@ -220,7 +225,7 @@ namespace Dayfold
                 title.Children.Add(Text(Weekday(day), 13, Soft));
                 var add = side ? Btn(Glyph("plus", Link, 15), delegate { app.EditTask(null, null, day); }, "在这一天添加任务") :
                     ActionButton("plus", "当天任务", delegate { app.EditTask(null, null, day); });
-                if (side) { add.Width = add.Height = 28; add.Background = B(Lavender); add.BorderBrush = B(Ink); add.BorderThickness = new Thickness(1); }
+                if (side) { add.Width = add.Height = 30; add.Background = B(Lavender); }
                 Put(heading, add, 0, 1); agendaHeading = heading;
             }
             if (rows.Count == 0) {
@@ -260,8 +265,8 @@ namespace Dayfold
             if (!String.IsNullOrWhiteSpace(location)) copy.Children.Add(Wrapped(location, 12, Soft));
             var button = Btn(grid, delegate { if (row.Event != null) ShowMeeting(row); else OpenEntry(row.Deadline); },
                 (row.Event == null ? "编辑 " : "查看日程 ") + row.Title);
-            button.Background = B(White); button.BorderBrush = B("#B9A9C7"); button.BorderThickness = new Thickness(1);
-            button.Padding = new Thickness(6, 1, 4, 1); button.Margin = new Thickness(0, 1, 1, 5); return button;
+            button.Background = B(White); button.BorderBrush = B(Rule); button.BorderThickness = new Thickness(1);
+            button.Padding = new Thickness(8, 3, 7, 3); button.Margin = new Thickness(0, 1, 1, 6); return button;
         }
 
         void ShowMeeting(CalendarItem row)

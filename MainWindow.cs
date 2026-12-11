@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -16,15 +16,16 @@ namespace Dayfold
 {
     public sealed partial class MainWindow : Window
     {
-        const string Ink = "#241637", Soft = "#584A6B", Muted = "#6E607C", Rule = "#BCACC9";
-        const string Paper = "#F7F3FF", White = "#FFFFFF", Side = "#302044", Violet = Brand.Accent, Link = "#563193", Lavender = "#E4D7FC", Lime = "#DCFA86", Urgent = "#A32650";
+        const string Ink = "#30233E", Soft = "#605569", Muted = "#73697F", Rule = "#DDD6E8";
+        const string Paper = "#F8F6FC", White = "#FFFFFF", Side = "#342747", Violet = Brand.Accent, Link = "#644398", Lavender = "#ECE4FC", Lime = "#E1F1C0", Urgent = "#A12E52";
+        const string Rail = "#F5F1FA";
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
         static readonly string[] Week = { "日", "一", "二", "三", "四", "五", "六" };
         static readonly Dictionary<string, Brush> BrushesByColor = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, Geometry> Geometries = new Dictionary<string, Geometry>();
         static readonly Style PageScroll = ScrollStyle("#B3A0C1"), SideScroll = ScrollStyle("#826D94");
         static readonly ControlTemplate ButtonSkin = (ControlTemplate)XamlReader.Parse(
-            "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Border x:Name='frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='3'><Grid><ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/><Border x:Name='tint' CornerRadius='3' IsHitTestVisible='False'/></Grid></Border><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='tint' Property='Background' Value='#187C58B2'/></Trigger><Trigger Property='IsPressed' Value='True'><Setter TargetName='tint' Property='Background' Value='#357C58B2'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='frame' Property='BorderBrush' Value='#9B66EA'/><Setter TargetName='frame' Property='BorderThickness' Value='1'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+            "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'><Grid><Border x:Name='frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='7'><ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/></Border><Border x:Name='tint' CornerRadius='7' IsHitTestVisible='False'/><Border x:Name='focusRing' CornerRadius='7' BorderThickness='2' IsHitTestVisible='False'/></Grid><ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='tint' Property='Background' Value='#147B54B1'/></Trigger><Trigger Property='IsPressed' Value='True'><Setter TargetName='tint' Property='Background' Value='#287B54B1'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='focusRing' Property='BorderBrush' Value='#8157B8'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
 
         readonly Planner app;
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
@@ -87,7 +88,7 @@ namespace Dayfold
             Content = shell;
             shell.ColumnDefinitions.Add(sideWidth);
             shell.ColumnDefinitions.Add(Star());
-            sideFrame = Surface(Side, 0, Ink, new Thickness(0, 0, 2, 0));
+            sideFrame = Surface(Side, 0);
             sidebarDrag = new SidebarDrag(this, sideFrame, app.MoveSidebarRow, RefreshView, B(Lime));
             sideFrame.Child = sidebar;
             shell.Children.Add(sideFrame);
@@ -98,13 +99,13 @@ namespace Dayfold
             Put(shell, workspace, 0, 1);
             workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             workspace.RowDefinitions.Add(new RowDefinition());
-            var commandFrame = Surface("#F2ECFA", 0, Ink, new Thickness(0, 0, 0, 1));
+            var commandFrame = Surface(White, 0, Rule, new Thickness(0, 0, 0, 1));
             var commands = Columns(-1, 18, 122);
-            commands.Margin = new Thickness(26, 16, 26, 16);
+            commands.Margin = new Thickness(24, 12, 24, 12);
             commandFrame.Child = commands;
             workspace.Children.Add(commandFrame);
             Put(workspace, page, 1, 0);
-            var searchFrame = Surface(White, 3, "#83728F", new Thickness(1.2));
+            var searchFrame = Surface(Paper, 8, Rule, new Thickness(1));
             searchFrame.MaxWidth = 440;
             searchFrame.HorizontalAlignment = HorizontalAlignment.Left;
             commands.SizeChanged += delegate { searchFrame.Width = Math.Max(0, Math.Min(440, commands.ColumnDefinitions[0].ActualWidth)); };
@@ -123,6 +124,8 @@ namespace Dayfold
             search.Padding = new Thickness(0);
             search.FontSize = 13;
             search.VerticalContentAlignment = VerticalAlignment.Center;
+            search.GotKeyboardFocus += delegate { searchFrame.BorderBrush = B(Link); };
+            search.LostKeyboardFocus += delegate { searchFrame.BorderBrush = B(Rule); };
             AutomationProperties.SetName(search, "搜索任务、清单或标签");
             input.Children.Add(hint);
             input.Children.Add(search);
@@ -192,8 +195,8 @@ namespace Dayfold
         static Border ShadowBox(Border face, double offset)
         {
             var layers = new Grid();
-            var shadow = new Border { Background = B(Ink), CornerRadius = face.CornerRadius, Margin = new Thickness(offset, offset, 0, 0), IsHitTestVisible = false };
-            layers.Children.Add(shadow); var spacing = face.Margin; face.Margin = new Thickness(0, 0, offset, offset); layers.Children.Add(face);
+            var shadow = new Border { Background = B("#130F172A"), CornerRadius = face.CornerRadius, Margin = new Thickness(0, offset, 0, 0), IsHitTestVisible = false };
+            layers.Children.Add(shadow); var spacing = face.Margin; face.Margin = new Thickness(0, 0, 0, offset); layers.Children.Add(face);
             return new Border { Child = layers, Margin = spacing };
         }
         static TextBlock Number(string value, double size, string color, bool bold = false)
@@ -249,8 +252,8 @@ namespace Dayfold
             row.Children.Add(Text(label, 13, Ink, true));
             var button = Btn(row, action, label);
             button.Background = B(primary ? Violet : White);
-            button.BorderBrush = B(Ink);
-            button.BorderThickness = new Thickness(primary ? 1.7 : 1.2); button.Padding = new Thickness(12, 7, 12, 7);
+            button.BorderBrush = B(primary ? "#9771EC" : Rule);
+            button.BorderThickness = new Thickness(1); button.Padding = new Thickness(12, 7, 12, 7);
             return button;
         }
         static Viewbox Glyph(string key, string color, double size)
@@ -267,6 +270,7 @@ namespace Dayfold
                 case "widget": geometry = "M3 5 H21 V18 H3 Z M3 9 H21 M7 9 V18 M9 21 H15"; break;
                 case "settings": geometry = "M3 6 H8 M13 6 H21 M3 12 H14 M19 12 H21 M3 18 H5 M10 18 H21 M12 6 A2 2 0 1 1 8 6 A2 2 0 1 1 12 6 M18 12 A2 2 0 1 1 14 12 A2 2 0 1 1 18 12 M9 18 A2 2 0 1 1 5 18 A2 2 0 1 1 9 18"; break;
                 case "plus": geometry = "M12 4 V20 M4 12 H20"; break;
+                case "import": geometry = "M12 3 V14 M7.5 9.5 L12 14 L16.5 9.5 M4 15 V20 H20 V15"; break;
                 case "close": geometry = "M6 6 L18 18 M18 6 L6 18"; break;
                 case "search": geometry = "M16 10 A6 6 0 1 1 4 10 A6 6 0 1 1 16 10 M14.5 14.5 L21 21"; break;
                 case "left": geometry = "M14.5 5 L7.5 12 L14.5 19"; break;
@@ -310,6 +314,7 @@ namespace Dayfold
         }
         void Go(string target, string id = null)
         {
+            if (view == "calendar" && target != "calendar") importNotice = null;
             view = target; listId = id; navExpanded = false;
             if (search.Text.Length > 0) {
                 search.Clear();
@@ -339,6 +344,7 @@ namespace Dayfold
         }
         public void RefreshView()
         {
+            if (DeferDateJumpRefresh()) return;
             if (app.IsEditingItem) { refreshAfterEditor = true; return; }
             if (sidebarDrag.DeferRefresh()) return;
             if (rebuilding) return;
@@ -366,7 +372,7 @@ namespace Dayfold
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
                 if (lastPageKey != pageKey) pageNumbers.Clear();
                 lastPageKey = pageKey; agendaHeading = null;
-                sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 195);
+                sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 204);
                 Grid.SetColumnSpan(sideFrame, navExpanded ? 2 : 1);
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
                 sideFrame.Width = navExpanded ? 185 : Double.NaN;
@@ -422,7 +428,7 @@ namespace Dayfold
                 DockPanel.SetDock(close, Dock.Top); sidebar.Children.Add(close);
             }
             var brand = Columns(40, -1);
-            brand.Margin = new Thickness(14, 22, 8, 25);
+            brand.Margin = new Thickness(16, 22, 8, 22);
             brand.Children.Add(Brand.Mark(38));
             var wordmark = Text("CKYTODO", compact ? 17 : 20, White, true); wordmark.Margin = new Thickness(6, 0, 0, 0);
             Put(brand, wordmark, 0, 1); DockPanel.SetDock(brand, Dock.Top); sidebar.Children.Add(brand);
@@ -473,7 +479,7 @@ namespace Dayfold
         }
         static TextBlock SideLabel(string label)
         {
-            var text = Text(label, 11, "#C5AFDB", true); text.Margin = new Thickness(8, 3, 4, 7); return text;
+            var text = Text(label, 12, "#D1C3DF", true); text.Margin = new Thickness(8, 3, 4, 7); return text;
         }
         static Border Line(Thickness margin, string color = Rule)
         {
@@ -481,7 +487,7 @@ namespace Dayfold
         }
         Button Nav(string glyph, string title, bool current, int? count, Action action, string color = null, Action<Action<bool>> register = null)
         {
-            var btn = Btn(null, action, title); btn.Padding = new Thickness(5, 0, 5, 0); btn.Height = 36;
+            var btn = Btn(null, action, title); btn.Padding = new Thickness(7, 0, 7, 0); btn.Height = 36;
             btn.Margin = new Thickness(0, 1, 0, 1);
             bool? painted = null;
             Action<bool> paint = delegate(bool selectedRow) {
@@ -489,14 +495,13 @@ namespace Dayfold
                 painted = selectedRow;
                 var node = Columns(27, -1, -2);
                 if (glyph != null) node.Children.Add(Glyph(glyph, selectedRow ? Ink : "#D8C9EB", 17));
-                else { var swatch = Surface(color ?? "#8877A9", 2, selectedRow ? Ink : "#D6C6E1", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
+                else { var swatch = Surface(color ?? "#8877A9", 5, selectedRow ? Ink : "#C8B9D6", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
                 Put(node, Text(title, 13, selectedRow ? Ink : "#F6F2FC", selectedRow), 0, 1);
                 if (count.GetValueOrDefault() > 0) {
-                    var n = Number(count.Value.ToString(), 12, selectedRow ? White : "#D5C1E8", true);
-                    var badge = Surface(selectedRow ? Ink : "#493458", 3); badge.Padding = new Thickness(5, 0, 5, 0); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
+                    var n = Number(count.Value.ToString(), 11, selectedRow ? Link : "#D7CADD", true);
+                    var badge = Surface(selectedRow ? "#F7F3FF" : "#51415F", 7); badge.Padding = new Thickness(6, 1, 6, 1); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
                 }
                 btn.Content = node; btn.Background = selectedRow ? B(Lavender) : Brushes.Transparent;
-                btn.BorderBrush = selectedRow ? B(Ink) : null; btn.BorderThickness = new Thickness(selectedRow ? 1 : 0);
             };
             paint(current); if (register != null) register(paint); return btn;
         }
@@ -508,7 +513,7 @@ namespace Dayfold
             string title = query.Length > 0 ? "搜索结果" : view == "list" && list != null ? list.Title :
                 view == "today" ? "今日待办" : view == "upcoming" ? "未来七天" : view == "important" ? "重要任务" : view == "completed" ? "已完成" : "全部任务";
             var records = GetTaskPage(query);
-            var heading = Columns(-1, -2); var headline = Text(title, 33, Ink, true);
+            var heading = Columns(-1, -2); var headline = Text(title, 30, Ink, true);
             if (view == "list") { headline.TextWrapping = TextWrapping.Wrap; headline.TextTrimming = TextTrimming.None; }
             heading.Children.Add(headline);
             if (view == "list" && list != null && query.Length == 0) Put(heading, ActionButton("edit", "编辑清单", delegate { app.EditList(list.Id); }), 0, 1);
@@ -549,56 +554,24 @@ namespace Dayfold
         }
         Border DayCard()
         {
-            var frame = Surface(Violet, 4, Ink, new Thickness(2)); frame.Height = 155;
-            var layers = Columns(-1, -1); layers.ClipToBounds = true; frame.Child = layers;
-            var art = new Viewbox { Child = CalendarArt(), Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Right,
-                MaxWidth = 267, Height = 147, Margin = new Thickness(0, 0, 9, 0), IsHitTestVisible = false };
-            Put(layers, art, 0, 1);
-            int finished = todayDone;
-            int percentage = todayTotal == 0 ? 0 : (int)Math.Round(finished * 100.0 / todayTotal);
-            var copy = new StackPanel { Margin = new Thickness(19, 8, 0, 8), VerticalAlignment = VerticalAlignment.Center };
-            copy.Children.Add(Text("今日进度", 14, Ink, true));
-            var values = new StackPanel { Orientation = Orientation.Horizontal };
-            var number = Number(finished.ToString(), 48, Ink, true); values.Children.Add(number);
-            var slash = Number("/", 25, "#705194"); slash.Margin = new Thickness(4, 4, 4, 0); values.Children.Add(slash);
-            values.Children.Add(Number(todayTotal.ToString(), 35, Ink, true));
-            var suffix = Text("项完成", 12, Ink, true); suffix.VerticalAlignment = VerticalAlignment.Bottom; suffix.Margin = new Thickness(7, 0, 0, 8); values.Children.Add(suffix);
-            copy.Children.Add(new Viewbox { Child = values, HorizontalAlignment = HorizontalAlignment.Left, StretchDirection = StretchDirection.DownOnly });
-            var meter = Columns(-1, 48); meter.HorizontalAlignment = HorizontalAlignment.Left; meter.Width = 158; meter.Margin = new Thickness(0, 5, 0, 0);
-            var track = Surface("#F3EAFD", 0, Ink, new Thickness(1)); track.Height = 11; track.VerticalAlignment = VerticalAlignment.Center;
-            var fill = Surface(Ink, 0); fill.HorizontalAlignment = HorizontalAlignment.Left; fill.Width = todayTotal == 0 ? 0 : 108.0 * finished / todayTotal; track.Child = fill; meter.Children.Add(track);
-            var percent = Number(percentage + "%", 13, Ink, true); percent.Margin = new Thickness(8, 0, 0, 0); Put(meter, percent, 0, 1); copy.Children.Add(meter);
-            layers.Children.Add(copy);
-            layers.SizeChanged += delegate {
-                bool textOnly = layers.ActualWidth < 280;
-                layers.ColumnDefinitions[0].Width = !textOnly && layers.ActualWidth < 366 ? new GridLength(183) : new GridLength(1, GridUnitType.Star);
-                art.Visibility = textOnly ? Visibility.Collapsed : Visibility.Visible;
-                Grid.SetColumnSpan(copy, textOnly ? 2 : 1);
-            };
-            return ShadowBox(frame, 4);
-        }
-        static Canvas CalendarArt()
-        {
-            var art = new Canvas { Width = 260, Height = 155, IsHitTestVisible = false };
-            var grid = Shape("M33 35 H226 M22 57 H243 M12 79 H252 M21 101 H245 M31 123 H228 M48 22 V136 M72 14 V143 M96 12 V145 M120 8 V146 M144 8 V146 M168 12 V145 M192 14 V143 M216 22 V136", null, "#9771E9"); art.Children.Add(grid);
-            art.Children.Add(Shape("M57 122 L170 150 L222 121 L113 98 Z", "#A77FD6"));
-            art.Children.Add(Shape("M100 22 L209 45 L180 136 L70 115 Z", Ink, Ink, 2.5));
-            art.Children.Add(Shape("M98 18 L205 41 L176 132 L68 111 Z", "#9B71D9", Ink, 2.5));
-            art.Children.Add(Shape("M91 17 L195 39 L168 129 L61 106 Z", Lavender, Ink, 2.5));
-            art.Children.Add(Shape("M84 15 L187 37 L159 125 L54 103 Z", "#FFFBF3", Ink, 2.7));
-            art.Children.Add(Shape("M84 15 L187 37 L180 59 L77 37 Z", Violet, Ink, 2.7));
-            art.Children.Add(Shape("M101 12 L96 27 M124 17 L119 32 M147 22 L142 37 M170 26 L165 41", null, Ink, 5));
-            art.Children.Add(Shape("M82 50 L128 60 M78 63 L113 71 M74 75 L102 81 M70 87 L93 92", null, "#BBABD3", 3.5));
-            art.Children.Add(Shape("M104 78 L117 73 L128 88 L161 63 L171 73 L125 111 Z", Ink, Ink, 2.7));
-            art.Children.Add(Shape("M101 74 L114 69 L126 84 L159 59 L168 68 L123 106 Z", Lime, Ink, 2.7));
-            art.Children.Add(Shape("M47 32 L50 41 L59 44 L50 47 L47 56 L44 47 L35 44 L44 41 Z", White, Ink, 1.7));
-            art.Children.Add(Shape("M222 80 H227 V88 H235 V93 H227 V101 H222 V93 H214 V88 H222 Z", Lime, Ink, 1.5));
-            art.Children.Add(Shape("M39 96 H45 V102 H39 Z M199 17 H205 V23 H199 Z", Violet));
-            return art;
+            var frame = Surface("#EEE7FA", 10, "#DBCFED", new Thickness(1));
+            frame.Padding = new Thickness(16, 13, 16, 14);
+            var stack = new StackPanel(); frame.Child = stack;
+            var header = Columns(-1, -2); stack.Children.Add(header);
+            header.Children.Add(Text("今日进度", 15, Ink, true));
+            Put(header, Text(todayDone + " / " + todayTotal + " 项完成", 13, Link, true), 0, 1);
+            var track = Surface("#DCD0ED", 3); track.Height = 6; track.Margin = new Thickness(0, 12, 0, 0);
+            var ratio = todayTotal == 0 ? 0 : (double)todayDone / todayTotal;
+            var meter = new Grid();
+            meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
+            meter.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1-ratio, GridUnitType.Star) });
+            meter.Children.Add(Surface(Link, 3));
+            track.Child = meter; stack.Children.Add(track);
+            return frame;
         }
         static Border Empty(string text, string actionLabel, Action action)
         {
-            var frame = Surface(White, 4, Ink, new Thickness(1.5)); frame.Padding = new Thickness(10, 17, 10, 17);
+            var frame = Surface(White, 10, Rule, new Thickness(1)); frame.Padding = new Thickness(10, 17, 10, 17);
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center }; frame.Child = content;
             var art = new Canvas { Width = 64, Height = 45, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false };
             art.Children.Add(Shape("M11 11 H29 L34 16 H55 V37 H11 Z", Ink, Ink, 2));
@@ -607,7 +580,8 @@ namespace Dayfold
             art.Children.Add(Shape("M8 35 L14 19 H58 L52 35 Z", Lavender, Ink, 2));
             art.Children.Add(Shape("M47 4 H52 M49.5 1.5 V6.5", null, Violet, 2)); content.Children.Add(art);
             var label = Text(text, 15, Ink, true); label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(0, 4, 0, 8); content.Children.Add(label);
-            var button = Btn(Text(actionLabel + "  →", 12, Link, true), action, actionLabel); button.Background = B("#F3EBFF"); button.BorderBrush = B("#B99AD9"); button.BorderThickness = new Thickness(1); button.Padding = new Thickness(10, 3, 10, 3); button.HorizontalAlignment = HorizontalAlignment.Center; content.Children.Add(button); return ShadowBox(frame, 2);
+            var button = ActionButton(actionLabel == "添加任务" ? "plus" : actionLabel == "清空搜索" ? "close" : "right", actionLabel, action);
+            button.HorizontalAlignment = HorizontalAlignment.Center; content.Children.Add(button); return frame;
         }
         void AddSection(Panel parent, string title, List<Entry> group)
         {
@@ -618,7 +592,7 @@ namespace Dayfold
                 label.Margin = new Thickness(0, 5, 0, 7); parent.Children.Add(label);
             }
             Paged(parent, group.Count, title ?? (view == "calendar" ? "当日安排" : "任务"), 24, delegate(Panel container, int start, int end) {
-                var frame = Surface(White, 3, "#695975", new Thickness(1.3)); frame.Margin = new Thickness(0, 0, 0, 12);
+                var frame = Surface(White, 9, Rule, new Thickness(1)); frame.Margin = new Thickness(0, 0, 0, 12);
                 var rows = new StackPanel(); frame.Child = rows;
                 for (int i = start; i < end; i++) { if (i > start) rows.Children.Add(Line(new Thickness(10, 0, 10, 0))); rows.Children.Add(TaskRow(group[i])); }
                 container.Children.Add(frame);
@@ -664,9 +638,9 @@ namespace Dayfold
             var row = Columns(28, -1, 30); row.Margin = new Thickness(9, dense ? 1 : 4, 7, dense ? 1 : 4);
             if (entry.Task != null)
             {
-                var circle = Surface(entry.Done ? Lime : White, 3, Ink, new Thickness(1.5));
+                var circle = Surface(entry.Done ? Lavender : White, 5, entry.Done ? Link : "#9B8BAE", new Thickness(1.5));
                 circle.Width = circle.Height = 18; circle.HorizontalAlignment = HorizontalAlignment.Center;
-                if (entry.Done) circle.Child = Glyph("check", Ink, 14);
+                if (entry.Done) circle.Child = Glyph("check", Link, 14);
                 row.Children.Add(Btn(circle, delegate { app.ToggleTask(entry.Task.Id); }, entry.Done ? "重新打开 " + entry.Title : "完成 " + entry.Title));
             }
             else row.Children.Add(Glyph("list", entry.Color, 18));
@@ -676,8 +650,8 @@ namespace Dayfold
             var meta = new WrapPanel { Margin = new Thickness(0, dense ? 1 : 4, 0, 0) };
             if (entry.List != null)
             {
-                var chip = Surface("#F5F1F9", 2, "#D7CDDF", new Thickness(1)); chip.Padding = new Thickness(4, 0, 5, 0); chip.Margin = new Thickness(0, 0, 8, 0);
-                var panel = new StackPanel { Orientation = Orientation.Horizontal }; var swatch = Surface(entry.Color, 1); swatch.Width = swatch.Height = 6; swatch.VerticalAlignment = VerticalAlignment.Center; panel.Children.Add(swatch);
+                var chip = Surface("#F4F1F7", 5); chip.Padding = new Thickness(5, 1, 6, 1); chip.Margin = new Thickness(0, 0, 8, 0);
+                var panel = new StackPanel { Orientation = Orientation.Horizontal }; panel.Children.Add(Dot(entry.Color, 6));
                 var tag = Text(entry.Task == null ? (entry.Due.HasValue ? "清单截止" : "清单") : entry.List.Title, 11, Soft);
                 tag.MaxWidth = 145; tag.TextWrapping = TextWrapping.Wrap; tag.TextTrimming = TextTrimming.None;
                 tag.Margin = new Thickness(4, 0, 0, 0); panel.Children.Add(tag); chip.Child = panel; meta.Children.Add(chip);
@@ -701,16 +675,16 @@ namespace Dayfold
 
         FrameworkElement BuildAside()
         {
-            var frame = Surface("#F0E9F8", 0, Rule, new Thickness(1, 0, 0, 0));
+            var frame = Surface(Rail, 0, Rule, new Thickness(1, 0, 0, 0));
             var contents = new StackPanel { Margin = new Thickness(17, 24, 17, 20) };
             frame.Child = Scroll(contents);
             contents.Children.Add(Text("日历速览", 17, Ink, true));
-            var card = Surface(White, 3, Ink, new Thickness(1.4)); card.Margin = new Thickness(0, 12, 1, 0); card.Padding = new Thickness(6, 7, 6, 6);
+            var card = Surface(White, 9, Rule, new Thickness(1)); card.Margin = new Thickness(0, 12, 1, 0); card.Padding = new Thickness(6, 7, 6, 6);
             var dates = new StackPanel(); card.Child = dates; contents.Children.Add(ShadowBox(card, 2));
             var monthBar = MonthBar(true); monthBar.Margin = new Thickness(3, 0, 1, 6); dates.Children.Add(monthBar);
             dates.Children.Add(MonthGrid(true));
             var open = Btn(Text("查看完整日历  →", 12, Link, true), delegate { Go("calendar"); }, "查看完整日历"); open.Margin = new Thickness(0, 8, 0, 0); open.Padding = new Thickness(4, 5, 4, 5); open.HorizontalAlignment = HorizontalAlignment.Left; contents.Children.Add(open);
-            contents.Children.Add(Line(new Thickness(0, 16, 0, 17), "#9682AC"));
+            contents.Children.Add(Line(new Thickness(0, 16, 0, 17)));
             contents.Children.Add(Text("即将截止", 17, Ink, true));
             var next = upcomingPreview;
             if (next.Count == 0) { var note = Text("暂无即将截止的事项", 12, Soft); note.Margin = new Thickness(0, 12, 0, 4); contents.Children.Add(note); }
@@ -726,13 +700,14 @@ namespace Dayfold
         Grid MonthBar(bool mini)
         {
             var bar = Columns(-1, mini ? 23 : 31, mini ? 23 : 31, mini ? 0 : 56);
-            bar.Children.Add(Text(month.ToString("yyyy年M月"), mini ? 13 : 20, Ink, true));
+            string period = month.ToString("yyyy年M月");
+            if (mini) bar.Children.Add(Text(period, 13, Ink, true)); else bar.Children.Add(JumpDateHeading(period, 20));
             var prev = Btn(Glyph("left", Soft, 14), delegate { ChangeMonth(-1); }, "上个月"); prev.Height = mini ? 25 : 30; Put(bar, prev, 0, 1);
             var next = Btn(Glyph("right", Soft, 14), delegate { ChangeMonth(1); }, "下个月"); Put(bar, next, 0, 2);
-            foreach (var b in new[] { prev, next }) { b.BorderBrush = B(mini ? "#C5B7D5" : Ink); b.BorderThickness = new Thickness(1); b.Background = B(White); b.Margin = new Thickness(1, 1, 1, 1); }
+            foreach (var b in new[] { prev, next }) { b.BorderBrush = B(Rule); b.BorderThickness = new Thickness(1); b.Background = B(White); b.Margin = new Thickness(1, 1, 1, 1); }
             if (!mini)
             {
-                var today = Btn(Text("今天", 12, Ink, true), delegate { SelectDate(DateTime.Today); }, "回到今天"); today.Background = B(Lavender); today.BorderThickness = new Thickness(1); today.BorderBrush = B(Ink); today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Margin = new Thickness(5, 1, 0, 1); Put(bar, today, 0, 3);
+                var today = Btn(Text("今天", 12, Link, true), delegate { SelectDate(DateTime.Today); }, "回到今天"); today.Background = B(Lavender); today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Margin = new Thickness(5, 1, 0, 1); Put(bar, today, 0, 3);
             }
             return bar;
         }
@@ -743,7 +718,7 @@ namespace Dayfold
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(mini ? 23 : 27) });
             for (int i = 0; i < 7; i++)
             {
-                var strip = Surface(mini ? "#F4EFF9" : Lavender, 0); var label = Text(Week[(firstWeekday + i) % 7], mini ? 10 : 12, Soft, true); label.HorizontalAlignment = HorizontalAlignment.Center; strip.Child = label; Put(grid, strip, 0, i);
+                var strip = Surface(mini ? White : "#F5F1FA", 0); var label = Text(Week[(firstWeekday + i) % 7], mini ? 10 : 12, Soft, true); label.HorizontalAlignment = HorizontalAlignment.Center; strip.Child = label; Put(grid, strip, 0, i);
             }
             int leadingDays = ((int)month.DayOfWeek - firstWeekday + 7) % 7;
             int days = DateTime.DaysInMonth(month.Year, month.Month);
@@ -762,18 +737,18 @@ namespace Dayfold
                     if (mini)
                     {
                         var gridlet = new Grid();
-                        if (now) { var highlight = Surface(Lime, 3, Ink, new Thickness(1)); highlight.Width = 24; highlight.Height = 23; gridlet.Children.Add(highlight); }
-                        var number = Number(d.Day.ToString(), 12, inside ? Ink : "#887A98", now); number.HorizontalAlignment = HorizontalAlignment.Center; gridlet.Children.Add(number);
+                        if (now) { var highlight = Surface(Link, 12); highlight.Width = 24; highlight.Height = 23; gridlet.Children.Add(highlight); }
+                        var number = Number(d.Day.ToString(), 12, now ? White : inside ? Ink : Muted, now); number.HorizontalAlignment = HorizontalAlignment.Center; gridlet.Children.Add(number);
                         if (daily != null && daily.Count != 0) { var dot = Dot(now ? Violet : daily[0].Color, 3); dot.VerticalAlignment = VerticalAlignment.Bottom; dot.Margin = new Thickness(0, 0, 0, 1); gridlet.Children.Add(dot); }
                         face = gridlet;
                     }
                     else
                     {
-                        var cell = Surface(chosen ? "#EDE0FD" : inside ? White : "#F2EFF5", 0, chosen ? Violet : "#CBBFD6",
+                        var cell = Surface(chosen ? "#F1EAFE" : inside ? White : Paper, 0, chosen ? "#9670D4" : Rule,
                             chosen ? new Thickness(2) : new Thickness(i == 0 ? 0 : 1, 1, 0, 0));
                         var content = new Grid { Margin = new Thickness(4, 3, 4, 2) }; content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); content.RowDefinitions.Add(new RowDefinition()); cell.Child = content;
-                        var number = Number(d.Day.ToString(), 14, inside ? Ink : Muted, true);
-                        var chip = Surface(now ? Lime : "#00000000", 2, now ? Ink : null, new Thickness(now ? 1 : 0)); chip.Width = 23; chip.Height = 21; chip.HorizontalAlignment = HorizontalAlignment.Left;
+                        var number = Number(d.Day.ToString(), 14, now ? White : chosen ? Link : inside ? Ink : Muted, true);
+                        var chip = Surface(now ? Link : "#00000000", 11); chip.Width = 24; chip.Height = 22; chip.HorizontalAlignment = HorizontalAlignment.Left;
                         number.HorizontalAlignment = HorizontalAlignment.Center; chip.Child = number; content.Children.Add(chip);
                         if (items.Count > 0)
                         {

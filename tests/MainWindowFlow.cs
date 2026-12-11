@@ -137,7 +137,32 @@ namespace Dayfold.Tests
             Check(HasText(title) && !HasText(LongTitle), "recurring course follows day navigation");
             Click("下一天"); WaitForCalendar();
             Check(!HasText(title), "recurrence count respected");
+            CheckDateJump(planner);
             Click("回到今天"); Click("月视图"); WaitForCalendar();
+        }
+
+        static void CheckDateJump(Planner planner)
+        {
+            DateTime target = new DateTime(2032, 2, 29);
+            foreach (var mode in new[] { "日", "周", "月" })
+            {
+                Click(mode + "视图"); WaitForCalendar();
+                Click("跳转到日期");
+                var popup = (System.Windows.Controls.Primitives.Popup)Field("dateJump");
+                var input = Walk(popup.Child).OfType<TextBox>().Single();
+                var go = Walk(popup.Child).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "前往目标日期");
+                input.Text = "2032-02-30";
+                go.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(popup.IsOpen, "invalid jump keeps the date field editable");
+                window.RefreshView();
+                Check(input.Text == "2032-02-30" && popup.IsOpen, "background refresh preserves the jump in progress");
+                input.Text = target.ToString("yyyy-MM-dd");
+                go.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(); WaitForCalendar();
+                Check(!popup.IsOpen && (DateTime)Field("selected") == target &&
+                    planner.State.Options.CalendarView == (mode == "日" ? "day" : mode == "周" ? "week" : "month"),
+                    "date jump keeps the selected calendar view");
+                target = target.AddMonths(3);
+            }
         }
 
         static void WaitForCalendar()

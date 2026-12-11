@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CKYTODO</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="main.css">
   <script defer src="model.js"></script>
   <script defer src="bridge.js"></script>
@@ -36,6 +37,13 @@
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <dialog id="sources" aria-labelledby="sources-title"></dialog>
+  <dialog id="date-jump" aria-labelledby="jump-label">
+    <form>
+      <label for="jump-value" id="jump-label">跳转到日期</label>
+      <input id="jump-value" type="date" required min="0001-01-01" max="9999-12-31">
+      <div><button type="button" data-dismiss>取消</button><button type="submit" class="primary">跳转</button></div>
+    </form>
+  </dialog>
   <div class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

@@ -21,10 +21,10 @@ namespace Dayfold
     internal sealed class DesktopWidget
     {
         const int CardWidth = 326;
-        static readonly Brush Ink = Paint("#241637"), Dark = Paint("#302044"), Quiet = Paint("#685A76"),
-            Purple = Paint("#A882FF"), Link = Paint("#573394"), Lavender = Paint("#E4D7FC"), Lime = Paint("#DCFA86"),
-            Paper = Paint("#F7F3FF"), White = Paint("#FFFCFF"), Rule = Paint("#D7CBE6"),
-            Overdue = Paint("#972C57"), UrgentFill = Paint("#FFDBE6");
+        static readonly Brush Ink = Paint("#30253E"), Dark = Paint("#342747"), Quiet = Paint("#645A72"),
+            Purple = Paint(Brand.Accent), Link = Paint("#624094"), Lavender = Paint("#EEE6FC"), Lime = Paint("#CFE9A7"),
+            Paper = Paint("#F8F6FC"), White = Brushes.White, Rule = Paint("#DDD6E8"),
+            Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
         readonly Planner app;
         readonly DispatcherTimer timer;
@@ -217,7 +217,7 @@ namespace Dayfold
                         return;
                     }
                     source.SizeToContent = SizeToContent.Manual;
-                    source.CompositionTarget.BackgroundColor = Color.FromRgb(36, 22, 55);
+                    source.CompositionTarget.BackgroundColor = Color.FromRgb(221, 214, 232);
                     timer.Interval = TimeSpan.FromSeconds(ownedPopup ? 0.8 : 3);
                     RefreshView();
                 }
@@ -423,11 +423,10 @@ namespace Dayfold
             DockPanel.SetDock(agendaHeading, Dock.Top);
             stack.Children.Add(agendaHeading);
             var section = new DockPanel { Margin = new Thickness(14, 11, 15, 5) };
-            var tally = Label(entries.Count.ToString("D2", Chinese), 12, Ink, FontWeights.Bold);
+            var tally = Label(entries.Count.ToString("D2", Chinese), 12, Link, FontWeights.SemiBold);
             tally.TextAlignment = TextAlignment.Center;
-            var counter = new Border { Child = tally, Background = Lavender, BorderBrush = Ink,
-                BorderThickness = new Thickness(1), Padding = new Thickness(5, 0, 5, 0),
-                CornerRadius = new CornerRadius(2), MinWidth = 29 };
+            var counter = new Border { Child = tally, Background = Lavender,
+                Padding = new Thickness(6, 1, 6, 1), CornerRadius = new CornerRadius(8), MinWidth = 23 };
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
             section.Children.Add(Label(entries.Heading, 15, Ink, FontWeights.Bold));
@@ -450,23 +449,21 @@ namespace Dayfold
             openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
                 "查看全部 " + entries.Count + " 项   ↗" : "打开 CKYTODO   ↗";
             openButton = ActionButton(openCaption, "打开 CKYTODO 主窗口", app.ShowMain, Ink);
-            openButton.Background = Purple;
+            openButton.Background = Lavender;
             openButton.FontSize = 12;
             openButton.FontWeight = FontWeights.Bold;
             openButton.Margin = new Thickness(8, 5, 2, 5);
             openButton.HorizontalAlignment = HorizontalAlignment.Left;
             foot.Children.Add(openButton);
-            var footer = new Border { Child = foot, BorderBrush = Ink, BorderThickness = new Thickness(0, 1, 0, 0) };
+            var footer = new Border { Child = foot, BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0) };
             DockPanel.SetDock(footer, Dock.Bottom);
             stack.Children.Add(footer);
             double scrollOffset = agendaScroll == null ? 0 : agendaScroll.VerticalOffset;
             agendaScroll = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
             stack.Children.Add(agendaScroll);
-            var face = new Border { Background = White, BorderBrush = Ink,
-                BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Child = stack };
-            card = new Border { Width = CardWidth, Background = Ink, Padding = new Thickness(0, 0, 3, 3),
-                CornerRadius = new CornerRadius(4), Child = face,
+            card = new Border { Width = CardWidth, Background = White, BorderBrush = Rule, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Child = stack,
                 UseLayoutRounding = true, SnapsToDevicePixels = true };
             card.Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
             TextOptions.SetTextFormattingMode(card, TextFormattingMode.Display);
@@ -521,7 +518,7 @@ namespace Dayfold
             date.Children.Add(caption);
             lower.Children.Add(date);
             inner.Children.Add(lower);
-            var header = new Border { Background = Dark, CornerRadius = new CornerRadius(2, 2, 0, 0),
+            var header = new Border { Background = Dark, CornerRadius = new CornerRadius(7, 7, 0, 0),
                 Child = inner, Cursor = Cursors.SizeAll, ToolTip = "拖动日期区域移动小组件" };
             header.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -619,8 +616,8 @@ namespace Dayfold
         UIElement BuildRow(Entry entry, DateTime now)
         {
             var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
-            var mark = new Border { Width = 17, Height = 17, BorderThickness = new Thickness(1.5),
-                CornerRadius = new CornerRadius(2), Background = entry.IsList ? Lavender : White, BorderBrush = Ink };
+            var mark = new Border { Width = 17, Height = 17, BorderThickness = new Thickness(1.3),
+                CornerRadius = new CornerRadius(entry.IsList ? 4 : 9), Background = entry.IsList ? Lavender : White, BorderBrush = Quiet };
             if (entry.IsList)
                 mark.Child = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
             var toggle = ActionButton("", entry.IsList ? "编辑清单" : "完成任务", delegate
@@ -647,11 +644,10 @@ namespace Dayfold
             if (entry.Priority > 0)
             {
                 var badge = new Border { Background = entry.Priority >= 2 ? UrgentFill : Lavender,
-                    BorderBrush = entry.Priority >= 2 ? Overdue : Purple, BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(2), Padding = new Thickness(4, 0, 4, 1),
+                    CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 1, 5, 1),
                     Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     Child = Label(entry.Priority >= 2 ? "紧急" : "重要", 10.5,
-                        entry.Priority >= 2 ? Overdue : Ink, FontWeights.Bold) };
+                        entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold) };
                 DockPanel.SetDock(badge, Dock.Right);
                 titleLine.Children.Add(badge);
             }
@@ -670,7 +666,7 @@ namespace Dayfold
             }
             DockPanel.SetDock(when, Dock.Left);
             meta.Children.Add(when);
-            var dot = new Border { Width = 5, Height = 5, Background = ListBrush(entry.Color),
+            var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = ListBrush(entry.Color),
                 Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(dot, Dock.Left);
             meta.Children.Add(dot);
@@ -726,7 +722,7 @@ namespace Dayfold
                 Cursor = Cursors.Hand, Focusable = false, IsTabStop = false };
             var chrome = new FrameworkElementFactory(typeof(Border));
             chrome.Name = "ButtonSurface";
-            chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
             chrome.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
                 { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
             var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -751,18 +747,16 @@ namespace Dayfold
         Thumb ResizeHandle()
         {
             var thumb = new Thumb { Width = 28, Height = 26, Margin = new Thickness(2, 5, 5, 4),
-                Cursor = Cursors.SizeNWSE, Focusable = false, IsTabStop = false, Background = Lavender,
+                Cursor = Cursors.SizeNWSE, Focusable = false, IsTabStop = false, Background = Brushes.Transparent,
                 ToolTip = "拖动调整小组件宽高" };
             System.Windows.Automation.AutomationProperties.SetName(thumb, "调整小组件大小");
             var face = new FrameworkElementFactory(typeof(Border), "Grip");
-            face.SetValue(Border.BackgroundProperty, Lavender);
-            face.SetValue(Border.BorderBrushProperty, Ink);
-            face.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            face.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
+            face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            face.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
             var lines = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
             lines.SetValue(System.Windows.Shapes.Path.DataProperty,
                 Geometry.Parse("M 2,14 L 14,2 M 7,15 L 15,7 M 12,16 L 16,12"));
-            lines.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Ink);
+            lines.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Quiet);
             lines.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.7);
             lines.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             lines.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);

@@ -30,7 +30,17 @@
     }
     function dueFields(obj) {
         return pair(input("field-date","截止日期",obj.due?.slice(0,10)||"","date",'min="0001-01-01" max="9999-12-31"'),input("field-time","截止时间",M.timed(obj)?obj.due?.slice(11,16)||"":"","time",'step="60"'))+
-            '<div class="quick-dates"><button type="button" data-day="today">今天</button><button type="button" data-day="tomorrow">明天</button><button type="button" data-day="clear">清除日期和时间</button></div>';
+            '<div class="quick-dates" role="group" aria-label="快捷截止日期"><button type="button" data-day="today">今天</button><button type="button" data-day="tomorrow">明天</button><button type="button" data-day="clear" aria-label="清除日期和时间">清除</button></div>';
+    }
+    function updateQuickDates() {
+        const date=$("#field-date"), today=new Date(), next=new Date();
+        if(!date)return;
+        next.setDate(today.getDate()+1);
+        const values={today:V.dayKey(today),tomorrow:V.dayKey(next)};
+        sheet.querySelectorAll("[data-day]").forEach(b=>{
+            if(b.dataset.day==="clear")b.disabled=!date.value && !$("#field-time").value;
+            else b.setAttribute("aria-pressed",String(date.value===values[b.dataset.day]));
+        });
     }
     function getDeadline(old) {
         const day=$("#field-date").value,time=$("#field-time").value;
@@ -78,6 +88,7 @@
             field("备注",`<textarea id="task-notes" rows="2">${esc(draft.notes)}</textarea>`)+
             `<h3>子步骤</h3><div id="step-pages"></div><div id="steps"></div><button type="button" data-step class="linkbtn">＋ 添加子步骤</button>`;
         show(existing?"编辑任务":"新建任务",body,buttons(!!existing,existing?"保存任务":"创建任务"),"#task-title");
+        updateQuickDates();
         steps=draft.steps.map(s=>({...s}));stepPage=0;drawSteps();
         let reminderTouched=!!existing;
         $("#task-reminder").addEventListener("change",()=>reminderTouched=true);
@@ -111,6 +122,7 @@
         show(existing?"编辑清单":"新建清单",input("list-title","清单名称",draft.title,"text","required")+
             input("list-color","清单颜色",V.color(draft.color),"color")+dueFields(draft),
             buttons(!!existing&&id!=="inbox",existing?"保存清单":"创建清单"),"#list-title");
+        updateQuickDates();
         save=()=> {
             const patch={title:required("#list-title","清单名称"),color:$("#list-color").value,...getDeadline(draft)};
             return H.change(s=>{
@@ -195,6 +207,7 @@
         settingsFocus=key;
         runSetting(()=>key==="login"?H.command("setLogin",{enabled:value}):H.change(s=>{if(key==="widgetVisible")s.widgetVisible=value;else s.options[key]=value;}));
     });
+    sheet.addEventListener("input",e=>{if(e.target.id==="field-date" || e.target.id==="field-time")updateQuickDates();});
     sheet.addEventListener("click",e=>{
         const el=e.target.closest("button");if(!el||saving)return;
         if(el.hasAttribute("data-close"))closeSheet();
@@ -205,6 +218,7 @@
             $("#field-date").value=el.dataset.day==="clear"?"":V.dayKey(date);
             if(el.dataset.day==="clear")$("#field-time").value="";
             $("#field-date").dispatchEvent(new Event("change"));
+            updateQuickDates();
         }
         else if(el.hasAttribute("data-step"))appendStep();
         else if(el.hasAttribute("data-step-page")){readSteps();stepPage+=Number(el.dataset.stepPage);drawSteps();}

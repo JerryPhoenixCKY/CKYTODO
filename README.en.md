@@ -36,7 +36,7 @@ Each task belongs to one list. Give lists a name and color, then add notes, tags
 
 ### Import a timetable or subscribe to a calendar
 
-Open **日历** (Calendar), then **日程来源** (Calendar Sources). Both Windows and Mac read the iCalendar event format. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
+Open **日历** (Calendar) and click **导入课表** (Import Timetable) to choose an `.ics` file. The adjacent **日程来源** (Calendar Sources) button lets you add or refresh a subscription. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
 
 | What you have | How to use it |
 | --- | --- |
@@ -71,7 +71,11 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 ## Interface design
 
-A dark purple sidebar frames a pale workspace. The **`#A882FF`** accent marks the New Task button and the selected calendar date. Lime highlights today, while berry-colored text and explicit labels identify overdue or urgent items. Each list’s color carries from the month grid into the daily agenda. A check mark on a calendar forms the app icon. Dark outlines and hard-edged shadows on the cards and buttons complement the Lemi pixel typeface.
+A plum sidebar holds navigation, and white cards group tasks on a pale lavender workspace. The `#A882FF` accent highlights primary actions. Task titles appear above their list and deadline. A compact progress bar shows how many of today's tasks you have completed. The editors, settings and desktop widget use the same spacing, fine borders and Lemi pixel typeface.
+
+![Today view showing a progress bar, tasks grouped by status, a compact calendar and upcoming deadlines.](docs/screenshots/today.png)
+
+Switch between Month, Week and Day with the calendar's segmented control. Click the period heading to jump to a date without leaving that view. In task and list editors, Today and Tomorrow indicate the current selection. Changing the date preserves any time you entered.
 
 | When you use the app | How the layout adapts |
 | --- | --- |
@@ -101,7 +105,7 @@ The title field takes focus when you create a task. With a Chinese input method,
 
 Text size defaults to 100% and applies to the main window, editors, Settings, and widget. Widget dimensions use Windows device-independent pixels (DIPs). In **桌面与启动** (Desktop and Startup), choose **恢复自动大小** (Restore Automatic Size) to let the card fit its contents again.
 
-<img src="docs/screenshots/settings.png" alt="Workspace settings in CKYTODO 1.6.0, including text size, startup view, task sorting, and calendar options." width="560">
+<img src="docs/screenshots/settings.png" alt="Workspace settings grouped by main window and calendar, including text size, startup view and task sorting." width="560">
 
 ## Development history
 
@@ -116,6 +120,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 4, 2026 | [v1.6.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0) | Fixed rendering on high-DPI displays and when moving between screens with different scaling. Improved narrow layouts at 150% text size. Switching views and calendar months reuses task and date indexes, and the widget keeps its existing controls when its contents stay the same. |
 | Dec 11, 2026 | [v1.6.0 for Mac](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.6.0-mac.1) | Released one disk image for Apple silicon and Intel Macs. Added Windows-compatible backups, menu bar commands, a desktop-level widget, system notifications, and support for the macOS dark appearance. |
 | Dec 11, 2026 | [v1.7.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.7.0) | Shipped timetable imports, calendar subscriptions, and month, week and day views on both platforms. Calendar sources and the selected view travel with backups. |
+| Dec 11, 2026 | [v1.8.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.8.0) | Redesigned Today, editors, settings and the desktop widget. Added direct timetable import and date navigation from the calendar toolbar and period heading. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

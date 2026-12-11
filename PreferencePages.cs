@@ -26,7 +26,9 @@ namespace Dayfold
             syncWidgetSize = null;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
-                tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
+                tab.Background = i == selected ? DialogTheme.Lavender : Brushes.Transparent;
+                tab.Foreground = i == selected ? DialogTheme.Link : DialogTheme.Muted;
+                tab.BorderBrush = i == selected ? DialogTheme.Purple : Brushes.Transparent;
                 tab.FontWeight = i == selected ? FontWeights.Bold : FontWeights.Normal;
                 AutomationProperties.SetItemStatus(tab, i == selected ? "当前页" : "");
             }
@@ -85,7 +87,7 @@ namespace Dayfold
             });
             reset.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetName(reset, "恢复自动大小");
-            body.Children.Add(reset);
+            group.Children.Add(reset);
             var rows = Enumerable.Range(1, 10).ToArray();
             Choice("最多显示事项", "", rows, rows.Select(n => n + " 项").ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
             Choice("显示日期范围", "接下来 7 天包含今天。", new[] { "all", "today", "week" }, new[] { "全部日期", "仅今天", "接下来 7 天" },
@@ -117,7 +119,7 @@ namespace Dayfold
             caption.Children.Add(new TextBlock { Text = label, Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
             if (!String.IsNullOrEmpty(help)) caption.Children.Add(new TextBlock { Text = help, Foreground = DialogTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             var box = new ComboBox { ItemsSource = labels, Height = 34, VerticalAlignment = VerticalAlignment.Center,
-                Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem"), Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.Line };
+                Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem"), Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine };
             box.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
             VirtualizingPanel.SetIsVirtualizing(box, true);
             VirtualizingPanel.SetVirtualizationMode(box, VirtualizationMode.Recycling);
@@ -148,7 +150,7 @@ namespace Dayfold
                 if (!Object.Equals(value, read(app.State.Options)) && app.UpdateOptions(o => write(o, value))) Report("更改已保存");
                 sync();
             };
-            row.Children.Add(caption); Grid.SetColumn(box, 1); row.Children.Add(box); body.Children.Add(row);
+            row.Children.Add(caption); Grid.SetColumn(box, 1); row.Children.Add(box); group.Children.Add(row);
             bool stacked = false;
             row.SizeChanged += delegate {
                 bool narrow = row.ActualWidth < 310;

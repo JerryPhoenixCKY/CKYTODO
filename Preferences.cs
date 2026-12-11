@@ -16,9 +16,10 @@ namespace Dayfold
     public sealed partial class Preferences : Window
     {
         readonly Planner app;
-        readonly StackPanel body = new StackPanel { Margin = new Thickness(24, 16, 24, 18) };
+        readonly StackPanel body = new StackPanel { Margin = new Thickness(22, 8, 22, 18) };
+        StackPanel group;
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
-        readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(22, 12, 14, 4) };
+        readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(18, 8, 14, 4) };
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Action syncWidgetSize;
         Size workArea;
@@ -38,7 +39,8 @@ namespace Dayfold
             var layout = new DockPanel { Background = DialogTheme.Canvas };
             var header = DialogTheme.Header("设置", "\uE713");
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
-            DockPanel.SetDock(sections, Dock.Top); layout.Children.Add(sections);
+            var tabBar = new Border { Child = sections, Background = Brushes.White, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+            DockPanel.SetDock(tabBar, Dock.Top); layout.Children.Add(tabBar);
             var footer = new DockPanel { Margin = new Thickness(24, 12, 24, 14) };
             var footerBox = new Border { Child = footer, Background = Brushes.White, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
             DockPanel.SetDock(footerBox, Dock.Bottom); layout.Children.Add(footerBox);
@@ -99,17 +101,17 @@ namespace Dayfold
         void Data()
         {
             Heading("本地备份");
-            Detail("备份包括任务、子步骤、清单、提醒和显示偏好。恢复时会先保存当前数据的副本。");
+            Detail("备份包括任务、清单、日程、订阅链接和设置。恢复前会保留当前数据的副本。");
             var actions = new WrapPanel();
             actions.Children.Add(Button("导出备份", Export));
             actions.Children.Add(Button("恢复备份", Import));
             actions.Children.Add(Button("数据文件夹", Folder));
-            body.Children.Add(actions);
+            group.Children.Add(actions);
             Heading("界面字体");
             Detail("可选择本机的乐米像素体 TTF 文件。导入后，从托盘退出并重新打开 CKYTODO 即可使用。未安装乐米像素体时会使用系统字体。");
             var fonts = new WrapPanel();
             fonts.Children.Add(Button("导入乐米像素体", ImportFont));
-            body.Children.Add(fonts);
+            group.Children.Add(fonts);
         }
 
         void ImportFont()
@@ -129,22 +131,22 @@ namespace Dayfold
             if (!String.IsNullOrEmpty(description)) labels.Children.Add(new TextBlock { Text = description, Foreground = DialogTheme.Muted, FontSize = 12, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap });
             check.Content = labels;
             check.Style = DialogTheme.Style("Setting");
-            check.Margin = new Thickness(0, 0, 0, 7);
+            check.Margin = new Thickness(0, 0, 0, 2);
             AutomationProperties.SetName(check, name);
             AutomationProperties.SetHelpText(check, description);
-            body.Children.Add(check);
+            group.Children.Add(check);
         }
         void Heading(string text)
         {
-            var line = new DockPanel { Margin = new Thickness(0, 5, 0, 9) };
-            var rule = new Border { Width = 4, Background = DialogTheme.Purple, Margin = new Thickness(0, 2, 8, 2) };
-            DockPanel.SetDock(rule, Dock.Left); line.Children.Add(rule);
-            line.Children.Add(new TextBlock { Text = text, Foreground = DialogTheme.Ink, FontSize = 17, FontWeight = FontWeights.Bold });
-            body.Children.Add(line);
+            body.Children.Add(new TextBlock { Text = text, Foreground = DialogTheme.Ink, FontSize = 16, FontWeight = FontWeights.Bold,
+                Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8) });
+            group = new StackPanel();
+            body.Children.Add(new Border { Child = group, Background = Brushes.White, BorderBrush = DialogTheme.Line,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 6) });
         }
         void Detail(string text)
         {
-            body.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = DialogTheme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 11) });
+            group.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = DialogTheme.Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 11) });
         }
         static Button Button(string text, Action click)
         {

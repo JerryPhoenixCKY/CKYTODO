@@ -140,20 +140,27 @@
         let cells="", weekdays="";
         for(let i=0;i<7;i++) weekdays+=`<span class="weekday">${"日一二三四五六"[(i+start)%7]}</span>`;
         const offset=(dow-start+7)%7;
-        for(let i=0;i<42;i++) {
+        const lastDay=new Date(first+"T12:00:00");lastDay.setMonth(lastDay.getMonth()+1,0);
+        const cellsInView=mini?42:7*Math.ceil((offset+lastDay.getDate())/7);
+        for(let i=0;i<cellsInView;i++) {
             const key=shift(first,i-offset);
             if(!key){ cells+="<span></span>"; continue; }
             const day=calendarEntries(key), entry=day[0];
-            cells+=`<button type="button" class="day ${key===selected&&!mini?"selected":""} ${key.slice(0,7)!==month?"out":""} ${key===dayKey()?"now":""} ${day.length?"mark":""}" data-date="${key}" aria-label="${key}，${day.length} 项安排"><b class="digit">${Number(key.slice(8))}</b>`+
+            const current=key===dayKey(), chosen=key===selected;
+            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}，${day.length} 项安排"><b class="digit">${Number(key.slice(8))}</b>`+
                 (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?"清单 · ":""}${esc(entry.obj.title)}</span>`:"")+
                 (!mini && day.length>1?`<span class="more-events">+${day.length-1} 项</span>`:"")+"</button>";
         }
-        return `<div class="monthbar"><h${mini?"3":"2"}>${Number(month.slice(0,4))}年${Number(month.slice(5))}月</h${mini?"3":"2"}>`+
+        const title=Number(month.slice(0,4))+"年"+Number(month.slice(5))+"月";
+        return `<div class="monthbar">${mini?"<h3>"+title+"</h3>":periodHeading(title)}`+
             `<button data-month="-1" aria-label="上个月" ${month==="0001-01"?"disabled":""}>‹</button><button data-month="1" aria-label="下个月" ${month==="9999-12"?"disabled":""}>›</button>${button("calendarToday","今天")}</div>`+
             `<div class="monthgrid ${mini?"mini":""}">${weekdays}${cells}</div>`;
     }
-    function railItem(e,clock) {
-        return `<button type="button" class="rail-card" data-edit="${e.type}" data-id="${esc(e.obj.id)}" style="--dot:${color(e.list?.color)}"><small>${e.type==="list"?"清单截止":"任务截止"}</small><b>${esc(e.obj.title)}</b><small>${dueLabel(e.obj,clock)}${e.type==="task"?" · "+esc(e.list?.title):""}</small></button>`;
+    function railItem(e,clock,agenda=false) {
+        const kind=e.type==="list"?"清单截止":"任务截止", list=e.type==="task"?esc(e.list?.title):"";
+        const when=M.timed(e.obj)?e.obj.due.slice(11,16):"全天";
+        const detail=agenda?list:dueLabel(e.obj,clock)+(list?" · "+list:"");
+        return `<button type="button" class="rail-card" data-edit="${e.type}" data-id="${esc(e.obj.id)}" style="--dot:${color(e.list?.color)}"><small>${agenda?when+" · ":""}${kind}</small><b>${esc(e.obj.title)}</b>${detail?"<small>"+detail+"</small>":""}</button>`;
     }
     function eventTime(event) {
         if(event.allDay) return "全天";
@@ -163,22 +170,35 @@
         return niceDay(start.slice(0,10))+" "+start.slice(11,16)+" – "+niceDay(end.slice(0,10))+" "+end.slice(11,16);
     }
     function scheduleRow(entry,clock) {
-        if(entry.type!=="event")return railItem(entry,clock);
+        if(entry.type!=="event")return railItem(entry,clock,true);
         const event=entry.obj;
-        return `<details class="rail-card schedule-card"><summary><small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
+        const occurrence=esc(JSON.stringify([entry.source.id,+event.start,event.title,event.location]));
+        return `<details class="rail-card schedule-card" data-occurrence="${occurrence}"><summary><small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
             (event.location?`<small>${esc(event.location)}</small>`:"")+`</summary><p class="sub">${esc(entry.source.name)}</p>`+
             (event.description?`<p class="event-description">${esc(event.description)}</p>`:"")+`</details>`;
     }
     function agenda(clock) {
         const rows=calendarEntries(selected), pages=Math.ceil(rows.length/perPage);
         page=Math.max(0,Math.min(page,pages-1));
-        return `<div class="section-heading"><b>${niceDay(selected)} · 星期${"日一二三四五六"[new Date(selected+"T12:00:00").getDay()]}</b>${button("newTask","＋ 新建任务","linkbtn")}</div>`+
+        return `<div class="section-heading"><b>${niceDay(selected)} · 星期${"日一二三四五六"[new Date(selected+"T12:00:00").getDay()]}</b><button type="button" data-action="newTask" class="day-add" aria-label="为这一天新建任务" title="为这一天新建任务">＋</button></div>`+
             (rows.slice(page*perPage,(page+1)*perPage).map(e=>scheduleRow(e,clock)).join("")||`<p class="sub">当天没有日程或截止事项</p>`)+pager("page",page,pages);
     }
     function calendarNavigation(mode,start) {
         const count=mode==="week"?7:1, last=shift(start,count-1)||"9999-12-31";
-        const title=mode==="week"?`${start} — ${last}`:selected;
-        return `<div class="monthbar"><h2>${title}</h2><button data-period="-1" aria-label="上一${mode==="week"?"周":"天"}" ${shift(selected,-count)?"":"disabled"}>‹</button><button data-period="1" aria-label="下一${mode==="week"?"周":"天"}" ${shift(selected,count)?"":"disabled"}>›</button>${button("calendarToday","今天")}</div>`;
+        const full=key=>Number(key.slice(0,4))+"年"+niceDay(key);
+        const title=mode==="week"?full(start)+" – "+(last.slice(0,4)===start.slice(0,4)?niceDay(last):full(last)):full(selected);
+        return `<div class="monthbar">${periodHeading(title)}<button data-period="-1" aria-label="上一${mode==="week"?"周":"天"}" ${shift(selected,-count)?"":"disabled"}>‹</button><button data-period="1" aria-label="下一${mode==="week"?"周":"天"}" ${shift(selected,count)?"":"disabled"}>›</button>${button("calendarToday","今天")}</div>`;
+    }
+    function periodHeading(title) {
+        return `<h2><button type="button" data-action="jumpDate" title="跳转到日期" aria-label="${title}，跳转到日期" aria-haspopup="dialog" aria-controls="date-jump">${title}<span aria-hidden="true"></span></button></h2>`;
+    }
+    function positionDateJump() {
+        const pop=$("#date-jump"), button=$('[data-action="jumpDate"]');
+        if(!pop.open || !button)return;
+        const rect=button.getBoundingClientRect();
+        pop.style.left=Math.max(8,Math.min(rect.left,innerWidth-pop.offsetWidth-8))+"px";
+        const top=rect.bottom+5+pop.offsetHeight<=innerHeight-8?rect.bottom+5:rect.top-pop.offsetHeight-5;
+        pop.style.top=Math.max(8,Math.min(top,innerHeight-pop.offsetHeight-8))+"px";
     }
     function weekGrid(start) {
         let body="";
@@ -200,7 +220,7 @@
         const mode=state.options.calendarView||"month", start=startOfWeek(selected);
         const modes=[["month","月"],["week","周"],["day","日"]].map(([id,label])=>
             `<button data-calendar-view="${id}" aria-pressed="${id===mode}">${label}</button>`).join("");
-        const heading=`<div class="heading"><h1>日历</h1>${button("scheduleSources","日程来源…")}</div><div class="calendar-modes" role="group" aria-label="日历视图">${modes}</div>`;
+        const heading=`<div class="heading"><h1>日历</h1><div class="calendar-actions">${button("importSchedule","导入课表","accent-action")}${button("scheduleSources","日程来源")}</div></div><div class="calendar-modes" role="group" aria-label="日历视图">${modes}</div>`;
         const main=mode==="month"?grid():calendarNavigation(mode,start)+(mode==="week"?weekGrid(start):agenda(clock));
         const side=mode==="day"?`<h2>选择日期</h2>${grid(true)}`:`<h2>当日安排</h2>${agenda(clock)}`;
         queueMicrotask(()=>CKSchedules.refreshStale());
@@ -227,13 +247,13 @@
         for(const g of groups) {
             if(skip>=g.rows.length){skip-=g.rows.length;continue;}
             const segment=g.rows.slice(skip,skip+remaining);skip=0;remaining-=segment.length;
-            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${g.name} · ${g.rows.length}</h3>${segment.map(e=>taskRow(e,clock)).join("")}</section>`;
+            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${g.name}<span>${g.rows.length}</span></h3><div class="task-rows">${segment.map(e=>taskRow(e,clock)).join("")}</div></section>`;
             if(!remaining)break;
         }
         const list=data.lists.get(listId), title = q?"搜索结果":view==="list"?list?.title:titles[view];
         const sub=q?`${matches.length} 项匹配`:!q && view==="list" && list?.due?`清单截止 · ${dueLabel(list,clock)}`:`${matches.length} 项${view==="all"?"任务":"事项"}`;
         let progress="";
-        if(view==="today" && !q) {
+        if(view==="today" && !q && matches.length) {
             const dueToday=data.dated.get(today)?.filter(e=>e.type==="task")||[], done=dueToday.filter(e=>e.obj.done).length;
             progress=`<div class="progress-card"><div class="section-heading"><h2>今日进度</h2><small>${done} / ${dueToday.length}</small></div><progress aria-label="今日进度" value="${done}" max="${Math.max(1,dueToday.length)}"></progress></div>`;
         }
@@ -251,14 +271,31 @@
             `<aside class="rail task-rail"><h2>日历速览</h2>${grid(true)}<section class="aside-sect"><h2>即将截止</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||'<p class="sub">暂无即将截止的事项</p>'}</section></aside>`;
     }
     function render() {
-        if(!state || $("#sheet").open)return;
+        if(!state || $("#sheet").open || $("#date-jump").open)return;
         const c=nowISO();
         const q=$("#query").value.trim();
         if(view==="list"&&!data.lists.has(listId)){view="all";listId="";}
         const pane=$(".pane")?.scrollTop||0,rail=$(".rail")?.scrollTop||0;
+        // Publishing a change or ticking the clock replaces the visible rows.
+        // Keep keyboard navigation and any expanded occurrence on the same item.
+        const focused=document.activeElement, area=focused?.closest(".pane,.rail,#navigation");
+        let focusSelector="";
+        if(area) {
+            const scope=area.id?"#navigation":area.classList.contains("pane")?".pane":".rail";
+            const keyed=focused.closest("[data-occurrence]");
+            if(keyed && focused.tagName==="SUMMARY")focusSelector=scope+' details[data-occurrence="'+CSS.escape(keyed.dataset.occurrence)+'"] summary';
+            else if(focused.id)focusSelector="#"+CSS.escape(focused.id);
+            else {
+                const attrs=Array.from(focused.attributes).filter(a=>a.name.startsWith("data-"));
+                if(attrs.length)focusSelector=scope+" "+focused.localName+attrs.map(a=>"["+a.name+'="'+CSS.escape(a.value)+'"]').join("");
+            }
+        }
+        const expanded=new Set(Array.from(document.querySelectorAll("details[data-occurrence][open]"),el=>el.dataset.occurrence));
         $("#page").innerHTML=view==="calendar"&&!q?calendar(c):taskPage(c,q);
-        $(".pane").scrollTop=pane; $(".rail").scrollTop=rail;
         renderNav(c);lastRenderedMinute=c.slice(0,16);
+        if(expanded.size)document.querySelectorAll("details[data-occurrence]").forEach(el=>{el.open=expanded.has(el.dataset.occurrence);});
+        $(".pane").scrollTop=pane; $(".rail").scrollTop=rail;
+        if(focusSelector)$(focusSelector)?.focus({preventScroll:true});
     }
     function queueRender() {
         if(!renderHandle) renderHandle=requestAnimationFrame(()=>{renderHandle=0;render();});
@@ -273,7 +310,7 @@
     }
     function action(name,payload) {
         if(!state){pendingAction=[name,payload];return;}
-        if($("#sheet").open || $("#sources").open)return;
+        if($("#sheet").open || $("#sources").open || $("#date-jump").open)return;
         const id=typeof payload==="string"?payload:payload?.id;
         switch(name){
         case "newTask": window.CKEditors.task(null,view==="list"&&!payload?.day&&!payload?.date?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;
@@ -285,6 +322,10 @@
         case "clear":$("#query").value="";page=0;render();break;
         case "today":selected=dayKey();month=selected.slice(0,7);jump("today");break;
         case "calendarToday":selected=dayKey();month=selected.slice(0,7);jump("calendar");break;
+        case "jumpDate":
+            $("#jump-value").value=selected;
+            $("#date-jump").showModal();positionDateJump();$("#jump-value").focus();break;
+        case "importSchedule":window.CKSchedules.importFile();break;
         case "scheduleSources":
             if(view!=="calendar" || $("#query").value)jump("calendar");
             window.CKSchedules.open();break;
@@ -345,8 +386,23 @@
         document.addEventListener("dragend",reset);
     }
     function start() {
+        const pop=$("#date-jump");
+        pop.querySelector("form").addEventListener("submit",e=>{
+            e.preventDefault();
+            const field=$("#jump-value");
+            if(!field.reportValidity())return;
+            selected=field.value; month=selected.slice(0,7);page=0;pop.close();
+        });
+        pop.querySelector("[data-dismiss]").onclick=()=>pop.close();
+        pop.addEventListener("click",e=>{
+            if(e.target!==pop)return;
+            const r=pop.getBoundingClientRect();
+            if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)pop.close();
+        });
+        pop.addEventListener("close",()=>{render();$('[data-action="jumpDate"]')?.focus({preventScroll:true});});
+        window.addEventListener("resize",positionDateJump);
         document.addEventListener("click",e=>{
-            if(!state||e.target.closest("#sheet,#sources"))return;
+            if(!state||e.target.closest("#sheet,#sources,#date-jump"))return;
             const item=e.target.closest("button,input");if(!item)return;
             const d=item.dataset;
             if(d.group){jump(d.group==="view"?d.id:"list",d.group==="list"?d.id:null);return;}
@@ -368,7 +424,7 @@
         $("#page").addEventListener("change",e=>{if(e.target.id==="sort"){sort=e.target.value;page=0;render();}});
         $("#sheet").addEventListener("close",render);
         document.addEventListener("keydown",e=>{
-            if(e.isComposing || e.keyCode===229 || $("#sheet").open || $("#sources").open)return;
+            if(e.isComposing || e.keyCode===229 || $("#sheet").open || $("#sources").open || pop.open)return;
             if(e.key==="Escape"){if($(".shell").classList.contains("drawer-open"))drawer(false);else if($("#query").value)action("clear");return;}
             if(!e.metaKey || e.altKey || e.ctrlKey)return;
             const key=e.key.toLowerCase();

@@ -38,6 +38,8 @@
         field.classList.toggle("danger", failed);
     }
     function drawSources() {
+        const direct=document.querySelector('[data-action="importSchedule"]');
+        if(direct)direct.disabled=working;
         if (!dialog().open) return;
         const {esc} = window.CKView;
         const rows = sources().map(source => {
@@ -98,9 +100,14 @@
         try {
             if (await job()) { setStatus(message); window.CKView.toast(message); }
             else setStatus("");
-        } catch (error) { setStatus(error.message || "无法导入日程。", true); }
+        } catch (error) {
+            const message=error.message || "无法导入日程。";
+            if(dialog().open)setStatus(message, true);
+            else window.CKView.toast(message);
+        }
         finally { working = false; drawSources(); }
     }
+    function importFile() { return userAction(() => load(null, ""), "已导入日程"); }
     function open() {
         const sheet = dialog();
         if (sheet.open) return;
@@ -114,7 +121,7 @@
         sheet.showModal(); drawSources();
         sheet.onclose = () => window.CKView.render();
         sheet.querySelector("[data-dismiss]").onclick = () => sheet.close();
-        control("[data-file]").onclick = () => userAction(() => load(null, ""), "已导入日程");
+        control("[data-file]").onclick = importFile;
         control("form").onsubmit = event => {
             event.preventDefault();
             userAction(async () => {
@@ -198,5 +205,5 @@
         const names = affected.slice(0,2).map(s => "「"+s.name+"」").join("、");
         return names + (affected.length>2 ? "等 " + affected.length + " 个来源" : "") + "有日程读取或刷新失败，请在日程来源中查看。";
     }
-    window.CKSchedules = {open, receive, days, refreshStale, drawSources, warning};
+    window.CKSchedules = {open, importFile, receive, days, refreshStale, drawSources, warning};
 })();

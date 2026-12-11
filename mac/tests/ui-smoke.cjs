@@ -77,8 +77,12 @@
         await main.send("Input.insertText",{text:"测试中文输入 task"});
         await main.js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,isComposing:true,bubbles:true}));');
         assert.equal(await main.js('document.querySelector("#sheet").open'),true);
-        await main.click('[data-day="tomorrow"]');await main.click('[data-day="clear"]');
+        await main.fill("#field-time","00:00");await main.click('[data-day="tomorrow"]');
+        assert.equal(await main.js('document.querySelector("[data-day=tomorrow]").getAttribute("aria-pressed")'),"true");
+        assert.equal(await main.js('document.querySelector("#field-time").value'),"00:00");
+        await main.click('[data-day="clear"]');
         assert.equal(await main.js('document.querySelector("#field-date").value'),"");
+        assert.equal(await main.js('document.querySelector("[data-day=clear]").disabled'),true);
         await main.fill("#field-date",today);await main.fill("#field-time","00:00");
         await main.fill("#task-repeat","monthly");await main.fill("#task-priority","2");await main.fill("#task-notes","会议纪要");
         await main.fill("#task-tags","review");await main.click("[data-step]");await main.fill(".step input[type=text]","第一步");
@@ -95,8 +99,13 @@
         timetable=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CKYTODO//QA//EN","BEGIN:VEVENT","UID:qacourse","DTSTAMP:20260101T000000Z",
             "DTSTART:"+stamp+"T093000","DTEND:"+stamp+"T110000","RRULE:FREQ=WEEKLY;COUNT=3","SUMMARY:实验课 <img>","LOCATION:实验室 3",
             "END:VEVENT","END:VCALENDAR"].join("\r\n");
-        await main.click('[data-action="scheduleSources"]');await main.click('#sources [data-file]');
-        await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources [data-file]").disabled');
+        await main.click('[data-action="jumpDate"]');await main.fill("#jump-value","2027-02-22");
+        await main.click('#date-jump button[type=submit]');await wait('document.querySelector(".day.selected")?.dataset.date==="2027-02-22"');
+        assert.equal(await main.js("CKHost.state.options.calendarView"),"month");
+        await main.click('[data-action="calendarToday"]');
+        await main.click('[data-action="importSchedule"]');
+        await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources").open');
+        await main.click('[data-action="scheduleSources"]');
         await main.click('#sources [data-file]');await wait('!document.querySelector("#sources [data-file]").disabled');
         assert.equal((await main.state()).scheduleSources.length,1);
         await main.fill('#feed-url',"file:///Users/private/calendar.ics");await main.click('#sources [data-subscribe]');

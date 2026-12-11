@@ -44,12 +44,26 @@ namespace Dayfold.Tests
                         Field(w, "清单名称").Text = "日历验证清单";
                         Field(w, "截止日期").Text = day.ToString("yyyy-MM-dd");
                         Field(w, "截止时间").Text = "17:45";
+                        Click(w, "明天");
+                        Check(Field(w, "截止日期").Text == day.AddDays(1).ToString("yyyy-MM-dd") &&
+                            Field(w, "截止时间").Text == "17:45" && AutomationProperties.GetItemStatus(Get<Button>(w, "明天")) == "已选",
+                            "list date shortcut preserves time and marks the selected day");
+                        Click(w, "今天");
                         Click(w, "创建清单");
                     });
                     var list = planner.State.Lists.Single(l => l.Title == "日历验证清单");
                     Check(list.Due == day.AddHours(17).AddMinutes(45), "list deadline");
                     WithDialog(delegate { planner.EditTask(null, list.Id, day); }, w => {
                         Field(w, "任务名称").Text = "独立截止的任务";
+                        Field(w, "截止时间").Text = "00:00";
+                        Click(w, "明天");
+                        Check(Field(w, "截止时间").Text == "00:00", "task date shortcut preserves explicit midnight");
+                        Click(w, "清除");
+                        Check(Field(w, "截止日期").Text == "" && Field(w, "截止时间").Text == "" && !Get<Button>(w, "清除").IsEnabled,
+                            "clearing removes date and time together");
+                        Click(w, "今天");
+                        Check(Get<Button>(w, "清除").IsEnabled && AutomationProperties.GetItemStatus(Get<Button>(w, "今天")) == "已选",
+                            "choosing today restores the clear action and marks the current choice");
                         Field(w, "截止时间").Text = "00:00";
                         Field(w, "备注").Text = "可通过备注检索";
                         Field(w, "标签").Text = "#复查";
