@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 private final class CardGrip: NSView {
-    var resize: ((NSSize) -> Void)?
+    var resize: ((NSSize, Bool) -> Void)?
     var beginResize: (() -> Void)?
     private var start = NSPoint.zero
     private var initial = NSRect.zero
@@ -30,7 +30,7 @@ private final class CardGrip: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let window = window { resize?(window.frame.size) }
+        if let window = window { resize?(window.frame.size, initial.size != window.frame.size) }
     }
 }
 
@@ -82,9 +82,10 @@ final class DesktopCard: NSPanel {
         title = "CKYTODO 小组件"
         let container = CardContainer(web)
         container.corner.beginResize = { [weak self] in self?.resizing = true }
-        container.corner.resize = { [weak self] size in
+        container.corner.resize = { [weak self] size, changed in
             guard let self = self else { return }
             self.resizing = false
+            guard changed else { return }
             self.requestedWidth = Int(size.width.rounded())
             self.requestedHeight = Int(size.height.rounded())
             resized(size)

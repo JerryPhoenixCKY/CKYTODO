@@ -28,7 +28,7 @@ for arch in arm64 x86_64; do
     "$root"/mac/native/*.swift -o "$work/CKYTODO-$arch"
 done
 xcrun lipo -create "$work/CKYTODO-arm64" "$work/CKYTODO-x86_64" -output "$contents/MacOS/CKYTODO"
-xcrun lipo -verify_arch arm64 x86_64 "$contents/MacOS/CKYTODO"
+xcrun lipo "$contents/MacOS/CKYTODO" -verify_arch arm64 x86_64
 codesign --force --options runtime --sign "${CKY_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict --deep "$app"
 # ditto replaces individual files in an existing bundle. Always publish a fresh bundle.

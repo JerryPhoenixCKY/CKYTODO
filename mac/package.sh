@@ -17,7 +17,7 @@ mkdir "$work/mount"
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/mount" "$work/$dmg"
 check_mount() {
   codesign --verify --deep --strict "$work/mount/CKYTODO.app" &&
-  xcrun lipo -verify_arch arm64 x86_64 "$work/mount/CKYTODO.app/Contents/MacOS/CKYTODO" &&
+  xcrun lipo "$work/mount/CKYTODO.app/Contents/MacOS/CKYTODO" -verify_arch arm64 x86_64 &&
   [[ "$(readlink "$work/mount/Applications")" == /Applications ]]
 }
 status=0
