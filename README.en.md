@@ -76,11 +76,11 @@ Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hou
 
 ### Desktop widget
 
-The widget sits on the desktop beneath ordinary app windows. Its squared card highlights today’s date in `#a882ff` in both the header and the mini calendar. Other days with deadlines have lighter markers. Click a task or list title to edit it. When you return to the desktop, a tinted row and a purple stripe mark the item you opened. The mark clears when the item is completed or filtered out.
+The widget sits on the desktop beneath ordinary app windows and looks like a pixel-art planner. A two-ring date tile and the mini calendar mark today in `#a882ff`. Other days with deadlines have lighter markers. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
 
 Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
 
-<img src="docs/screenshots/widget.png" alt="The squared desktop widget highlights today and the selected agenda row in purple." width="326">
+<img src="docs/screenshots/widget.png" alt="The pixel planner widget with a ring-bound date tile and a purple bookmark on the selected task." width="326">
 
 [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
 
@@ -147,6 +147,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.10.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.0) | Start a task from a calendar time slot, pick its deadline, and preview custom repeat intervals, weekdays and end conditions. |
 | Dec 12, 2026 | [v1.10.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.1) | Squared controls and distinct purple selection and focus states across task editors, settings and calendar views. |
 | Dec 12, 2026 | [v1.10.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.2) | The desktop widget adopts squared controls and highlights today and the selected task or list in the app’s signature purple. |
+| Dec 12, 2026 | [v1.10.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.3) | The desktop widget takes the form of a pixel planner with a two-ring date tile, a bookmark for the selected item and offset button shadows. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

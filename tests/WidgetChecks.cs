@@ -187,8 +187,10 @@ namespace Dayfold.Tests
             Check(GetMonitorInfo(monitor, ref work), "resize work area available");
             Check(GetDpiForMonitor(monitor, 0, out dpiX, out dpiY) == 0, "resize monitor DPI available");
             double dx = dpiX / 96.0, dy = dpiY / 96.0;
+            var firstTask = new TodoItem { Id = "size-check", ListId = "inbox", Title = "首项", Due = DateTime.Today };
             try
             {
+                planner.State.Tasks.Add(firstTask);
                 planner.State.WidgetX = work.Work.Left + 8;
                 planner.State.WidgetY = work.Work.Top + 8;
                 Run("RestorePosition");
@@ -210,7 +212,31 @@ namespace Dayfold.Tests
                 var tiny = NativeBounds();
                 Check(hit.X > tiny.Left && hit.X < tiny.Right && hit.Y > tiny.Top && hit.Y < tiny.Bottom &&
                     grip.InputHitTest(new Point(grip.ActualWidth / 2, grip.ActualHeight / 2)) != null, "minimum-size grip is reachable at 150%");
-                Check(Visuals(root).OfType<ScrollViewer>().Single().ViewportHeight > 0, "minimum-size agenda remains accessible");
+                var scroll = Visuals(root).OfType<ScrollViewer>().Single();
+                var viewport = Visuals(scroll).OfType<ScrollContentPresenter>().Single();
+                var title = Visuals(viewport).OfType<TextBlock>().Single(t => t.Text == firstTask.Title);
+                var badge = Visuals(root).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "WidgetCompactDate");
+                var date = (TextBlock)badge.Child;
+                var hide = Visuals(root).OfType<Button>().Single(b => Object.Equals(b.Content, "收起"));
+                var frame = new Rect(new Point(tiny.Left, tiny.Top), new Point(tiny.Right, tiny.Bottom));
+                Rect footerButton = ScreenBounds(hide);
+                Check(hide.IsVisible && frame.Contains(footerButton) && footerButton.Height > 1, "minimum-size footer stays on screen");
+                var aboveFooter = new Rect(frame.Left, frame.Top, frame.Width, footerButton.Top - frame.Top);
+                Rect dateBounds = ScreenBounds(date), titleBounds = ScreenBounds(title);
+                Rect visibleAgenda = Rect.Intersect(aboveFooter, ScreenBounds(viewport));
+                Check(date.IsVisible && date.Text == DateTime.Today.ToString("M月d日", System.Globalization.CultureInfo.InvariantCulture) &&
+                    dateBounds.Width > 1 && dateBounds.Height > 1 &&
+                    aboveFooter.Contains(dateBounds), "today's date is readable in the initial minimum-size frame");
+                Check(scroll.VerticalOffset == 0 && title.IsVisible && titleBounds.Width > 1 && titleBounds.Height > 1 &&
+                    visibleAgenda.Contains(titleBounds), "first task title fits in the initial viewport above the footer at 150%");
+
+                ResizeCall("BeginResize", tiny.Right, tiny.Bottom);
+                ResizeCall("PreviewResize", tiny.Right + (int)Math.Round(180 * dx), tiny.Bottom + (int)Math.Round(260 * dy));
+                NativeBounds();
+                var expandedHeader = Visuals(root).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "WidgetDateBand");
+                Check(!badge.IsVisible && expandedHeader.IsVisible && ScreenBounds(expandedHeader).Height > dateBounds.Height,
+                    "growing the live resize preview restores the full calendar header");
+                CompleteGrip(true);
                 planner.UpdateOptions(o => { o.WidgetWidthDip = 300; o.WidgetHeightDip = 250; o.FontScalePercent = 115; });
                 start = NativeBounds();
                 byte[] initialFile = File.ReadAllBytes(planner.Storage.DataFile);
@@ -284,6 +310,7 @@ namespace Dayfold.Tests
             }
             finally
             {
+                planner.State.Tasks.RemoveAll(t => t.Id == firstTask.Id);
                 planner.State.WidgetX = originalX; planner.State.WidgetY = originalY;
                 planner.UpdateOptions(o => { o.WidgetWidthDip = originalOptions.WidgetWidthDip;
                     o.WidgetHeightDip = originalOptions.WidgetHeightDip; o.FontScalePercent = originalOptions.FontScalePercent; });
@@ -474,6 +501,11 @@ namespace Dayfold.Tests
         static double ScreenWidth(FrameworkElement element)
         {
             return element.PointToScreen(new Point(element.ActualWidth, 0)).X - element.PointToScreen(new Point(0, 0)).X;
+        }
+
+        static Rect ScreenBounds(FrameworkElement element)
+        {
+            return new Rect(element.PointToScreen(new Point()), element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
         }
 
         static void VerifyIdleRefresh(Planner planner)
