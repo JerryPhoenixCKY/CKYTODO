@@ -398,20 +398,27 @@
                 style.textContent=":root, #date { font-family: Arial, sans-serif !important; }";
                 document.head.append(style);
             })()`);
-            for(const width of [265,266,280,326]){
-                await widget.send("Emulation.setDeviceMetricsOverride",{width,height:350,deviceScaleFactor:2,mobile:false});
-                await until(()=>widget.js(`innerWidth===${width} && innerHeight===350`),"widget viewport resize");
+            for(const [width,height,scale] of [[220,160,150],[220,350,150],[265,350,150],[266,350,150],[270,430,115],[280,350,150],[326,350,100],[326,350,150]]){
+                await main.js(`CKHost.change(s=>{s.options.fontScalePercent=${scale};})`);
+                await widget.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:2,mobile:false});
+                await until(()=>widget.js(`innerWidth===${width} && innerHeight===${height} && CKHost.state.options.fontScalePercent===${scale}`),"widget viewport resize");
                 const geometry=await widget.js(`(()=>{
                     const map=document.querySelector("#dots"),date=document.querySelector("#date");
                     const today=map.querySelectorAll("i:not(.skip)")[new Date().getDate()-1];
+                    const caption=document.querySelector(".date-caption");
+                    const singleLines=[...caption.children].every(el=>el.offsetHeight<=parseFloat(getComputedStyle(el).lineHeight)+1);
                     return {viewport:[innerWidth,innerHeight],font:getComputedStyle(date).font,
                         date:date.getBoundingClientRect().toJSON(),map:map.getBoundingClientRect().toJSON(),
+                        caption:caption.getBoundingClientRect().toJSON(),singleLines,
                         marker:today?.matches(".now"),markerWidth:today?.getBoundingClientRect().width};
                 })()`);
-                const {map,viewport}=geometry;
+                const {map,viewport,date,caption}=geometry, center=rect=>rect.y+rect.height/2;
                 assert.ok(map.width>0 && map.left>=0 && map.right+2<=viewport[0] && map.bottom<=viewport[1] &&
                     geometry.marker && geometry.markerWidth>0,"mini calendar or today marker clipped: "+JSON.stringify(geometry));
-                if(width===326)assert.ok(map.width>=95,"standard-width widget has an enlarged mini calendar");
+                assert.ok(date.left>=0 && date.right<caption.left && caption.right<map.left && geometry.singleLines &&
+                    Math.abs(center(date)-center(map))<1 && Math.abs(center(caption)-center(map))<1,
+                    "date, caption and month map must share a horizontal row: "+JSON.stringify(geometry));
+                if(width===326)assert.ok(map.width>=78 && map.width<=90,"standard-width month map fits the compact header");
             }
         }
         await widget.js('document.querySelector("#widget-font-probe").remove()');

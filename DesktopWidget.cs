@@ -29,7 +29,6 @@ namespace Dayfold
             DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
-        readonly Transform compactMonth = new ScaleTransform(0.58, 0.58);
         readonly Planner app;
         readonly DispatcherTimer timer;
         HwndSource source;
@@ -37,9 +36,9 @@ namespace Dayfold
         ScrollViewer agendaScroll;
         StackPanel agendaHeading;
         FrameworkElement monthPlot;
-        DockPanel headerMast;
-        TextBlock wordmarkText;
-        Border compactDate, calendarStrip, agendaSection;
+        FrameworkElement wordmark;
+        Button headerAdd, todayLink;
+        Border calendarStrip, agendaSection;
         Grid dateBand;
         TextBlock dayNumber;
         StackPanel dateCaption;
@@ -157,9 +156,8 @@ namespace Dayfold
             agendaScroll = null;
             agendaHeading = null;
             monthPlot = null;
-            headerMast = null;
-            wordmarkText = null;
-            compactDate = null;
+            wordmark = null;
+            headerAdd = todayLink = null;
             calendarStrip = null;
             agendaSection = null;
             dateBand = null;
@@ -502,9 +500,12 @@ namespace Dayfold
 
         UIElement BuildHeader(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
         {
-            var inner = new StackPanel { Background = Purple };
-            var top = headerMast = new DockPanel { LastChildFill = false };
-            var add = ActionButton("+", "添加任务", delegate
+            var inner = new Grid { Background = Purple };
+            inner.ColumnDefinitions.Add(new ColumnDefinition());
+            inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var add = headerAdd = ActionButton("+", "添加任务", delegate
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
@@ -517,49 +518,41 @@ namespace Dayfold
             add.Margin = new Thickness(3, 0, 0, 0);
             add.Width = 26;
             add.Height = 25;
-            DockPanel.SetDock(add, Dock.Right);
-            top.Children.Add(add);
+            Grid.SetColumn(add, 1);
+            inner.Children.Add(add);
             var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             brand.Children.Add(Brand.Mark(16));
-            wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
+            var wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
             wordmarkText.Margin = new Thickness(5, 0, 1, 0);
             brand.Children.Add(wordmarkText);
             string todayTip = "打开今天的日历 · " + now.ToString("yyyy年M月d日 dddd", Chinese);
-            var compactLink = CalendarLink("WidgetOpenTodayCompact", todayTip, null);
-            compactLink.Content = Label(now.ToString("M月d日", Chinese), 14, Ink, FontWeights.Bold);
-            compactDate = new Border { Child = compactLink,
-                Background = Purple, Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(5, 0, 0, 0),
-                Visibility = Visibility.Collapsed };
-            AutomationProperties.SetName(compactDate, "今天 " + now.ToString("yyyy年M月d日", Chinese));
-            AutomationProperties.SetAutomationId(compactDate, "WidgetCompactDate");
-            brand.Children.Add(compactDate);
             var plate = new Border { Child = brand, Background = Ink, Padding = new Thickness(4, 2, 4, 2) };
-            var wordmark = new Viewbox { Child = plate, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
-                VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(wordmark, Dock.Left);
-            top.Children.Add(wordmark);
-            inner.Children.Add(top);
+            wordmark = new Viewbox { Child = plate, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            inner.Children.Add(wordmark);
             var lower = dateBand = new Grid();
-            lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            lower.ColumnDefinitions.Add(new ColumnDefinition());
-            lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var todayLink = CalendarLink("WidgetOpenToday", todayTip, null);
-            Grid.SetColumnSpan(todayLink, 2); Grid.SetRowSpan(todayLink, 2); lower.Children.Add(todayLink);
-            monthPlot = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper);
+            lower.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+            lower.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 90 });
+            todayLink = CalendarLink("WidgetOpenToday", todayTip, null);
+            lower.Children.Add(todayLink);
+            var identity = new StackPanel { Orientation = Orientation.Horizontal };
+            todayLink.Content = new Viewbox { Child = identity, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            monthPlot = new Viewbox { Child = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper),
+                MaxWidth = 85, Margin = new Thickness(4, 0, 0, 0), StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(monthPlot, now.ToString("yyyy年M月", Chinese) + "截止分布，选择日期查看日程");
-            Grid.SetColumn(monthPlot, 2); lower.Children.Add(monthPlot);
+            Grid.SetColumn(monthPlot, 1); lower.Children.Add(monthPlot);
             dayNumber = Label(now.ToString("dd", Chinese), 56, Ink, FontWeights.Bold);
             dayNumber.IsHitTestVisible = false;
             dayNumber.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetName(dayNumber, "今天 " + now.ToString("yyyy年M月d日", Chinese));
-            Grid.SetRowSpan(dayNumber, 2); lower.Children.Add(dayNumber);
+            identity.Children.Add(dayNumber);
             dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2), IsHitTestVisible = false };
             var ym = Label(now.ToString("yyyy / MM", Chinese), 12, Ink, FontWeights.SemiBold);
             dateCaption.Children.Add(ym);
             dateCaption.Children.Add(Label(now.ToString("dddd", Chinese), 18, Ink, FontWeights.Bold));
-            Grid.SetColumn(dateCaption, 1); lower.Children.Add(dateCaption);
+            identity.Children.Add(dateCaption);
             calendarStrip = new Border { Child = lower };
             AutomationProperties.SetAutomationId(calendarStrip, "WidgetDateBand");
             inner.Children.Add(calendarStrip);
@@ -1178,35 +1171,21 @@ namespace Dayfold
             bool narrow = width < 260;
             openButton.Content = narrow ? "打开" : openCaption;
             bool shortHeader = height < 135;
-            compactDate.Visibility = shortHeader ? Visibility.Visible : Visibility.Collapsed;
-            wordmarkText.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
-            calendarStrip.Visibility = agendaSection.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
+            wordmark.Visibility = agendaSection.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
+            // A very short card shares one header row with the add button, leaving the first task visible.
+            Grid.SetRow(calendarStrip, shortHeader ? 0 : 1);
+            Grid.SetColumnSpan(calendarStrip, shortHeader ? 1 : 2);
+            AutomationProperties.SetAutomationId(todayLink, shortHeader ? "WidgetOpenTodayCompact" : "WidgetOpenToday");
             bool compact = width < 225;
-            headerMast.Margin = compact ? new Thickness(6, 3, 6, 2) : new Thickness(11, 7, 11, 1);
-            dateBand.Margin = compact ? new Thickness(5, 0, 5, 5) : new Thickness(11, 1, 11, 7);
-            dayNumber.FontSize = compact ? 31 : 56;
+            wordmark.Margin = compact ? new Thickness(6, 3, 0, 2) : new Thickness(11, 7, 0, 1);
+            headerAdd.Margin = shortHeader ? new Thickness(2, 2, 4, 2) : compact ? new Thickness(0, 3, 6, 2) : new Thickness(0, 7, 11, 1);
+            headerAdd.Width = shortHeader ? 21 : 26;
+            headerAdd.Height = shortHeader ? 21 : 25;
+            dateBand.Margin = shortHeader ? new Thickness(4, 1, 0, 2) :
+                compact ? new Thickness(5, 0, 5, 5) : new Thickness(11, 1, 11, 7);
+            dayNumber.FontSize = shortHeader ? 25 : compact ? 36 : 56;
             dateCaption.Margin = new Thickness(compact ? 3 : 10, 0, 0, 2);
-            monthPlot.LayoutTransform = compact ? compactMonth : Transform.Identity;
-            monthPlot.Margin = new Thickness(0);
-            // Use the actual glyph widths for the chosen typeface; fall back to
-            // two lines only if the date caption and the complete map won't fit.
-            var natural = new Size(double.PositiveInfinity, double.PositiveInfinity);
-            dayNumber.Measure(natural);
-            dateCaption.Measure(natural);
-            monthPlot.Measure(natural);
-            double available = width - card.BorderThickness.Left - card.BorderThickness.Right -
-                dateBand.Margin.Left - dateBand.Margin.Right;
-            double numberSpace = available - dateCaption.DesiredSize.Width - monthPlot.DesiredSize.Width - 3;
-            if (compact && dayNumber.DesiredSize.Width > numberSpace)
-            {
-                dayNumber.FontSize = Math.Max(25, Math.Floor(dayNumber.FontSize * numberSpace / dayNumber.DesiredSize.Width));
-                dayNumber.Measure(natural);
-            }
-            bool stackMonth = dayNumber.DesiredSize.Width > numberSpace;
-            Grid.SetColumn(monthPlot, stackMonth ? 1 : 2);
-            Grid.SetRow(monthPlot, stackMonth ? 1 : 0);
-            monthPlot.HorizontalAlignment = stackMonth ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            monthPlot.Margin = stackMonth ? new Thickness(dateCaption.Margin.Left, 2, 0, 0) : new Thickness(0);
+            monthPlot.MaxHeight = shortHeader ? 32 : double.PositiveInfinity;
             agendaHeading.Measure(new Size(Math.Max(1, width - 5), double.PositiveInfinity));
             // Preserve the pinned header when there is room for a full task row
             // below it. On shorter displays scroll the heading with the tasks;

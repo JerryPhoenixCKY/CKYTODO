@@ -218,6 +218,34 @@ namespace Dayfold.Tests
             }
         }
 
+        static Button VerifyDateRow(FrameworkElement root, bool compact)
+        {
+            var today = DateTime.Today;
+            var culture = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
+            string id = compact ? "WidgetOpenTodayCompact" : "WidgetOpenToday";
+            var link = Visuals(root).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == id);
+            var labels = Visuals(link).OfType<TextBlock>().ToArray();
+            var number = ScreenBounds(labels.Single(t => t.Text == today.ToString("dd", culture)));
+            var caption = ScreenBounds(labels.Single(t => t.Text == today.ToString("yyyy / MM", culture)));
+            caption.Union(ScreenBounds(labels.Single(t => t.Text == today.ToString("dddd", culture))));
+            var plot = Visuals(root).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
+            var calendar = ScreenBounds(plot);
+            var bounds = ScreenBounds(root);
+            Check(link.IsVisible && plot.IsVisible && bounds.Contains(number) && bounds.Contains(caption) && bounds.Contains(calendar) &&
+                number.Right <= caption.Left + 1 && caption.Right < calendar.Left &&
+                Math.Max(number.Top, caption.Top) < calendar.Bottom && Math.Min(number.Bottom, caption.Bottom) > calendar.Top,
+                "date, caption and complete month stay adjacent in one row");
+            var days = plot.Children.OfType<Button>().ToArray();
+            foreach (var day in new[] { days.First(), days.Last() })
+            {
+                var center = day.TranslatePoint(new Point(day.ActualWidth / 2, day.ActualHeight / 2), root);
+                var target = root.InputHitTest(center) as DependencyObject;
+                while (target != null && target != day) target = VisualTreeHelper.GetParent(target);
+                Check(target == day, "the displayed month reaches both end dates through the root hit test");
+            }
+            return link;
+        }
+
         static void VerifyManualSize(Planner planner)
         {
             var originalOptions = planner.State.Options.Copy();
@@ -249,7 +277,10 @@ namespace Dayfold.Tests
                 Check(start.Right - start.Left == zoomed.Right - zoomed.Left && start.Bottom - start.Top == zoomed.Bottom - zoomed.Top &&
                     Math.Abs(ScreenWidth(Grip()) - gripWidth * 1.5) <= 3, "custom frame stays fixed while the grip and content scale");
 
-                planner.UpdateOptions(o => { o.WidgetWidthDip = 220; o.WidgetHeightDip = 160; });
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 270; o.WidgetHeightDip = 430; o.FontScalePercent = 115; });
+                NativeBounds();
+                VerifyDateRow((FrameworkElement)FindWidget().RootVisual, false);
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 220; o.WidgetHeightDip = 160; o.FontScalePercent = 150; });
                 var grip = Grip();
                 var root = (FrameworkElement)FindWidget().RootVisual;
                 var hit = grip.PointToScreen(new Point(grip.ActualWidth / 2, grip.ActualHeight / 2));
@@ -259,8 +290,7 @@ namespace Dayfold.Tests
                 var scroll = Visuals(root).OfType<ScrollViewer>().Single();
                 var viewport = Visuals(scroll).OfType<ScrollContentPresenter>().Single();
                 var title = Visuals(viewport).OfType<TextBlock>().Single(t => t.Text == firstTask.Title);
-                var badge = Visuals(root).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "WidgetCompactDate");
-                var date = Visuals(badge).OfType<TextBlock>().Single();
+                var date = VerifyDateRow(root, true);
                 var hide = Visuals(root).OfType<Button>().Single(b => Object.Equals(b.Content, "收起"));
                 var frame = new Rect(new Point(tiny.Left, tiny.Top), new Point(tiny.Right, tiny.Bottom));
                 Rect footerButton = ScreenBounds(hide);
@@ -268,8 +298,7 @@ namespace Dayfold.Tests
                 var aboveFooter = new Rect(frame.Left, frame.Top, frame.Width, footerButton.Top - frame.Top);
                 Rect dateBounds = ScreenBounds(date), titleBounds = ScreenBounds(title);
                 Rect visibleAgenda = Rect.Intersect(aboveFooter, ScreenBounds(viewport));
-                Check(date.IsVisible && date.Text == DateTime.Today.ToString("M月d日", System.Globalization.CultureInfo.InvariantCulture) &&
-                    dateBounds.Width > 1 && dateBounds.Height > 1 &&
+                Check(date.IsVisible && dateBounds.Width > 1 && dateBounds.Height > 1 &&
                     aboveFooter.Contains(dateBounds), "today's date is readable in the initial minimum-size frame");
                 Check(scroll.VerticalOffset == 0 && title.IsVisible && titleBounds.Width > 1 && titleBounds.Height > 1 &&
                     visibleAgenda.Contains(titleBounds), "first task title fits in the initial viewport above the footer at 150%");
@@ -278,7 +307,8 @@ namespace Dayfold.Tests
                 ResizeCall("PreviewResize", tiny.Right + (int)Math.Round(180 * dx), tiny.Bottom + (int)Math.Round(260 * dy));
                 NativeBounds();
                 var expandedHeader = Visuals(root).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "WidgetDateBand");
-                Check(!badge.IsVisible && expandedHeader.IsVisible && ScreenBounds(expandedHeader).Height > dateBounds.Height,
+                VerifyDateRow(root, false);
+                Check(expandedHeader.IsVisible && ScreenBounds(expandedHeader).Height > dateBounds.Height,
                     "growing the live resize preview restores the full calendar header");
                 CompleteGrip(true);
                 planner.UpdateOptions(o => { o.WidgetWidthDip = 300; o.WidgetHeightDip = 250; o.FontScalePercent = 115; });

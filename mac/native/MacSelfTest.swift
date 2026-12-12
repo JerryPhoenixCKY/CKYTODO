@@ -137,8 +137,12 @@ extension MacHost {
     private func checkWidgetCalendar(attempts: Int) {
         let geometry = """
         const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+        const date=box('#date'),caption=box('.date-caption'),map=box('#dots');
+        const center=r=>r[1]+r[3]/2;
         return {width:innerWidth,height:innerHeight,hidden:document.hidden,fixed:document.documentElement.classList.contains('fixed-height'),
-            day:box('#date'),map:box('#dots i[data-day]'),drag:box('.date-caption'),bar:box('.bar'),add:box('#add'),card:box('#card')};
+            inlineHeader:date[0]+date[2]<caption[0] && caption[0]+caption[2]<map[0]
+                && Math.abs(center(date)-center(map))<1 && Math.abs(center(caption)-center(map))<1,
+            day:date,map:box('#dots i[data-day]'),drag:caption,bar:box('.bar'),add:box('#add'),card:box('#card')};
         """
         evaluate(geometry, in: cardView) { result in
             guard let rects = result as? [String: Any], let container = self.card.contentView else {
@@ -160,7 +164,8 @@ extension MacHost {
                 return "\(type(of: view))[\(view.identifier?.rawValue ?? "-")] frame=\(view.frame) bounds=\(view.bounds) flipped=\(view.isFlipped)"
             }
             let day = hit("day"), map = hit("map"), drag = hit("drag"), add = hit("add")
-            guard (rects["width"] as? NSNumber)?.intValue == 220, hitsWeb(day), hitsWeb(map), hitsWeb(add),
+            guard (rects["width"] as? NSNumber)?.intValue == 220, rects["inlineHeader"] as? Bool == true,
+                  hitsWeb(day), hitsWeb(map), hitsWeb(add),
                   drag?.identifier?.rawValue == "WidgetDragHandle" else {
                 guard attempts > 0 else {
                     let children = container.subviews.map { describe($0) }.joined(separator: " | ")

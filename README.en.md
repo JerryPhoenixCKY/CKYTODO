@@ -86,13 +86,13 @@ In a narrow widget, hover over a title to read the full title, deadline and task
 
 <img src="docs/screenshots/widget.png" alt="The desktop widget has a pixel calendar on its purple header. Green markers identify days with outstanding deadlines." width="326">
 
-[View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
+[View the date header in a narrow widget](docs/screenshots/widget-narrow.png) · [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
 
 Drag the header to move the widget or its lower-right corner to resize it. Width, height, and text size are independent. For example, you can fix the width and let the height follow the contents. Show 1–10 items across all dates, today, or the next seven days. You can also filter for Important and Urgent tasks or hide list deadlines.
 
 ## Interface design
 
-The main window and desktop widget pair violet headers with ink outlines and offset shadows. Each day in the widget’s pixel calendar has a larger click target. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
+The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
 Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
@@ -159,6 +159,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.11.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.1) | The calendar opens directly onto the imported timetable. Event details show the title, time, location and notes. Files and subscriptions are managed in Calendar Sources. |
 | Dec 12, 2026 | [v1.12.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.0) | Violet poster-style workspaces on Windows and Mac. Green marks deadline dates in month, week and day views, and a larger pixel calendar on the desktop makes individual days easier to click. |
 | Dec 12, 2026 | [v1.12.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.1) | Added offline backups without saved subscription addresses, tightened timetable, download and backup checks, and restricted the Mac widget’s access to system actions. |
+| Dec 12, 2026 | [v1.12.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.2) | The desktop widget keeps the date and clickable pixel calendar side by side in narrow windows and at larger text sizes. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
