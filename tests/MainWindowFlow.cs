@@ -115,7 +115,7 @@ namespace Dayfold.Tests
             string title = "信号与系统 · 课程实验";
             string raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CKYTODO//Calendar Test//EN\r\nBEGIN:VEVENT\r\nUID:cke1\r\n" +
                 "DTSTAMP:20260101T000000Z\r\nDTSTART:" + today.ToString("yyyyMMdd") + "T090000\r\nDTEND:" + today.ToString("yyyyMMdd") +
-                "T101500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:" + title + "\r\nLOCATION:教学楼 301\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+                "T101500\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:" + title + "\r\nLOCATION:教学楼 301\r\nDESCRIPTION:带上实验记录\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
             using (var stream = File.Create(fixture))
             using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
             using (var writer = new StreamWriter(archive.CreateEntry("term/COURSE.ICS").Open()))
@@ -142,7 +142,19 @@ namespace Dayfold.Tests
             Click("周视图"); WaitForCalendar();
             ButtonNamed("下一周");
             Click("查看" + today.ToString("M月d日") + "的日程"); WaitForCalendar();
-            Check(planner.State.Options.CalendarView == "day" && HasText("09:00 – 10:15  ·  课表"), "weekly drill-down to timed agenda");
+            Check(planner.State.Options.CalendarView == "day" && HasText("09:00 – 10:15  ·  日程"), "weekly drill-down to timed agenda");
+            bool detailsChecked = false;
+            window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+                var dialog = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+                try {
+                    dialog.UpdateLayout();
+                    var lines = Walk(dialog).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    detailsChecked = lines.Contains(title) && lines.Contains("教学楼 301") && lines.Contains("带上实验记录") &&
+                        lines.Any(t => t.Contains("09:00 – 10:15")) && !lines.Any(t => t.Contains(persisted.Name) || t.StartsWith("来源"));
+                } finally { dialog.Close(); }
+            }));
+            Click("查看日程 " + title);
+            Check(detailsChecked, "event details show the event fields without the source name");
             Click("下一天"); WaitForCalendar();
             Check(HasText(title) && !HasText(LongTitle), "recurring course follows day navigation");
             Click("下一天"); WaitForCalendar();

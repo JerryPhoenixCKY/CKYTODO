@@ -125,7 +125,7 @@
         const stamp=today.replaceAll("-","");
         const nextStamp=await main.js('(()=>{const d=new Date();d.setDate(d.getDate()+1);return CKModel.localISO(d).slice(0,10).replaceAll("-","");})()');
         timetable=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CKYTODO//QA//EN","BEGIN:VEVENT","UID:qacourse","DTSTAMP:20260101T000000Z",
-            "DTSTART:"+stamp+"T093000","DTEND:"+stamp+"T110000","RRULE:FREQ=WEEKLY;COUNT=3","SUMMARY:实验课 <img>","LOCATION:实验室 3",
+            "DTSTART:"+stamp+"T093000","DTEND:"+stamp+"T110000","RRULE:FREQ=WEEKLY;COUNT=3","SUMMARY:实验课 <img>","LOCATION:实验室 3","DESCRIPTION:请带实验记录",
             "END:VEVENT","BEGIN:VEVENT","UID:day","DTSTART;VALUE=DATE:"+stamp,"SUMMARY:全天选课",
             "END:VEVENT","BEGIN:VEVENT","UID:short","DTSTART:"+stamp+"T234900","DTEND:"+stamp+"T235900","SUMMARY:十分钟讨论",
             "END:VEVENT","BEGIN:VEVENT","UID:overnight","DTSTART:"+stamp+"T223000","DTEND:"+nextStamp+"T013000","SUMMARY:跨夜观测",
@@ -149,7 +149,8 @@
         assert.equal(await main.js("CKHost.state.options.calendarView"),"month");
         await main.click('[data-action="calendarToday"]');
         await main.click('[data-action="importSchedule"]');
-        await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources").open');
+        await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources").open && !document.querySelector("[data-action=importSchedule]").disabled');
+        assert.doesNotMatch(await main.read(".toast"),/已导入|本地课表/);
         await main.click('[data-action="scheduleSources"]');
         await main.click('#sources [data-file]');await wait('!document.querySelector("#sources [data-file]").disabled');
         assert.equal((await main.state()).scheduleSources.length,1);
@@ -192,8 +193,10 @@
             const mark=b.parentElement.querySelector(".time-span").getBoundingClientRect(),body=b.closest(".time-track").getBoundingClientRect();
             return [(mark.top-body.top)/body.height*1440,mark.height/body.height*1440];})()`);
         assert.ok(Math.abs(duration[0]-(23*60+49))<.1 && Math.abs(duration[1]-10)<.1,"short course uses its true start and end");
-        await main.click(".time-track .time-chip.event");
-        assert.ok(await main.js('Boolean(document.querySelector(".rail details[open]"))'));
+        await main.click('.time-track .time-chip.event[aria-label^="实验课"]');
+        const detail=await main.read(".rail .schedule-card[open]");
+        assert.match(detail,/实验室 3/);assert.match(detail,/请带实验记录/);
+        assert.doesNotMatch(detail,/本地课表|订阅课表/);
         timetable=timetable.replace("实验课 <img>","调课后");
         const beforeRefresh=commands.filter(c=>c.name==="fetchSchedule").length;
         await main.js('CKHost.change(s=>{s.scheduleSources.find(x=>x.url).updatedUtc="2000-01-01T00:00:00Z";})');

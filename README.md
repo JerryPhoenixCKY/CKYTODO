@@ -154,6 +154,7 @@ CKYTODO 是一款可以离线使用的 Windows 和 Mac 桌面待办应用。打�
 | 2026-12-12 | [v1.10.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.3) | 桌面小组件采用像素手账造型，加入双环日期牌、选中书签和硬边阴影。 |
 | 2026-12-12 | [v1.10.4](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.4) | 小组件改用紫色海报式页眉，大号日期与点阵月历并排，待办区域用墨色分隔线与计数标签区分层次。 |
 | 2026-12-12 | [v1.11.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.0) | 从桌面日期或点阵月历直达对应日期的日历，悬停可读出完整的待办信息。 |
+| 2026-12-12 | [v1.11.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.1) | 课表导入成功后直接显示日历。日程详情集中显示标题、时间、地点和说明，文件和订阅可在「日程来源」中管理。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 

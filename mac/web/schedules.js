@@ -94,12 +94,13 @@
             drawSources();
         }
     }
-    async function userAction(job, message) {
+    async function userAction(job, message, toastOnSuccess = true) {
         if (working) return;
         working = true; drawSources(); setStatus("正在读取日程…");
         try {
-            if (await job()) { setStatus(message); window.CKView.toast(message); }
-            else setStatus("");
+            const done = await job();
+            setStatus(done ? message : "");
+            if (done && toastOnSuccess) window.CKView.toast(message);
         } catch (error) {
             const message=error.message || "无法导入日程。";
             if(dialog().open)setStatus(message, true);
@@ -107,7 +108,7 @@
         }
         finally { working = false; drawSources(); }
     }
-    function importFile() { return userAction(() => load(null, ""), "已导入日程"); }
+    function importFile() { return userAction(() => load(null, ""), "已导入日程", false); }
     function open() {
         const sheet = dialog();
         if (sheet.open) return;

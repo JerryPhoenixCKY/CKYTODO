@@ -52,7 +52,7 @@ namespace Dayfold
             try {
                 string content = await Task.Run(() => ScheduleTransfer.FromFile(path, token), token);
                 if (token.IsCancellationRequested) return;
-                importNotice = SaveCalendarFile(this, path, content) ? "已导入「" + Path.GetFileNameWithoutExtension(path) + "」。" : "已保留原有日程。";
+                importNotice = SaveCalendarFile(this, path, content) ? null : "已保留原有日程。";
             }
             catch (Exception error) { if (!token.IsCancellationRequested) importNotice = ImportError(error); }
             finally {

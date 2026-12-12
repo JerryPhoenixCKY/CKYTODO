@@ -154,6 +154,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.10.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.3) | The desktop widget takes the form of a pixel planner with a two-ring date tile, a bookmark for the selected item and offset button shadows. |
 | Dec 12, 2026 | [v1.10.4](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.4) | A violet poster-style header pairs a large day number with a pixel month map. A count ticket and ink rules frame the agenda. |
 | Dec 12, 2026 | [v1.11.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.0) | Open a calendar day from the desktop date or month map. Hover over an entry to read its full title and deadline. |
+| Dec 12, 2026 | [v1.11.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.1) | The calendar opens directly onto the imported timetable. Event details show the title, time, location and notes. Files and subscriptions are managed in Calendar Sources. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

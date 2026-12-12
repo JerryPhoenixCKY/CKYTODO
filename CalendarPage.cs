@@ -18,13 +18,12 @@ namespace Dayfold
         {
             public Entry Deadline;
             public ScheduleEvent Event;
-            public ScheduleSource Source;
             public string Title { get { return Event == null ? Deadline.Title : Event.Title; } }
             public DateTime Start { get { return Event == null ? Deadline.Due.Value : Event.Start; } }
             public bool AllDay { get { return Event == null ? !Deadline.Timed : Event.AllDay; } }
             public bool Done { get { return Deadline != null && Deadline.Done; } }
             public string Color { get { return Event == null ? Deadline.Color : Violet; } }
-            public string Kind { get { return Event != null ? Source.Name : Deadline.Task == null ? "清单截止" : "任务截止"; } }
+            public string Kind { get { return Event != null ? "日程" : Deadline.Task == null ? "清单截止" : "任务截止"; } }
         }
 
         ScheduleSource[] shownSources;
@@ -91,7 +90,7 @@ namespace Dayfold
                         catch (Exception) { failed.Add(source.Name); continue; }
                         foreach (var ev in events) {
                             job.Token.ThrowIfCancellationRequested();
-                            var item = new CalendarItem { Source = source, Event = ev };
+                            var item = new CalendarItem { Event = ev };
                             var last = ev.End > ev.Start ? ev.End.AddTicks(-1).Date : ev.Start.Date;
                             var day = ev.Start.Date < from ? from : ev.Start.Date;
                             for (; day <= last && day < to; day = day.AddDays(1)) {
@@ -312,10 +311,13 @@ namespace Dayfold
         void ShowMeeting(CalendarItem row)
         {
             var dialog = ScheduleDialog("日程详情", 470, 365);
+            dialog.MinHeight = 0;
+            dialog.MaxHeight = WindowWorkArea.For(dialog).Height;
+            dialog.SizeToContent = SizeToContent.Height;
             var content = new StackPanel { Margin = new Thickness(18) };
             content.Children.Add(Wrapped(row.Title, 21, Ink, true));
             content.Children.Add(Wrapped(row.Event.Start.ToString("yyyy年M月d日") + "  ·  " + MeetingTime(row.Event), 14, Link, true));
-            foreach (string value in new[] { row.Event.Location, "来源 · " + row.Source.Name, row.Event.Description }) {
+            foreach (string value in new[] { row.Event.Location, row.Event.Description }) {
                 if (String.IsNullOrWhiteSpace(value)) continue;
                 var line = Wrapped(value, 14, Soft); line.Margin = new Thickness(0, 9, 0, 0); content.Children.Add(line);
             }

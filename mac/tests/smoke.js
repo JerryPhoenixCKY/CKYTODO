@@ -102,8 +102,9 @@ const slotY=bounds.top+(14.75-Number(track.dataset.first))*bounds.height/Number(
 track.dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0,clientY:slotY}));
 expect($("#sheet").open && $("#field-date").value===day && $("#field-time").value==="14:30", "calendar slot opens a timed draft");
 $("#sheet [data-close]").click();
-$(".pane .time-chip.event").click();
-expect(Boolean($(".rail .schedule-card[open]")),"timeline opens occurrence details");
+$('.pane .time-chip.event[aria-label^="音乐基础"]').click();
+expect(document.activeElement.matches(".rail .schedule-card") && document.activeElement.textContent.includes("教室 A")
+    && !document.activeElement.textContent.includes("课表"),"timeline focuses the course details without an empty disclosure or source name");
 $('[data-action="calendarToday"]').click();
 expect($(".pane").textContent.includes(task.title) && $(".pane").textContent.includes(list.title), "day deadline integration");
 $('[data-action="jumpDate"]').click();fill("#jump-value","2030-01-16");

@@ -173,9 +173,11 @@
         if(entry.type!=="event")return railItem(entry,clock,true);
         const event=entry.obj;
         const occurrence=esc(JSON.stringify([entry.source.id,+event.start,event.title,event.location]));
-        return `<details class="rail-card schedule-card" data-occurrence="${occurrence}"><summary><small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
-            (event.location?`<small>${esc(event.location)}</small>`:"")+`</summary><p class="sub">${esc(entry.source.name)}</p>`+
-            (event.description?`<p class="event-description">${esc(event.description)}</p>`:"")+`</details>`;
+        const summary=`<small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
+            (event.location?`<small>${esc(event.location)}</small>`:"");
+        const attrs=`class="rail-card schedule-card" data-occurrence="${occurrence}"`;
+        if(!event.description?.trim())return `<div ${attrs} tabindex="-1">${summary}</div>`;
+        return `<details ${attrs}><summary>${summary}</summary><p class="event-description">${esc(event.description)}</p></details>`;
     }
     function agenda(clock) {
         const rows=calendarEntries(selected), pages=Math.ceil(rows.length/perPage);
