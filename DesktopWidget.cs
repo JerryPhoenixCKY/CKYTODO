@@ -23,14 +23,12 @@ namespace Dayfold
     {
         const int CardWidth = 326;
         const int FrameCorner = 1;
-        static readonly Brush Ink = Paint("#30204C"), Dark = Paint("#322044"), Quiet = Paint("#665575"),
-            Purple = Paint(Brand.Accent), Link = Paint("#553383"), Lavender = Paint("#F1EAFF"), SelectedFill = Paint("#E8DCFC"),
-            White = Brushes.White, Rule = Paint("#D8CBEA"), FieldLine = Paint("#9279AC"), MutedPixel = Paint("#665173"),
-            Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED"), Paper = Paint("#FCF9FF"),
-            Lilac = Paint("#D8C2FA"), GridLine = Paint("#CCB4EB");
-        static readonly Brush DatePaper = MakeDatePaper();
+        static readonly Brush Ink = Paint("#211A29"), Quiet = Paint("#615869"), Paper = Paint("#FFFCF5"),
+            Purple = Paint(Brand.Accent), Link = Paint("#493068"), Lavender = Paint("#EEE5FF"), SelectedFill = Paint("#E9DCFF"),
+            White = Brushes.White, Rule = Paint("#CBC3CA"), FieldLine = Paint("#6F6379"), Lilac = Paint("#D6BFFF"),
+            Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
-        readonly Transform compactMonth = new ScaleTransform(0.75, 0.75);
+        readonly Transform compactMonth = new ScaleTransform(0.68, 0.68);
         readonly Planner app;
         readonly DispatcherTimer timer;
         HwndSource source;
@@ -42,10 +40,8 @@ namespace Dayfold
         TextBlock wordmarkText;
         Border compactDate, calendarStrip, agendaSection;
         Grid dateBand;
-        Border dateTile;
         TextBlock dayNumber;
         StackPanel dateCaption;
-        FrameworkElement headerGrip;
         Button openButton;
         string openCaption;
         ResizeSession resize;
@@ -166,10 +162,8 @@ namespace Dayfold
             calendarStrip = null;
             agendaSection = null;
             dateBand = null;
-            dateTile = null;
             dayNumber = null;
             dateCaption = null;
-            headerGrip = null;
             openButton = null;
             selectedRow = null;
             renderedAgenda = null;
@@ -450,19 +444,14 @@ namespace Dayfold
             agendaHeading.Children.Add(header);
             DockPanel.SetDock(agendaHeading, Dock.Top);
             stack.Children.Add(agendaHeading);
-            var section = new DockPanel { Margin = new Thickness(10, 4, 11, 4) };
-            var tally = Label(entries.Count.ToString("D2", Chinese), 12, White, FontWeights.SemiBold);
+            var section = new DockPanel { Margin = new Thickness(10, 5, 11, 5) };
+            var tally = Label(entries.Count.ToString("D2", Chinese), 12, Ink, FontWeights.Bold);
             tally.TextAlignment = TextAlignment.Center;
-            var counter = new Border { Child = tally, Background = Dark,
-                Padding = new Thickness(6, 1, 6, 1), MinWidth = 25 };
+            var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), Lilac);
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
-            var index = new Border { Width = 5, Height = 15, Background = Purple, Margin = new Thickness(0, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(index, Dock.Left);
-            section.Children.Add(index);
-            section.Children.Add(Label(entries.Heading, 15, Ink, FontWeights.Bold));
-            agendaSection = new Border { Child = section, Background = Lavender, BorderBrush = FieldLine, BorderThickness = new Thickness(0, 0, 0, 1) };
+            section.Children.Add(Label(entries.Heading, 16, Ink, FontWeights.Bold));
+            agendaSection = new Border { Child = section, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 1) };
             AutomationProperties.SetAutomationId(agendaSection, "WidgetAgendaSection");
             agendaHeading.Children.Add(agendaSection);
             var rows = new StackPanel();
@@ -472,14 +461,14 @@ namespace Dayfold
             }
             else
                 foreach (var entry in entries.Preview) rows.Children.Add(BuildRow(entry, now));
-            var foot = new DockPanel { Background = Lavender, Height = 38 };
+            var foot = new DockPanel { Background = Paper, Height = 38 };
             var handle = ResizeHandle();
             DockPanel.SetDock(handle, Dock.Right);
             foot.Children.Add(handle);
             var hide = ActionButton("收起", "隐藏小组件，可在主窗口或托盘恢复", delegate { app.SetWidget(false); }, Ink, true);
             DockPanel.SetDock(hide, Dock.Right);
-            hide.Background = White;
-            hide.BorderBrush = Ink; hide.BorderThickness = new Thickness(1);
+            hide.Background = Paper;
+            hide.BorderBrush = FieldLine; hide.BorderThickness = new Thickness(1);
             hide.Margin = new Thickness(0, 5, 2, 5);
             foot.Children.Add(hide);
             openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
@@ -512,8 +501,8 @@ namespace Dayfold
 
         UIElement BuildHeader(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
         {
-            var inner = new StackPanel();
-            var top = headerMast = new DockPanel { Margin = new Thickness(10, 4, 9, 4) };
+            var inner = new StackPanel { Background = Purple };
+            var top = headerMast = new DockPanel { LastChildFill = false };
             var add = ActionButton("+", "添加任务", delegate
             {
                 app.ShowMain();
@@ -521,8 +510,8 @@ namespace Dayfold
             }, Ink, true);
             add.FontSize = 18;
             add.FontWeight = FontWeights.Bold;
-            add.Background = Purple;
-            add.BorderBrush = White; add.BorderThickness = new Thickness(1);
+            add.Background = Paper;
+            add.BorderBrush = Ink; add.BorderThickness = new Thickness(1.5);
             add.Padding = new Thickness(0);
             add.Margin = new Thickness(3, 0, 0, 0);
             add.Width = 26;
@@ -530,9 +519,9 @@ namespace Dayfold
             DockPanel.SetDock(add, Dock.Right);
             top.Children.Add(add);
             var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            brand.Children.Add(Brand.Mark(21));
-            wordmarkText = Label("CKYTODO", 16, White, FontWeights.Bold);
-            wordmarkText.Margin = new Thickness(7, 0, 0, 0);
+            brand.Children.Add(Brand.Mark(16));
+            wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
+            wordmarkText.Margin = new Thickness(5, 0, 1, 0);
             brand.Children.Add(wordmarkText);
             compactDate = new Border { Child = Label(now.ToString("M月d日", Chinese), 14, Ink, FontWeights.Bold),
                 Background = Purple, Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(5, 0, 0, 0),
@@ -540,48 +529,33 @@ namespace Dayfold
             AutomationProperties.SetName(compactDate, "今天 " + now.ToString("yyyy年M月d日", Chinese));
             AutomationProperties.SetAutomationId(compactDate, "WidgetCompactDate");
             brand.Children.Add(compactDate);
-            var wordmark = new Viewbox { Child = brand, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+            var plate = new Border { Child = brand, Background = Ink, Padding = new Thickness(4, 2, 4, 2) };
+            var wordmark = new Viewbox { Child = plate, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                 VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(wordmark, Dock.Left);
             top.Children.Add(wordmark);
-            var grip = new Border { BorderBrush = FieldLine, BorderThickness = new Thickness(0, 1, 0, 1),
-                Height = 5, Margin = new Thickness(12, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            headerGrip = grip;
-            top.Children.Add(grip);
-            inner.Children.Add(new Border { Child = top, Background = Dark });
-            var lower = dateBand = new Grid { Margin = new Thickness(11, 6, 11, 7) };
+            inner.Children.Add(top);
+            var lower = dateBand = new Grid();
             lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             lower.ColumnDefinitions.Add(new ColumnDefinition());
             lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            monthPlot = new Border { Child = PixelMonth(now, dueDays, firstWeekday), Background = Dark, BorderBrush = Ink,
-                BorderThickness = new Thickness(1), Padding = new Thickness(4), VerticalAlignment = VerticalAlignment.Center };
+            monthPlot = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper);
             Grid.SetColumn(monthPlot, 2); lower.Children.Add(monthPlot);
-            dayNumber = Label(now.ToString("dd", Chinese), 38, Ink, FontWeights.Bold);
-            dayNumber.TextAlignment = TextAlignment.Center;
-            var leaf = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(2),
-                Margin = new Thickness(0, 5, 3, 3), Padding = new Thickness(3, 2, 3, 0), Child = dayNumber };
-            var tile = new Grid();
-            tile.Children.Add(new Border { Background = Ink, Margin = new Thickness(3, 8, 0, 0) });
-            tile.Children.Add(leaf);
-            foreach (var side in new[] { HorizontalAlignment.Left, HorizontalAlignment.Right })
-                tile.Children.Add(new Border { Background = Lavender, BorderBrush = Ink, BorderThickness = new Thickness(1.5),
-                    HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(9, 0, 12, 0),
-                    Width = 6, Height = 12 });
-            dateTile = new Border { Child = tile, MinWidth = 67, VerticalAlignment = VerticalAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(dateTile, "今天 " + now.ToString("yyyy年M月d日", Chinese));
-            Grid.SetRowSpan(dateTile, 2); lower.Children.Add(dateTile);
+            dayNumber = Label(now.ToString("dd", Chinese), 56, Ink, FontWeights.Bold);
+            dayNumber.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetName(dayNumber, "今天 " + now.ToString("yyyy年M月d日", Chinese));
+            Grid.SetRowSpan(dayNumber, 2); lower.Children.Add(dayNumber);
             dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2) };
-            var ym = Label(now.ToString("yyyy / MM", Chinese), 12, Link, FontWeights.Bold);
+            var ym = Label(now.ToString("yyyy / MM", Chinese), 12, Ink, FontWeights.SemiBold);
             dateCaption.Children.Add(ym);
             dateCaption.Children.Add(Label(now.ToString("dddd", Chinese), 18, Ink, FontWeights.Bold));
             Grid.SetColumn(dateCaption, 1); lower.Children.Add(dateCaption);
-            calendarStrip = new Border { Child = lower, Background = DatePaper, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2) };
+            calendarStrip = new Border { Child = lower };
             AutomationProperties.SetAutomationId(calendarStrip, "WidgetDateBand");
             inner.Children.Add(calendarStrip);
-            var header = new Border { Background = Dark,
+            var header = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
                 Child = inner, Cursor = Cursors.SizeAll, ToolTip = "拖动日期区域移动小组件" };
             header.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -632,13 +606,15 @@ namespace Dayfold
             for (int day = 1; day <= days; day++)
             {
                 bool today = day == now.Day;
-                var box = new Border { Width = today ? pitch : pixel, Height = today ? pitch : pixel,
-                    Background = today ? Purple : dueDays.Contains(day) ? Lavender : MutedPixel,
-                    BorderBrush = today ? White : null, BorderThickness = new Thickness(today ? 1 : 0),
+                bool marked = dueDays.Contains(day);
+                int size = today ? pitch : marked ? pixel : 2;
+                var box = new Border { Width = size, Height = size,
+                    Background = today ? Purple : marked ? Lilac : FieldLine,
+                    BorderBrush = today ? Ink : null, BorderThickness = new Thickness(today ? 1 : 0),
                     IsHitTestVisible = false };
                 int index = offset + day - 1;
-                Canvas.SetLeft(box, (index % 7) * pitch - (today ? 1 : 0));
-                Canvas.SetTop(box, (index / 7) * pitch - (today ? 1 : 0));
+                Canvas.SetLeft(box, (index % 7) * pitch + (pixel - size) / 2);
+                Canvas.SetTop(box, (index / 7) * pitch + (pixel - size) / 2);
                 plot.Children.Add(box);
             }
             return plot;
@@ -816,19 +792,13 @@ namespace Dayfold
             return b;
         }
 
-        static Brush MakeDatePaper()
+        static Grid PaperTicket(UIElement content, Thickness padding, Brush face)
         {
-            var paper = new DrawingGroup();
-            using (var dc = paper.Open())
-            {
-                dc.DrawRectangle(Lilac, null, new Rect(0, 0, 14, 14));
-                dc.DrawRectangle(GridLine, null, new Rect(0, 13, 14, 1));
-                dc.DrawRectangle(GridLine, null, new Rect(13, 0, 1, 13));
-            }
-            var brush = new DrawingBrush(paper) { Viewport = new Rect(0, 0, 14, 14),
-                ViewportUnits = BrushMappingMode.Absolute, TileMode = TileMode.Tile };
-            brush.Freeze();
-            return brush;
+            var ticket = new Grid { VerticalAlignment = VerticalAlignment.Center };
+            ticket.Children.Add(new Border { Background = Ink, Margin = new Thickness(2, 2, 0, 0) });
+            ticket.Children.Add(new Border { Child = content, Padding = padding, Margin = new Thickness(0, 0, 2, 2),
+                Background = face, BorderBrush = Ink, BorderThickness = new Thickness(1.5) });
+            return ticket;
         }
 
         static TextBlock Label(string value, double size, Brush color, FontWeight weight)
@@ -1133,25 +1103,28 @@ namespace Dayfold
             compactDate.Visibility = shortHeader ? Visibility.Visible : Visibility.Collapsed;
             wordmarkText.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
             calendarStrip.Visibility = agendaSection.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
-            headerGrip.Visibility = width < 210 || shortHeader ? Visibility.Collapsed : Visibility.Visible;
             bool compact = width < 225;
-            headerMast.Margin = compact ? new Thickness(6, 3, 6, 3) : new Thickness(10, 4, 9, 4);
-            dateBand.Margin = compact ? new Thickness(5, 5, 5, 5) : new Thickness(11, 6, 11, 7);
-            dayNumber.FontSize = compact ? 27 : 38;
-            dateTile.MinWidth = compact ? 43 : 67;
-            dateCaption.Margin = new Thickness(compact ? 4 : 10, 0, 0, 2);
+            headerMast.Margin = compact ? new Thickness(6, 3, 6, 2) : new Thickness(11, 7, 11, 1);
+            dateBand.Margin = compact ? new Thickness(5, 0, 5, 5) : new Thickness(11, 1, 11, 7);
+            dayNumber.FontSize = compact ? 31 : 56;
+            dateCaption.Margin = new Thickness(compact ? 3 : 10, 0, 0, 2);
             monthPlot.LayoutTransform = compact ? compactMonth : Transform.Identity;
             monthPlot.Margin = new Thickness(0);
             // Use the actual glyph widths for the chosen typeface; fall back to
             // two lines only if the date caption and the complete map won't fit.
             var natural = new Size(double.PositiveInfinity, double.PositiveInfinity);
-            dateTile.Measure(natural);
+            dayNumber.Measure(natural);
             dateCaption.Measure(natural);
             monthPlot.Measure(natural);
             double available = width - card.BorderThickness.Left - card.BorderThickness.Right -
                 dateBand.Margin.Left - dateBand.Margin.Right;
-            bool stackMonth = dateTile.DesiredSize.Width + dateCaption.DesiredSize.Width +
-                monthPlot.DesiredSize.Width + 3 > available;
+            double numberSpace = available - dateCaption.DesiredSize.Width - monthPlot.DesiredSize.Width - 3;
+            if (compact && dayNumber.DesiredSize.Width > numberSpace)
+            {
+                dayNumber.FontSize = Math.Max(25, Math.Floor(dayNumber.FontSize * numberSpace / dayNumber.DesiredSize.Width));
+                dayNumber.Measure(natural);
+            }
+            bool stackMonth = dayNumber.DesiredSize.Width > numberSpace;
             Grid.SetColumn(monthPlot, stackMonth ? 1 : 2);
             Grid.SetRow(monthPlot, stackMonth ? 1 : 0);
             monthPlot.HorizontalAlignment = stackMonth ? HorizontalAlignment.Left : HorizontalAlignment.Right;

@@ -76,17 +76,19 @@ Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hou
 
 ### Desktop widget
 
-The widget sits on the desktop beneath ordinary app windows and looks like a pixel-art planner. A two-ring date tile and the mini calendar mark today in `#a882ff`. Other days with deadlines have lighter markers. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
+The widget sits on the desktop beneath ordinary app windows. A large day number sits on a `#a882ff` header beside a pixel calendar that marks today and this month's deadlines. Tasks appear below in deadline order. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
 
 Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
 
-<img src="docs/screenshots/widget.png" alt="The pixel planner widget with a ring-bound date tile and a purple bookmark on the selected task." width="326">
+<img src="docs/screenshots/widget.png" alt="A violet date header, pixel month map, and purple bookmark beside the selected task." width="326">
 
 [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
 
 Drag the header to move the widget or its lower-right corner to resize it. Width, height, and text size are independent. For example, you can fix the width and let the height follow the contents. Show 1–10 items across all dates, today, or the next seven days. You can also filter for Important and Urgent tasks or hide list deadlines.
 
 ## Interface design
+
+The desktop widget draws on poster typography. A large date fills the violet header, and larger lavender squares pick out deadlines among the small ink dots of the month map. Task rows keep a steady line spacing. Offset shadows give the buttons and the count ticket a raised edge. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
 Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays, the current calendar view and the New Task button. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
@@ -148,6 +150,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.10.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.1) | Squared controls and distinct purple selection and focus states across task editors, settings and calendar views. |
 | Dec 12, 2026 | [v1.10.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.2) | The desktop widget adopts squared controls and highlights today and the selected task or list in the app’s signature purple. |
 | Dec 12, 2026 | [v1.10.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.3) | The desktop widget takes the form of a pixel planner with a two-ring date tile, a bookmark for the selected item and offset button shadows. |
+| Dec 12, 2026 | [v1.10.4](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.4) | A violet poster-style header pairs a large day number with a pixel month map. A count ticket and ink rules frame the agenda. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

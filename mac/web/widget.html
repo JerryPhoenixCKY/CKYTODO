@@ -13,8 +13,16 @@
 </head>
 <body>
   <article id="card">
-    <header><div class="bar"><img src="icon.png" width="19" height="19" alt=""><b>CKYTODO</b><span class="handle" aria-hidden="true"></span><button type="button" id="add" aria-label="新建今天的任务">＋</button></div>
-      <div class="datebar"><strong id="date"></strong><div><small id="month"></small><b id="weekday"></b></div><div id="dots" aria-hidden="true"></div></div>
+    <header>
+      <div class="bar">
+        <b><img src="icon.png" width="19" height="19" alt=""><span>CKYTODO</span></b>
+        <button type="button" id="add" aria-label="新建今天的任务">＋</button>
+      </div>
+      <div class="datebar">
+        <strong id="date"></strong>
+        <div class="date-caption"><small id="month"></small><b id="weekday"></b></div>
+        <div id="dots" aria-hidden="true"></div>
+      </div>
     </header>
     <section aria-labelledby="scope"><div class="agenda">
       <div class="heading"><h1 id="scope">待办日程</h1><b id="count"></b></div><div id="rows"></div>

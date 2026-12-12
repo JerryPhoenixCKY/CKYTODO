@@ -328,6 +328,14 @@
             const box=last.getBoundingClientRect(), y=(Math.max(box.top,agenda.getBoundingClientRect().top)+Math.min(box.bottom,footer.top))/2;
             return agenda.clientHeight>44 && footer.bottom<=innerHeight && last.contains(document.elementFromPoint(box.left+4,y));
         })()`),"a task remains reachable above the pinned footer at minimum size");
+        await widget.send("Emulation.setDeviceMetricsOverride",{width:266,height:350,deviceScaleFactor:2,mobile:false});
+        assert.ok(await widget.js(`(()=>{
+            const map=document.querySelector("#dots"), bounds=map.getBoundingClientRect();
+            const today=map.querySelectorAll("i:not(.skip)")[new Date().getDate()-1];
+            return bounds.width>0 && bounds.left>=0 && bounds.right<=innerWidth && bounds.bottom<=innerHeight &&
+                today?.matches(".now") && today.getBoundingClientRect().width>0;
+        })()`),"the whole mini calendar and today's marker fit at 266px and 150% type");
+        await widget.send("Emulation.setDeviceMetricsOverride",{width:220,height:160,deviceScaleFactor:2,mobile:false});
         await main.js('CKHost.change(s=>{s.options.widgetHeightDip=0;})');
         await until(()=>widget.js('CKHost.state.options.widgetHeightDip===0 && getComputedStyle(document.querySelector(".bar>b")).display!=="none"'),"automatic widget uses full header when measuring");
         await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
