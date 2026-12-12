@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.12.2.0")]
-[assembly: AssemblyFileVersion("1.12.2.0")]
+[assembly: AssemblyVersion("1.13.0.0")]
+[assembly: AssemblyFileVersion("1.13.0.0")]
 
 namespace Dayfold
 {
@@ -313,13 +313,23 @@ namespace Dayfold
             OpenTaskEditor(null, null, deadline, true);
         }
 
-        void OpenTaskEditor(string id, string listId, DateTime? day, bool timed)
+        internal void CreateTaskFromMeeting(ScheduleEvent meeting)
+        {
+            OpenTaskEditor(null, null, meeting.Start, !meeting.AllDay, meeting);
+        }
+
+        void OpenTaskEditor(string id, string listId, DateTime? day, bool timed, ScheduleEvent meeting = null)
         {
             if (editing) { ShowMain(); return; }
             var old = State.Tasks.FirstOrDefault(t => t.Id == id);
             if (id != null && old == null) return;
             var draft = old == null ? State.NewTaskDraft(listId, day, DateTime.Now) : old.Copy();
             if (timed) draft.HasDueTime = true;
+            if (meeting != null)
+            {
+                draft.Title = meeting.Title.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
+                draft.Notes = meeting.Location ?? "";
+            }
             if (!State.Lists.Any(l => l.Id == draft.ListId)) draft.ListId = "inbox";
             ShowMain();
             editing = IsEditingItem = true;

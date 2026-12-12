@@ -82,10 +82,21 @@
         const el=$(id),value=el.value.trim();
         if(!value){el.focus();throw new Error("请填写"+what+"。");}return value;
     }
+    function taskFromEvent(event) {
+        const start=M.localISO(event.start);
+        const draft=M.newTask(getState(),null,start.slice(0,event.allDay?10:16));
+        draft.title=event.title.replace(/[\r\n]+/g," ").trim();
+        draft.notes=event.location||"";
+        editTask(draft,null);
+    }
     function task(id,listId,day) {
         const state=getState(), existing=id?state.tasks.find(t=>t.id===id):null;
         if(id&&!existing){V.toast("这项任务已删除");return;}
         const draft=existing?clone(existing):M.newTask(state,listId,day);
+        editTask(draft,existing);
+    }
+    function editTask(draft,existing) {
+        const state=getState(), id=draft.id;
         mode="task";
         const reminderChoices = reminders.some(([n])=>n===draft.reminderMinutes) ? reminders :
             [...reminders,[draft.reminderMinutes,"提前 "+draft.reminderMinutes+" 分钟"]].sort((a,b)=>a[0]-b[0]);
@@ -296,5 +307,5 @@
     sheet.addEventListener("close",()=>{if(sheet.open)return;mode="";save=erase=null;sheet.replaceChildren();});
     window.addEventListener("cky-environment",drawSettings);
     function syncSettings(){if(sheet.open&&mode==="settings")drawSettings();}
-    window.CKEditors={task,list,settings,syncSettings};
+    window.CKEditors={task,taskFromEvent,list,settings,syncSettings};
 })();

@@ -92,8 +92,23 @@ expect($(".rail").textContent.includes("音乐基础") && $(".rail").textContent
 expect($(".calendar-pane>.monthgrid").getBoundingClientRect().height>0,"month grid visible");
 $('[data-calendar-view="week"]').click();
 await until(() => $('[data-period="1"]') && $(".week-days")?.textContent.includes("音乐基础"), "week timetable");
+expect($(".now-rule")?.parentElement.dataset.column===day && getComputedStyle($(".now-rule")).pointerEvents==="none",
+    "the current-time line belongs to today's column and permits clicking through");
 $('[data-period="1"]').click();
+expect(!$(".now-rule") && !$(".now-label"), "next week has no current-time marker");
 expect($(".week-days").textContent.includes("音乐基础"), "weekly recurrence on next week");
+const lesson=$('.pane .time-chip.event[aria-label^="音乐基础"]');
+const occurrenceDate=lesson.dataset.agendaDate;
+const coursesBefore=JSON.stringify(CKHost.state.scheduleSources);
+lesson.click();
+$('.rail .event-task[aria-label="为音乐基础创建待办"]').click();
+expect($("#task-title").value==="音乐基础" && $("#field-date").value===occurrenceDate && occurrenceDate!==day &&
+    $("#field-time").value==="10:00" && $("#task-notes").value==="教室 A" && $("#task-repeat").value==="none",
+    "the new task uses this week's occurrence and not the start of the series");
+fill("#task-title","预习音乐基础");
+await save();
+expect(CKHost.state.tasks.some(t=>t.title==="预习音乐基础" && t.hasDueTime && t.due===occurrenceDate+"T10:00:00") &&
+    JSON.stringify(CKHost.state.scheduleSources)===coursesBefore,"save an independent task while preserving the course");
 $('[data-action="jumpDate"]').click();fill("#jump-value",day);
 $('#date-jump button[type="submit"]').click();
 await until(() => !$("#date-jump").open && $('.week-day[aria-pressed="true"]')?.dataset.date===day, "week date jump");
@@ -101,6 +116,7 @@ expect(CKHost.state.options.calendarView==="week","date jump changed mode");
 $('[data-calendar-view="day"]').click();
 await until(() => CKHost.state.options.calendarView==="day" && $(".pane .time-track")?.textContent.includes("10:00–11:30"), "day timetable");
 expect(document.querySelectorAll(".pane .time-track").length===1,"day view has one time column");
+expect($(".now-rule")?.parentElement.dataset.column===day && /^\d\d:\d\d$/.test($(".now-label").textContent), "current time in day view");
 const track=$(".pane .time-track"), bounds=track.getBoundingClientRect();
 const slotY=bounds.top+(14.75-Number(track.dataset.first))*bounds.height/Number(track.dataset.hours);
 track.dispatchEvent(new MouseEvent("dblclick",{bubbles:true,button:0,clientY:slotY}));

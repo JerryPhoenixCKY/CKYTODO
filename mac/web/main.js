@@ -170,21 +170,22 @@
         if(start.slice(0,10) === end.slice(0,10)) return start.slice(11,16) + "–" + end.slice(11,16);
         return niceDay(start.slice(0,10))+" "+start.slice(11,16)+" – "+niceDay(end.slice(0,10))+" "+end.slice(11,16);
     }
-    function scheduleRow(entry,clock) {
+    function scheduleRow(entry,clock,index) {
         if(entry.type!=="event")return railItem(entry,clock,true);
         const event=entry.obj;
         const occurrence=esc(JSON.stringify([entry.source.id,+event.start,event.title,event.location]));
         const summary=`<small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
             (event.location?`<small>${esc(event.location)}</small>`:"");
         const attrs=`class="rail-card schedule-card" data-occurrence="${occurrence}"`;
-        if(!event.description?.trim())return `<div ${attrs} tabindex="-1">${summary}</div>`;
-        return `<details ${attrs}><summary>${summary}</summary><p class="event-description">${esc(event.description)}</p></details>`;
+        const create=`<button type="button" class="event-task" data-event-task="${index}" aria-label="为${esc(event.title)}创建待办" aria-haspopup="dialog">＋ 创建待办</button>`;
+        if(!event.description?.trim())return `<div ${attrs} tabindex="-1">${summary}${create}</div>`;
+        return `<details ${attrs}><summary>${summary}</summary>${create}<p class="event-description">${esc(event.description)}</p></details>`;
     }
     function agenda(clock) {
         const rows=calendarEntries(selected), pages=Math.ceil(rows.length/perPage);
         page=Math.max(0,Math.min(page,pages-1));
         return `<div class="section-heading"><b>${niceDay(selected)} · 星期${"日一二三四五六"[new Date(selected+"T12:00:00").getDay()]}</b><button type="button" data-action="newTask" class="day-add" aria-label="为这一天新建任务" title="为这一天新建任务">＋</button></div>`+
-            `<div class="agenda-items">${rows.slice(page*perPage,(page+1)*perPage).map(e=>scheduleRow(e,clock)).join("")||'<p class="sub">当天没有日程或截止事项</p>'}</div>`+pager("page",page,pages);
+            `<div class="agenda-items">${rows.slice(page*perPage,(page+1)*perPage).map((e,i)=>scheduleRow(e,clock,page*perPage+i)).join("")||'<p class="sub">当天没有日程或截止事项</p>'}</div>`+pager("page",page,pages);
     }
     function calendarNavigation(mode,start) {
         const count=mode==="week"?7:1, last=shift(start,count-1)||"9999-12-31";
@@ -275,7 +276,7 @@
         flush();
         return blocks.join("");
     }
-    function timeGrid(mode,start) {
+    function timeGrid(mode,start,clock) {
         const week=mode==="week", columns=[];
         let first=8,last=19;
         for(let i=0;i<(week?7:1);i++) {
@@ -288,7 +289,16 @@
             }
             columns.push(col);
         }
-        const today=dayKey();
+        const today=clock.slice(0,10), time=clock.slice(11,16);
+        const showNow=columns.some(col=>col.key===today);
+        let nowLabel="", nowPosition="";
+        if(showNow) {
+            const hour=Number(time.slice(0,2)), minute=Number(time.slice(3));
+            first=Math.min(first,hour);
+            last=Math.max(last,hour+1);
+            nowPosition=`--now:${(hour-first+minute/60)/(last-first)*100}%`;
+            nowLabel=`<time class="now-label" datetime="${time}" aria-label="当前时间 ${time}">${time}</time>`;
+        }
         const headers=columns.map(({key})=>{
             const weekday="日一二三四五六"[new Date(key+"T12:00:00").getDay()];
             const due=data.deadlineDays.has(key);
@@ -301,17 +311,42 @@
         }).join("");
         let hours="";
         for(let hour=first;hour<last;hour++)hours+=`<span>${String(hour).padStart(2,"0")}:00</span>`;
-        const tracks=columns.map(col=>`<div class="time-track" data-column="${col.key}" data-first="${first}" data-hours="${last-first}" title="双击空白处，在这个时段新建任务">${timedBlocks(col,first*60,last*60,week?2:5)}</div>`).join("");
+        const tracks=columns.map(col=>{
+            const marker=col.key===today?'<i class="now-rule" aria-hidden="true"></i>':"";
+            return `<div class="time-track" data-column="${col.key}" data-first="${first}" data-hours="${last-first}" title="双击空白处，在这个时段新建任务">${marker}${timedBlocks(col,first*60,last*60,week?2:5)}</div>`;
+        }).join("");
         return `<div class="time-grid-scroll ${week?"week-days":""}" data-range="${mode}-${columns[0].key}" role="region" aria-label="${week?"周":"日"}时间表" tabindex="0"><div class="time-grid mode-${mode}" style="--days:${columns.length};--hours:${last-first}">`+
             `<div class="time-head"><span class="time-label">时间</span>${headers}</div><div class="all-row"><span class="time-label">全天</span>${allDay}</div>`+
-            `<div class="time-body"><div class="hour-axis">${hours}</div>${tracks}</div></div></div>`;
+            `<div class="time-body" style="${nowPosition}"><div class="hour-axis">${hours}${nowLabel}</div>${tracks}</div></div></div>`;
+    }
+    // Hide just the hour text covered by the moving label as the grid stretches.
+    const hourObserver=new ResizeObserver(entries=>{
+        for(const {target} of entries) {
+            const tag=target.querySelector(".now-label").getBoundingClientRect();
+            for(const hour of target.querySelectorAll("span")) {
+                const row=hour.getBoundingClientRect();
+                hour.classList.toggle("covered",row.top<tag.bottom+1 && row.bottom>tag.top-1);
+            }
+        }
+    });
+    function revealCurrentTime() {
+        const marker=$(".now-rule");
+        if(!marker)return;
+        const table=$(".time-grid-scroll");
+        table.scrollIntoView({block:"nearest",inline:"nearest"});
+        const bounds=table.getBoundingClientRect();
+        const line=marker.getBoundingClientRect();
+        const top=$(".time-head").getBoundingClientRect().bottom;
+        const left=$(".hour-axis").getBoundingClientRect().right;
+        table.scrollTop+=line.top+line.height/2-(top+bounds.top+table.clientTop+table.clientHeight)/2;
+        table.scrollLeft+=line.left+line.width/2-(left+bounds.left+table.clientLeft+table.clientWidth)/2;
     }
     function calendar(clock) {
         const mode=state.options.calendarView||"month", start=startOfWeek(selected);
         const modes=[["month","月"],["week","周"],["day","日"]].map(([id,label])=>
             `<button data-calendar-view="${id}" aria-pressed="${id===mode}">${label}</button>`).join("");
         const heading=`<div class="calendar-top"><div class="heading"><h1>日历</h1><div class="calendar-actions">${button("importSchedule","导入课表","accent-action")}${button("scheduleSources","日程来源")}</div></div><div class="calendar-modes" role="group" aria-label="日历视图">${modes}</div></div>`;
-        const main=mode==="month"?grid():calendarNavigation(mode,start)+timeGrid(mode,start);
+        const main=mode==="month"?grid():calendarNavigation(mode,start)+timeGrid(mode,start,clock);
         const side=(mode==="day"?`<h2>选择日期</h2>${grid(true)}`:"")+`<div class="agenda-heading"><h2>当日安排</h2>${button("backToCalendar","返回日历","back-calendar")}</div>${agenda(clock)}`;
         queueMicrotask(()=>CKSchedules.refreshStale());
         const warning=CKSchedules.warning();
@@ -378,6 +413,7 @@
         const q=$("#query").value.trim();
         if(view==="list"&&!data.lists.has(listId)){view="all";listId="";}
         const pane=$(".pane")?.scrollTop||0,rail=$(".rail")?.scrollTop||0;
+        hourObserver.disconnect();
         const oldTable=$(".time-grid-scroll");
         const tableOffset=oldTable && {range:oldTable.dataset.range,top:oldTable.scrollTop,left:oldTable.scrollLeft};
         // Publishing a change or ticking the clock replaces the visible rows.
@@ -401,6 +437,7 @@
         $(".pane").scrollTop=pane; $(".rail").scrollTop=rail;
         const table=$(".time-grid-scroll");
         if(table && table.dataset.range===tableOffset?.range){table.scrollTop=tableOffset.top;table.scrollLeft=tableOffset.left;}
+        if($(".now-label"))hourObserver.observe($(".hour-axis"));
         if(focusSelector)$(focusSelector)?.focus({preventScroll:true});
     }
     function queueRender() {
@@ -431,7 +468,7 @@
         case "search":$("#query").focus();$("#query").select();break;
         case "clear":$("#query").value="";page=0;render();break;
         case "today":selected=dayKey();month=selected.slice(0,7);jump("today");break;
-        case "calendarToday":showCalendarDay(dayKey());break;
+        case "calendarToday":showCalendarDay(dayKey());revealCurrentTime();break;
         case "calendarDay":{
             const day=payload?.day;
             if(typeof day!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(day))return;
@@ -535,6 +572,11 @@
             const item=e.target.closest("button,input");if(!item)return;
             const d=item.dataset;
             if(d.group){jump(d.group==="view"?d.id:"list",d.group==="list"?d.id:null);return;}
+            if(d.eventTask!==undefined){
+                const entry=calendarEntries(selected)[Number(d.eventTask)];
+                if(entry?.type==="event")window.CKEditors.taskFromEvent(entry.obj);
+                return;
+            }
             if(d.agendaDate){
                 selected=d.agendaDate;month=selected.slice(0,7);
                 const index=Number(d.agendaIndex);

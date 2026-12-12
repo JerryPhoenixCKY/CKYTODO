@@ -185,7 +185,7 @@ namespace Dayfold
                 var status = Wrapped(notice, 12, Muted); status.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(status);
             }
             if (mode != "month") {
-                Put(layout,TimeTable(from,to,mode == "week"),1,0);
+                Put(layout,TimeTable(from,to,mode == "week",DateTime.Now),1,0);
                 return;
             }
             var monthBody = new StackPanel();
@@ -249,7 +249,11 @@ namespace Dayfold
                 button.Height = 30; button.Background = B(White); button.BorderBrush = B(ControlLine); button.BorderThickness = new Thickness(1);
                 button.IsEnabled = OffsetDay(selected, step) != selected; button.Margin = new Thickness(1, 0, 1, 0); Put(bar, button, 0, i + 1);
             }
-            var today = Btn(Text("今天", 12, Ink, true), delegate { SelectDate(DateTime.Today); }, "回到今天");
+            var today = Btn(Text("今天", 12, Ink, true), delegate {
+                locateCurrentTime = true;
+                SelectDate(DateTime.Today);
+            }, "回到今天");
+            today.ToolTip = "回到今天并定位到当前时间";
             today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Background = B(Lavender); today.Height = 29;
             today.BorderBrush = B(ControlLine); today.BorderThickness = new Thickness(1);
             today.Margin = new Thickness(4, 0, 0, 0); Put(bar, today, 0, 3);
@@ -314,17 +318,29 @@ namespace Dayfold
             dialog.MinHeight = 0;
             dialog.MaxHeight = WindowWorkArea.For(dialog).Height;
             dialog.SizeToContent = SizeToContent.Height;
-            var content = new StackPanel { Margin = new Thickness(18) };
+            var layout = new DockPanel();
+            var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 10, 18, 14) };
+            DockPanel.SetDock(actions, Dock.Bottom);
+            layout.Children.Add(actions);
+            var close = DialogTheme.Button("关闭", DialogTheme.Lavender, DialogTheme.Ink);
+            close.IsCancel = true;
+            close.Margin = new Thickness(0, 0, 8, 0);
+            actions.Children.Add(close);
+            var create = DialogTheme.Button("创建待办", DialogTheme.Purple, DialogTheme.Ink);
+            create.ToolTip = "以本次日程的开始时间作为截止时间，可在保存前修改";
+            create.Click += delegate { dialog.DialogResult = true; };
+            actions.Children.Add(create);
+            var content = new StackPanel { Margin = new Thickness(18, 18, 18, 5) };
             content.Children.Add(Wrapped(row.Title, 21, Ink, true));
             content.Children.Add(Wrapped(row.Event.Start.ToString("yyyy年M月d日") + "  ·  " + MeetingTime(row.Event), 14, Link, true));
             foreach (string value in new[] { row.Event.Location, row.Event.Description }) {
                 if (String.IsNullOrWhiteSpace(value)) continue;
                 var line = Wrapped(value, 14, Soft); line.Margin = new Thickness(0, 9, 0, 0); content.Children.Add(line);
             }
-            var close = DialogTheme.Button("关闭", DialogTheme.Lavender, DialogTheme.Ink); close.IsCancel = true;
-            close.HorizontalAlignment = HorizontalAlignment.Right; close.Margin = new Thickness(0, 15, 0, 0); content.Children.Add(close);
-            dialog.Content = Scroll(content);
-            TextScale.Apply(content, app.State.Options.FontScalePercent); dialog.ShowDialog();
+            layout.Children.Add(Scroll(content));
+            dialog.Content = layout;
+            TextScale.Apply(layout, app.State.Options.FontScalePercent);
+            if (dialog.ShowDialog() == true) app.CreateTaskFromMeeting(row.Event);
         }
     }
 }

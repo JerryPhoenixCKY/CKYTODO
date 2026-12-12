@@ -29,6 +29,12 @@ namespace Dayfold.Tests
             var store = new Store(folder);
             var state = AppState.Fresh();
             state.WidgetVisible = false;
+            state.ScheduleSources.Add(new ScheduleSource { Id = "semester", Name = "测试课表", Content =
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:lecture\r\nDTSTART:" +
+                DateTime.Today.AddDays(-7).ToString("yyyyMMdd") + "T103000\r\nDURATION:PT1H\r\nRRULE:FREQ=WEEKLY;COUNT=2\r\n" +
+                "SUMMARY:信号与系统\r\nLOCATION:教学楼 A201\r\nDESCRIPTION:预习第二章，带上课堂讲义。\r\nEND:VEVENT\r\n" +
+                "BEGIN:VEVENT\r\nUID:registration\r\nDTSTART;VALUE=DATE:" + DateTime.Today.ToString("yyyyMMdd") +
+                "\r\nSUMMARY:选课确认日\r\nEND:VEVENT\r\nEND:VCALENDAR" });
             store.Save(state);
             application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             try
@@ -118,6 +124,7 @@ namespace Dayfold.Tests
                     });
                     CheckDeletePrompts(planner, store, task.Id, occurrence.Id, list.Id);
                     CheckScheduleEditor(planner, store);
+                    CheckMeetingTask(planner, store, window);
                     window.Close();
                     Check(!window.IsVisible, "close to tray");
                     planner.SetWidget(false);
@@ -139,6 +146,45 @@ namespace Dayfold.Tests
                 foreach (string f in Directory.GetFiles(folder)) File.Delete(f);
                 Directory.Delete(folder);
             }
+        }
+
+        static void CheckMeetingTask(Planner planner, Store store, Window main)
+        {
+            planner.UpdateOptions(o => {
+                o.DefaultListId = "study"; o.DefaultPriority = 1;
+                o.DefaultReminder = 15; o.RemindersEnabled = false;
+            });
+            Click(main, "日历"); Click(main, "回到今天");
+            var until = DateTime.UtcNow.AddSeconds(6);
+            while (!Descendants(main).OfType<Button>().Any(b => AutomationProperties.GetName(b) == "查看日程 信号与系统")) {
+                if (DateTime.UtcNow >= until) throw new TimeoutException("Missing course on today's agenda");
+                main.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(main.UpdateLayout));
+                Thread.Sleep(5);
+            }
+            var original = store.Load();
+            WithDialog(() => Click(main, "查看日程 选课确认日"), details => {
+                details.Width = 330; details.UpdateLayout();
+                Check(VisibleInPrompt(Get<Button>(details, "创建待办"), details), "large-text action fits narrow details");
+                Click(details, "创建待办");
+            }, draft => {
+                Check(Field(draft, "截止日期").Text == DateTime.Today.ToString("yyyy-MM-dd") &&
+                    Field(draft, "截止时间").Text == "" && Field(draft, "备注").Text == "", "all-day task with no location");
+                Click(draft, "取消");
+            });
+            Check(store.Load().Tasks.Count == original.Tasks.Count, "cancelling the draft leaves tasks intact");
+            WithDialog(() => Click(main, "查看日程 信号与系统"), details => Click(details, "创建待办"), draft => {
+                Check(Field(draft, "任务名称").Text == "信号与系统" && Field(draft, "备注").Text == "教学楼 A201" &&
+                    Field(draft, "截止日期").Text == DateTime.Today.ToString("yyyy-MM-dd") && Field(draft, "截止时间").Text == "10:30",
+                    "course title, location and the selected occurrence's deadline");
+                Field(draft, "任务名称").Text = "预习信号与系统";
+                Field(draft, "截止时间").Text = "09:45";
+                Click(draft, "创建任务");
+            });
+            var saved = store.Load();
+            var task = saved.Tasks.Single(t => t.Title == "预习信号与系统");
+            Check(task.Due == DateTime.Today.AddHours(9).AddMinutes(45) && task.Repeat == "none" &&
+                task.ListId == "study" && task.Priority == 1 && task.ReminderMinutes == 15 &&
+                saved.ScheduleSources.Single().Content == original.ScheduleSources.Single().Content, "independent course task follows defaults");
         }
 
         static void CheckScheduleEditor(Planner planner, Store store)
@@ -357,16 +403,19 @@ namespace Dayfold.Tests
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr handle, StringBuilder text, int length);
         [DllImport("user32.dll")] static extern bool EndDialog(IntPtr handle, IntPtr result);
 
-        static void WithDialog(Action open, Action<Window> act)
+        static void WithDialog(Action open, params Action<Window>[] steps)
         {
             dialogFailure = null;
-            application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
+            int index = 0;
+            Action advance = null;
+            advance = delegate {
                 var dialog = application.Windows.Cast<Window>().Single(w => w != application.MainWindow && w.IsVisible);
                 try
                 {
                     dialog.UpdateLayout();
-                    act(dialog);
+                    steps[index++](dialog);
                     if (dialog.IsVisible) throw new Exception("Dialog did not close after submission: " + dialog.Title);
+                    if (index < steps.Length) application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, advance);
                 }
                 catch (Exception ex) {
                     dialogFailure = ex;
@@ -374,9 +423,11 @@ namespace Dayfold.Tests
                     // A pending delete prompt consumes the first close request.
                     if (dialog.IsVisible) dialog.Close();
                 }
-            }));
+            };
+            application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, advance);
             open();
             if (dialogFailure != null) throw new Exception("Modal editor flow failed", dialogFailure);
+            Check(index == steps.Length, "all expected dialogs appeared");
         }
 
         static void CheckWidgetCalendar(Planner planner, Window main)

@@ -167,16 +167,27 @@ namespace Dayfold
             };
             PreviewKeyDown += OnKey;
             app.Changed += RefreshView;
-            clock.Interval = TimeSpan.FromMinutes(1);
-            clock.Tick += delegate {
-                if (IsVisible && view == "calendar") RefreshStaleSources();
-                if (lastToday == DateTime.Today) { if (nextDeadline.HasValue && nextDeadline <= DateTime.Now) RefreshView(); return; }
-                if (selected == lastToday) { selected = DateTime.Today; month = FirstOfMonth(selected); }
-                lastToday = DateTime.Today; RefreshView();
-            };
+            clock.Tick += delegate { UpdateClock(DateTime.Now); };
+            IsVisibleChanged += delegate { if (IsVisible) UpdateClock(DateTime.Now); };
+            UpdateClock(DateTime.Now);
             clock.Start();
             Closed += delegate { StopScheduleWork(); clock.Stop(); app.Changed -= RefreshView; if (searchRefresh != null) searchRefresh.Abort(); };
             RefreshView();
+        }
+
+        void UpdateClock(DateTime now)
+        {
+            // Fire just after the next minute boundary even after sleep or waking.
+            clock.Interval = TimeSpan.FromMilliseconds(60025 - now.Second * 1000 - now.Millisecond);
+            if (IsVisible && view == "calendar") RefreshStaleSources();
+            if (lastToday != now.Date) {
+                if (selected == lastToday) { selected = now.Date; month = FirstOfMonth(selected); }
+                lastToday = now.Date;
+                RefreshView();
+            } else if ((nextDeadline.HasValue && nextDeadline <= now) ||
+                       (timelineClock != null && !timelineClock.SetTime(now))) {
+                RefreshView();
+            }
         }
 
         static DateTime FirstOfMonth(DateTime day) { return new DateTime(day.Year, day.Month, 1); }
@@ -417,7 +428,7 @@ namespace Dayfold
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
                 double horizontal = pageKey == lastPageKey && timelineHorizontal != null ? timelineHorizontal.HorizontalOffset : 0;
                 if (lastPageKey != pageKey) pageNumbers.Clear();
-                lastPageKey = pageKey; agendaHeading = null; timelineHorizontal = null;
+                lastPageKey = pageKey; agendaHeading = null; timelineHorizontal = null; timelineClock = null;
                 sideWidth.Width = new GridLength(narrow ? 49 : compact ? 166 : 204);
                 Grid.SetColumnSpan(sideFrame, navExpanded ? 2 : 1);
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
@@ -439,6 +450,7 @@ namespace Dayfold
                 for (int i = page.Children.Count - 1; i >= 0; i--)
                     if (!keepAside || page.Children[i] != aside) page.Children.RemoveAt(i);
                 if (query.Length == 0 && view == "calendar") BuildCalendarPage(); else BuildTasksPage(query);
+                if (timelineClock == null || selected != DateTime.Today) locateCurrentTime = false;
                 if (offset > 0) contentScroll.ScrollToVerticalOffset(offset);
                 if (horizontal > 0 && timelineHorizontal != null) timelineHorizontal.ScrollToHorizontalOffset(horizontal);
             }

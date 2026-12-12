@@ -11,6 +11,80 @@ namespace Dayfold
     public sealed partial class MainWindow
     {
         const double TimeGutter = 50, HourMinHeight = 44, CardMinMinutes = 45;
+        TimelineClock timelineClock;
+        bool locateCurrentTime;
+
+        // One overlay follows the same fractional hour axis as the cards. It sits
+        // below appointments, so the rule never strikes through their labels.
+        sealed class TimelineClock : Panel
+        {
+            const string Berry = "#B32755";
+            readonly Grid hours;
+            readonly int column, firstHour;
+            readonly List<TextBlock> labels;
+            readonly TextBlock time = CenterText("", 11, White, true);
+            readonly Border tag = Surface(Berry, 1);
+            readonly Border line = Surface(Berry, 0);
+            readonly Border point = Surface(Berry, 4);
+            double progress;
+
+            public TimelineClock(Grid hours, List<TextBlock> labels, int column, int firstHour, DateTime now)
+            {
+                this.hours = hours;
+                this.labels = labels;
+                this.column = column;
+                this.firstHour = firstHour;
+                IsHitTestVisible = false;
+                AutomationProperties.SetAutomationId(tag, "TimelineClock");
+                AutomationProperties.SetAutomationId(line, "TimelineNowLine");
+                tag.Child = time;
+                Children.Add(tag);
+                Children.Add(line);
+                Children.Add(point);
+                SetTime(now);
+            }
+
+            public bool SetTime(DateTime now)
+            {
+                int hour = now.Hour - firstHour;
+                if (hour < 0 || hour >= labels.Count) return false;
+                progress = (hour + now.Minute / 60.0) / labels.Count;
+                time.Text = now.ToString("HH:mm");
+                AutomationProperties.SetName(tag, "当前时间 " + time.Text);
+                InvalidateArrange();
+                return true;
+            }
+
+            protected override Size MeasureOverride(Size available)
+            {
+                tag.Measure(new Size(TimeGutter - 4, 18));
+                return new Size();
+            }
+
+            protected override Size ArrangeOverride(Size size)
+            {
+                double y = Math.Round(progress * size.Height);
+                var today = hours.ColumnDefinitions[column];
+                double top = Math.Max(0, Math.Min(size.Height - 18, y - 9));
+                tag.Arrange(new Rect(2, top, TimeGutter - 4, 18));
+                line.Arrange(new Rect(today.Offset, Math.Max(0, Math.Min(size.Height - 2, y - 1)), today.ActualWidth, 2));
+                point.Arrange(new Rect(today.Offset - 3, Math.Max(0, Math.Min(size.Height - 7, y - 3)), 7, 7));
+                for (int i = 0; i < labels.Count; i++) {
+                    double labelTop = hours.RowDefinitions[i].Offset + labels[i].Margin.Top;
+                    labels[i].Opacity = labelTop < top + 19 && labelTop + labels[i].DesiredSize.Height > top ? 0 : 1;
+                }
+                return size;
+            }
+
+            public void Reveal(ScrollViewer vertical, ScrollViewer horizontal)
+            {
+                double y = line.TranslatePoint(new Point(), vertical).Y + vertical.VerticalOffset;
+                vertical.ScrollToVerticalOffset(Math.Max(0, y - vertical.ViewportHeight / 2));
+                double x = line.TranslatePoint(new Point(), horizontal).X;
+                if (x < 0 || x + line.ActualWidth > horizontal.ViewportWidth)
+                    horizontal.ScrollToHorizontalOffset(horizontal.HorizontalOffset + x + (line.ActualWidth - horizontal.ViewportWidth) / 2);
+            }
+        }
 
         static Grid TimeColumns(int days)
         {
@@ -19,7 +93,7 @@ namespace Dayfold
             return grid;
         }
 
-        FrameworkElement TimeTable(DateTime from, DateTime to, bool weekly)
+        FrameworkElement TimeTable(DateTime from, DateTime to, bool weekly, DateTime now)
         {
             var days = new List<DateTime>();
             for (var date = from; date < to; date = date.AddDays(1)) {
@@ -28,6 +102,11 @@ namespace Dayfold
             }
             var entries = days.Select(CalendarItems).ToArray();
             int first = 8, end = 19;
+            int today = days.IndexOf(now.Date);
+            if (today >= 0) {
+                first = Math.Min(first,now.Hour);
+                end = Math.Max(end,now.Hour + 1);
+            }
             var periods = new List<TimeBlock>[days.Count];
             for (int i=0; i<days.Count; i++) {
                 periods[i] = new List<TimeBlock>();
@@ -70,6 +149,7 @@ namespace Dayfold
             allDay.Children.Add(allDayLabel);
 
             var hours = TimeColumns(days.Count);
+            var labels = new List<TextBlock>();
             AutomationProperties.SetAutomationId(hours,"TimelineHours");
             Put(body,hours,1,0);
             for (int hour=first; hour<end; hour++) {
@@ -78,6 +158,7 @@ namespace Dayfold
                 var label = CenterText(hour.ToString("00")+":00",11,Soft);
                 label.VerticalAlignment = VerticalAlignment.Top; label.Margin = new Thickness(0,4,0,0);
                 AutomationProperties.SetAutomationId(label,"TimelineHour"+hour.ToString("00"));
+                labels.Add(label);
                 gutter.Child = label; Put(hours,gutter,hour-first,0);
             }
             for (int i=0; i<days.Count; i++) {
@@ -106,7 +187,21 @@ namespace Dayfold
                     Put(hours,slot,hour-first,i+1);
                 }
                 var lane = TimeLane(periods[i],date,weekly,first,end);
+                Panel.SetZIndex(lane,1);
                 Grid.SetRowSpan(lane,end-first); Put(hours,lane,0,i+1);
+            }
+            if (today >= 0) {
+                var marker = timelineClock = new TimelineClock(hours,labels,today+1,first,now);
+                Grid.SetRowSpan(marker,end-first);
+                Grid.SetColumnSpan(marker,days.Count + 1);
+                hours.Children.Add(marker);
+                if (locateCurrentTime && !readingCalendar) {
+                    marker.Loaded += delegate {
+                        if (timelineClock != marker || !locateCurrentTime) return;
+                        locateCurrentTime = false;
+                        marker.Reveal(contentScroll,timelineHorizontal);
+                    };
+                }
             }
             var result = ShadowBox(frame,2);
             AutomationProperties.SetAutomationId(result,"CalendarTable");

@@ -52,6 +52,12 @@ In **Month**, date cells expand as you resize the window. Select a date to see i
 
 ![Week timetable with a Monday lecture and two deadlines, a Wednesday electronics lab and an all-day registration date on Friday.](docs/screenshots/week-timetable.png)
 
+In Week and Day views, a thin rose line marks the current time in today’s column. Click **今天** (Today) to bring the current time into view. If you scroll to another hour, the marker keeps moving while you read.
+
+Open a class in the calendar and click **创建待办** (Create Task). The draft keeps the class title, uses that occurrence’s start time as the deadline and puts the location in Notes. For a Wednesday lab at 14:00, you could rename the draft “Prepare for lab” and move the deadline to noon. All-day events give you a date-only deadline. Saving creates one independent task even when the class repeats.
+
+[Current time in Week view](docs/screenshots/calendar-now.png) · [Create a task from event details](docs/screenshots/event-task.png) · [Mac Day view in dark mode](docs/screenshots/calendar-now-dark.png)
+
 Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. To keep subscriptions active on another computer, use **导出备份** (Export Backup) under Data and Font. To take only the downloaded timetable, choose **导出离线副本** (Export Offline Copy), which removes CKYTODO’s saved subscription addresses. Both files contain task notes and event text, which may include personal information and meeting links. Use version 1.7 or later on both computers when moving calendars between them.
 
 Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
@@ -160,6 +166,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.12.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.0) | Violet poster-style workspaces on Windows and Mac. Green marks deadline dates in month, week and day views, and a larger pixel calendar on the desktop makes individual days easier to click. |
 | Dec 12, 2026 | [v1.12.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.1) | Added offline backups without saved subscription addresses, tightened timetable, download and backup checks, and restricted the Mac widget’s access to system actions. |
 | Dec 12, 2026 | [v1.12.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.2) | The desktop widget keeps the date and clickable pixel calendar side by side in narrow windows and at larger text sizes. |
+| Dec 12, 2026 | [v1.13.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.13.0) | Create an independent task from an event occurrence. Week and Day views mark the current time, and Today scrolls to it. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

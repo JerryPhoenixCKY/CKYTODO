@@ -145,6 +145,22 @@
             await main.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:2,mobile:false});
             await wait("innerHeight==="+height);
         }
+        async function checkCurrentTime() {
+            await main.click('[data-action="calendarToday"]');
+            const info=await main.js(`(()=>{
+                const grid=document.querySelector(".time-grid-scroll"), marker=grid.querySelector(".now-rule");
+                const track=marker.parentElement, label=grid.querySelector(".now-label");
+                const box=grid.getBoundingClientRect(), body=track.getBoundingClientRect(), line=marker.getBoundingClientRect();
+                const [h,m]=label.textContent.split(":").map(Number);
+                const top=body.top+(h-Number(track.dataset.first)+m/60)*body.height/Number(track.dataset.hours);
+                const head=grid.querySelector(".time-head").getBoundingClientRect(), left=grid.querySelector(".hour-axis").getBoundingClientRect().right;
+                return [grid.querySelectorAll(".now-rule").length,track.dataset.column,Math.abs(line.top+line.height/2-top)<3.1,
+                    head.top>=box.top && line.top>head.bottom && line.bottom<box.top+grid.clientTop+grid.clientHeight+1 &&
+                    line.left>=left && line.right<=box.left+grid.clientLeft+grid.clientWidth+1,
+                    getComputedStyle(marker).pointerEvents];
+            })()`);
+            assert.deepEqual(info,[1,today,true,true,"none"],"Today reveals the current minute without intercepting clicks");
+        }
         await resize(1360,800);await fillsPane(".calendar-pane>.monthgrid");
         const monthHeight=()=>main.js('document.querySelector(".calendar-pane>.monthgrid").clientHeight');
         const height=await monthHeight();await resize(1360,1000);await fillsPane(".calendar-pane>.monthgrid");
@@ -177,6 +193,12 @@
         failFeed=false;await main.click("#sources [data-dismiss]");
         assert.match(await main.read(".rail"),/实验课 <img>/);
         assert.equal(await main.js('document.querySelectorAll(".rail img").length'),0);
+        const beforeDraft=await main.state();
+        await main.click('.event-task[aria-label="为全天选课创建待办"]');
+        assert.deepEqual(await main.js(`["task-title","field-date","field-time","task-notes"].map(id=>document.getElementById(id).value)`),
+            ["全天选课",today,"",""],"all-day event keeps a date-only deadline");
+        await main.click("#sheet [data-close]");
+        assert.deepEqual(await main.state(),beforeDraft,"cancel leaves the timetable and task list intact");
         const todayCell=`.calendar-pane .day[data-date="${today}"]`;
         assert.ok(await main.js(`Boolean(document.querySelector('${todayCell}.has-deadline.selected[aria-current=date]'))`));
         assert.equal(await main.js(`getComputedStyle(document.querySelector('${todayCell} .digit')).backgroundColor`),"rgb(183, 232, 117)");
@@ -201,6 +223,7 @@
         assert.ok(await main.js(`Boolean(document.querySelector('.week-day.has-deadline[data-date="${today}"][aria-current=date][aria-pressed=true]'))`));
         await fillsPane(".time-grid-scroll");
         assert.equal(await main.js('document.querySelectorAll(".time-track").length'),7);
+        await checkCurrentTime();
         assert.match(await main.read(".all-row"),/全天选课/);
         const parallel=await main.js(`[...document.querySelectorAll(".time-track .time-chip.event")].filter(b=>b.textContent.includes("实验课")).map(b=>{
             const r=b.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top};}).sort((a,b)=>a.left-b.left)`);
@@ -210,6 +233,7 @@
         await main.js('CKHost.change(s=>{s.options.calendarCompleted=!s.options.calendarCompleted;})');
         assert.ok(offset>0);assert.equal(await main.js('document.querySelector(".time-grid-scroll").scrollTop'),offset);
         await main.click('[data-period="1"]');assert.match(await main.read(".week-days"),/实验课/);
+        assert.equal(await main.js('document.querySelectorAll(".now-rule,.now-label").length'),0,"no clock outside this week");
         await resize(1360,815);
         assert.ok(await main.js(`(()=>{const grid=document.querySelector(".time-grid-scroll");
             return document.querySelector(".hour-axis").lastElementChild.textContent==="18:00" && grid.scrollHeight<=grid.clientHeight+1;})()`),
@@ -218,6 +242,7 @@
         assert.match(await main.read(".pane"),/09:30–11:00/);
         assert.equal(await main.js('document.querySelector(".week-day").classList.contains("has-deadline")'),false,"recurring class alone does not mark a task date");
         await act("calendarToday");assert.match(await main.read(".pane"),/示例项目/);
+        await checkCurrentTime();
         assert.ok(await main.js('document.querySelector(".week-day").classList.contains("has-deadline")'));
         await fillsPane(".time-grid-scroll");
         const duration=await main.js(`(()=>{const b=[...document.querySelectorAll(".time-chip")].find(b=>b.textContent.includes("十分钟讨论"));
@@ -228,6 +253,11 @@
         const detail=await main.read(".rail .schedule-card[open]");
         assert.match(detail,/实验室 3/);assert.match(detail,/请带实验记录/);
         assert.doesNotMatch(detail,/本地课表|订阅课表/);
+        await main.click(".rail .schedule-card[open] .event-task");
+        assert.deepEqual(await main.js(`["task-title","field-date","field-time","task-notes","task-repeat"].map(id=>document.getElementById(id).value)`),
+            ["实验课 <img>",today,"09:30","实验室 3","none"],"copy only this occurrence's title, local start and location");
+        assert.equal(await main.js('document.activeElement.id'),"task-title");
+        await main.click("#sheet [data-close]");
         timetable=timetable.replace("实验课 <img>","调课后");
         const beforeRefresh=commands.filter(c=>c.name==="fetchSchedule").length;
         await main.js('CKHost.change(s=>{s.scheduleSources.find(x=>x.url).updatedUtc="2000-01-01T00:00:00Z";})');
@@ -344,6 +374,7 @@
         const left=await main.js('document.querySelector(".time-grid-scroll").scrollLeft');assert.ok(left>0);
         await main.js('CKHost.change(s=>{s.options.calendarCompleted=!s.options.calendarCompleted;})');
         assert.equal(await main.js('document.querySelector(".time-grid-scroll").scrollLeft'),left);
+        await checkCurrentTime();
         await main.click(".time-head .week-day");await wait('Boolean(document.querySelector(".agenda-heading"))');
         await main.click(".back-calendar");
         assert.ok(await main.js('document.activeElement.matches(".calendar-pane [data-date]")'));

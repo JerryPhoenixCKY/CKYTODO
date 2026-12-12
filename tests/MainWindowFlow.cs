@@ -160,7 +160,9 @@ namespace Dayfold.Tests
             Check(HasText(title) && HasText("教学楼 301") && HasText(LongTitle), "month mixes course and deadlines");
             Click("周视图"); WaitForCalendar();
             ButtonNamed("下一周");
+            CheckTimelineClock(today);
             Click("查看" + today.ToString("M月d日") + "的日程"); WaitForCalendar();
+            CheckTimelineClock(today);
             Check(planner.State.Options.CalendarView == "day" && HasText("09:00 – 10:15  ·  日程"), "weekly drill-down to timed agenda");
             bool detailsChecked = false;
             window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(delegate {
@@ -176,10 +178,55 @@ namespace Dayfold.Tests
             Check(detailsChecked, "event details show the event fields without the source name");
             Click("下一天"); WaitForCalendar();
             Check(HasText(title) && !HasText(LongTitle), "recurring course follows day navigation");
+            Check(Field("timelineClock") == null, "other days have no live time marker");
             Click("下一天"); WaitForCalendar();
             Check(!HasText(title), "recurrence count respected");
             CheckDateJump(planner);
             Click("回到今天"); Click("月视图"); WaitForCalendar();
+        }
+
+        static void CheckTimelineClock(DateTime today)
+        {
+            var now = typeof(MainWindow).GetMethod("UpdateClock", Private);
+            var scroll = (ScrollViewer)Field("contentScroll");
+            scroll.ScrollToBottom(); Layout();
+            double bottom = scroll.VerticalOffset;
+            var hours = (Grid)Element("TimelineHours");
+            now.Invoke(window, new object[] { today.AddHours(9).AddMinutes(18) }); Layout();
+            var tag = Element("TimelineClock");
+            var line = Element("TimelineNowLine");
+            var nine = Element("TimelineHour09");
+            Check(!tag.IsHitTestVisible && !line.IsHitTestVisible && HasText("09:18") && nine.Opacity == 0,
+                "clock label hides overlapping hour and marker passes pointer input to the slot");
+            var before = Bounds(line,hours);
+            var stamp = Bounds(Element("DateStamp" + today.ToString("yyyyMMdd")),hours);
+            Check(stamp.Left >= before.Left - 2 && stamp.Right <= before.Right + 2, "line spans only today's column");
+            now.Invoke(window, new object[] { today.AddHours(9).AddMinutes(48) }); Layout();
+            var after = Bounds(line,hours);
+            Check(HasText("09:48") && nine.Opacity == 1 && Math.Abs(after.Y - before.Y - hours.ActualHeight / hours.RowDefinitions.Count / 2) < 2,
+                "time moves half an hour and reveals the hour label again");
+            Check(ReferenceEquals(scroll, Field("contentScroll")) && scroll.VerticalOffset == bottom,
+                "clock ticks preserve manual scrolling and the existing timetable");
+            Click("回到今天"); WaitForCalendar();
+            var current = Element("TimelineNowLine");
+            Check(Inside(Element("TimelineClock"), (ScrollViewer)Field("contentScroll")) &&
+                Bounds(current, Element("CalendarTable")).Left >= -1 && Bounds(current, Element("CalendarTable")).Right <= Element("CalendarTable").ActualWidth + 1,
+                "today brings the current time and the correct day column into view");
+
+            if (hours.ColumnDefinitions.Count > 2) return;
+            var build = typeof(MainWindow).GetMethod("TimeTable", Private);
+            foreach (var instant in new[] { today, today.AddMinutes(1439) }) {
+                var board = (FrameworkElement)build.Invoke(window, new object[] { today, today.AddDays(1), false, instant });
+                board.Measure(new Size(600, 500)); board.Arrange(new Rect(0, 0, 600, 500)); board.UpdateLayout();
+                var elements = Walk(board).OfType<FrameworkElement>().ToArray();
+                var axis = elements.Single(e => AutomationProperties.GetAutomationId(e) == "TimelineHours");
+                var label = elements.Single(e => AutomationProperties.GetAutomationId(e) == "TimelineClock");
+                var bar = elements.Single(e => AutomationProperties.GetAutomationId(e) == "TimelineNowLine");
+                double edge = instant == today ? Bounds(bar,axis).Top : axis.ActualHeight - Bounds(bar,axis).Bottom;
+                Check(Inside(label,axis) && Math.Abs(edge) < 2 && AutomationProperties.GetName(label).Contains(instant.ToString("HH:mm")),
+                    "timetable expands to include midnight and late-night clock labels");
+            }
+            window.RefreshView(); WaitForCalendar();
         }
 
         static void CheckDateJump(Planner planner)
