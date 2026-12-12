@@ -118,21 +118,44 @@ extension MacHost {
 
     private func checkWidgetCalendar(attempts: Int) {
         let geometry = """
-        const center=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];};
-        return {width:innerWidth,day:center('#date'),map:center('#dots i[data-day]'),drag:center('.date-caption')};
+        const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+        return {width:innerWidth,height:innerHeight,hidden:document.hidden,fixed:document.documentElement.classList.contains('fixed-height'),
+            day:box('#date'),map:box('#dots i[data-day]'),drag:box('.date-caption'),bar:box('.bar'),add:box('#add'),card:box('#card')};
         """
         evaluate(geometry, in: cardView) { result in
             guard let rects = result as? [String: Any], let container = self.card.contentView else {
                 self.failTest("Missing compact widget geometry.")
             }
             container.layoutSubtreeIfNeeded()
-            func hitsWeb(_ name: String) -> Bool {
-                guard let p = rects[name] as? [Double], p.count == 2,
-                      let hit = container.hitTest(NSPoint(x: p[0], y: container.bounds.height-p[1])) else { return false }
-                return hit === self.cardView || hit.isDescendant(of: self.cardView)
+            let web = self.cardView!
+            func hit(_ name: String) -> NSView? {
+                guard let box = rects[name] as? [NSNumber], box.count == 4 else { return nil }
+                let x = box[0].doubleValue + box[2].doubleValue/2
+                let y = box[1].doubleValue + box[3].doubleValue/2
+                let webPoint = NSPoint(x: web.bounds.minX+x, y: web.isFlipped ? web.bounds.minY+y : web.bounds.maxY-y)
+                // NSView.hitTest takes a point in the receiver's superview coordinates.
+                return container.hitTest(web.convert(webPoint, to: container.superview))
             }
-            guard rects["width"] as? Int == 220, hitsWeb("day"), hitsWeb("map"), !hitsWeb("drag") else {
-                guard attempts > 0 else { self.failTest("Compact native drag handle and calendar buttons overlap.") }
+            func hitsWeb(_ view: NSView?) -> Bool { view === web || view?.isDescendant(of: web) == true }
+            func describe(_ view: NSView?) -> String {
+                guard let view = view else { return "nil" }
+                return "\(type(of: view))[\(view.identifier?.rawValue ?? "-")] frame=\(view.frame) bounds=\(view.bounds) flipped=\(view.isFlipped)"
+            }
+            let day = hit("day"), map = hit("map"), drag = hit("drag"), add = hit("add")
+            guard (rects["width"] as? NSNumber)?.intValue == 220, hitsWeb(day), hitsWeb(map), hitsWeb(add),
+                  drag?.identifier?.rawValue == "WidgetDragHandle" else {
+                guard attempts > 0 else {
+                    let children = container.subviews.map { describe($0) }.joined(separator: " | ")
+                    let panel = self.card!
+                    self.failTest("""
+                    Compact native drag handle or calendar button missed its target.
+                    CSS \(rects)
+                    Panel frame=\(panel.frame) shown=\(panel.isVisible) occlusion=\(panel.occlusionState.rawValue) key=\(panel.isKeyWindow) scale=\(panel.backingScaleFactor)
+                    Content \(describe(container)) parent=\(describe(container.superview))
+                    Children \(children)
+                    Hits day=\(describe(day)) map=\(describe(map)) drag=\(describe(drag)) add=\(describe(add))
+                    """)
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.checkWidgetCalendar(attempts: attempts-1) }
                 return
             }

@@ -1,7 +1,7 @@
 (()=>{
     "use strict";
     const H=window.CKHost,M=window.CKModel,$=id=>document.getElementById(id);
-    let state,preview=[],today="",lastMeasure="",signature="",measureHandle=0,flags="";
+    let state,preview=[],today="",lastMeasure="",signature="",flags="";
     let selected=null;
     const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const cmp=(a,b)=>a<b?-1:a>b?1:0;
@@ -25,21 +25,17 @@
         map.title=cell?.dataset.label || "";
     }
     function measure() {
-        if(measureHandle)return;
-        measureHandle=requestAnimationFrame(()=>{
-            measureHandle=0;
-            const card=$("card");
-            const h=Math.ceil(card.offsetHeight-card.clientHeight+card.querySelector("header").offsetHeight+
-                card.querySelector("footer").offsetHeight+card.querySelector(".agenda").offsetHeight);
-            const bar=card.querySelector(".bar").getBoundingClientRect();
-            // The short header merges both bands. Move the native drag handle
-            // over the month caption so the day, month map and add button keep receiving clicks.
-            const zone=bar.width?bar:card.querySelector(".date-caption").getBoundingClientRect();
-            const right=bar.width?$("add").getBoundingClientRect().left-2:zone.right;
-            const drag=[zone.left,zone.top,Math.max(0,right-zone.left),zone.height];
-            const measurement=[h,...drag].join(",");
-            if(h>0&&measurement!==lastMeasure){lastMeasure=measurement;H.command("widgetHeight",{height:h,drag});}
-        });
+        // The desktop may be completely covered by another app. WebKit can pause
+        // animation frames in that state, so publish hit regions as soon as layout changes.
+        const card=$("card");
+        const h=Math.ceil(card.offsetHeight-card.clientHeight+card.querySelector("header").offsetHeight+
+            card.querySelector("footer").offsetHeight+card.querySelector(".agenda").offsetHeight);
+        const bar=card.querySelector(".bar").getBoundingClientRect();
+        const zone=bar.width?bar:card.querySelector(".date-caption").getBoundingClientRect();
+        const right=bar.width?$("add").getBoundingClientRect().left-2:zone.right;
+        const drag=[zone.left,zone.top,Math.max(0,right-zone.left),zone.height];
+        const measurement=[h,...drag].join(",");
+        if(h>0 && measurement!==lastMeasure){lastMeasure=measurement;H.command("widgetHeight",{height:h,drag});}
     }
     function paintSelection() {
         let found=false;
@@ -144,7 +140,8 @@
         });
         const observer=new ResizeObserver(measure);
         for(const el of [$("card"),...$("card").querySelectorAll(".agenda,header,footer,.date-caption,#add")])observer.observe(el);
-        document.addEventListener("visibilitychange",tick);
+        window.addEventListener("resize",measure);
+        document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();measure();}});
         window.addEventListener("cky-tick",tick);setInterval(tick,30000);
     });
 })();

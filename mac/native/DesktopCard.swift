@@ -43,19 +43,25 @@ private final class CardGrip: NSView {
 private final class CardContainer: NSView {
     let web: WKWebView
     let grip = CardGrip(), corner = CardGrip()
-    var dragArea = NSRect.zero { didSet { if oldValue != dragArea { needsLayout = true } } }
+    var dragArea = NSRect.zero { didSet { if oldValue != dragArea { layoutHandles() } } }
     init(_ web: WKWebView) {
         self.web = web
         super.init(frame: .zero)
+        web.autoresizingMask = [.width, .height]
+        grip.identifier = NSUserInterfaceItemIdentifier("WidgetDragHandle")
+        corner.identifier = NSUserInterfaceItemIdentifier("WidgetResizeHandle")
         addSubview(web)
         addSubview(grip)
         addSubview(corner)
         grip.toolTip = "拖动以移动小组件"
     }
     required init?(coder: NSCoder) { fatalError("Unsupported initializer") }
-    override func layout() {
-        super.layout()
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
         web.frame = bounds
+        layoutHandles()
+    }
+    private func layoutHandles() {
         // WebKit reports the active header handle in top-left CSS coordinates.
         let handle = NSRect(x: dragArea.minX, y: bounds.height-dragArea.maxY, width: dragArea.width, height: dragArea.height)
         let clipped = bounds.intersection(handle)
