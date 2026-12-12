@@ -68,6 +68,7 @@
         for(const t of state.tasks)add(t,"task",lists.get(t.listId));
         if(options.widgetListDeadlines)for(const l of state.lists)if(l.due)add(l,"list",l);
         document.documentElement.style.fontSize=(15*options.fontScalePercent/100)+"px";
+        document.documentElement.classList.toggle("fixed-height",options.widgetHeightDip>0);
         $("date").textContent=today.slice(8);
         $("month").textContent=today.slice(0,7).replace("-","/");
         $("weekday").textContent="星期"+"日一二三四五六"[date.getDay()];

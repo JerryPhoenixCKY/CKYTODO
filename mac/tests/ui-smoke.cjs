@@ -319,6 +319,17 @@
         assert.deepEqual(await stamps(),["2030-05-06 全天","2030-05-31 全天","2031-05-30 全天"]);
         await main.fill("#repeat-count","1");assert.match(await main.read("#repeat-preview"),/最后一期/);
         await main.click("#sheet [data-close]");await resize(660,500);
+        await widget.send("Emulation.setDeviceMetricsOverride",{width:220,height:160,deviceScaleFactor:2,mobile:false});
+        await main.js('CKHost.change(s=>{Object.assign(s.options,{widgetScope:"all",widgetHeightDip:160,fontScalePercent:150});})');
+        await until(()=>widget.js('CKHost.state.options.widgetHeightDip===160'),"fixed widget height");
+        assert.ok(await widget.js(`(()=>{
+            const agenda=document.querySelector("section"),footer=document.querySelector("footer").getBoundingClientRect();
+            const last=agenda.querySelector(".row:last-child .edit");last.scrollIntoView({block:"center"});
+            const box=last.getBoundingClientRect(), y=(Math.max(box.top,agenda.getBoundingClientRect().top)+Math.min(box.bottom,footer.top))/2;
+            return agenda.clientHeight>44 && footer.bottom<=innerHeight && last.contains(document.elementFromPoint(box.left+4,y));
+        })()`),"a task remains reachable above the pinned footer at minimum size");
+        await main.js('CKHost.change(s=>{s.options.widgetHeightDip=0;})');
+        await until(()=>widget.js('CKHost.state.options.widgetHeightDip===0 && getComputedStyle(document.querySelector(".bar>b")).display!=="none"'),"automatic widget uses full header when measuring");
         await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
         await main.click('.nav-row[data-id="today"]');
         await main.js(`CKHost.change(s=>{

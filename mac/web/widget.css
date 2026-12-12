@@ -84,29 +84,29 @@ footer button:hover { background:var(--selected); border-color:var(--focus); }
   .corner { width:24px; }
 }
 @media (max-height:215px), (max-width:265px) and (max-height:280px) {
-  header { padding-block:3px 4px; }
-  .bar { height:24px; }
-  .bar>b { font-size:min(.85rem,16px); }
-  .bar img { width:17px; height:17px; }
-  #add { width:24px; height:24px; font-size:18px; }
-  .datebar { padding-top:3px; }
-  #date { font-size:min(1.5rem,26px); min-width:1.55em; }
-  #month,#weekday { font-size:min(.71rem,14px); line-height:1.12; }
-  #dots { grid-template-columns:repeat(7,4px); gap:2px; }
-  #dots i { width:4px; height:4px; }
-  .agenda { padding-block:3px; }
-  .heading { min-height:0; margin-bottom:2px; }
-  footer { padding-block:3px; }
-  footer button { padding-block:2px; }
-  .corner { line-height:1; }
+  .fixed-height header { padding-block:3px 4px; }
+  .fixed-height .bar { height:24px; }
+  .fixed-height .bar>b { font-size:min(.85rem,16px); }
+  .fixed-height .bar img { width:17px; height:17px; }
+  .fixed-height #add { width:24px; height:24px; font-size:18px; }
+  .fixed-height .datebar { padding-top:3px; }
+  .fixed-height #date { font-size:min(1.5rem,26px); min-width:1.55em; }
+  .fixed-height #month,.fixed-height #weekday { font-size:min(.71rem,14px); line-height:1.12; }
+  .fixed-height #dots { grid-template-columns:repeat(7,4px); gap:2px; }
+  .fixed-height #dots i { width:4px; height:4px; }
+  .fixed-height .agenda { padding-block:3px; }
+  .fixed-height .heading { min-height:0; margin-bottom:2px; }
+  .fixed-height footer { padding-block:3px; }
+  .fixed-height footer button { padding-block:2px; }
+  .fixed-height .corner { line-height:1; }
 }
 @media (max-height:185px) {
-  header { display:flex; align-items:center; gap:5px; padding-inline:5px; }
-  .bar { display:contents; }
-  .bar>b,.handle { display:none; }
-  .datebar { order:1; flex:1; min-width:0; padding-top:0; gap:4px; }
-  #add { order:2; margin-left:0; }
-  .heading h1 { font-size:.8rem; }
-  .row { padding-block:.14rem; }
-  .edit b,.edit small { -webkit-line-clamp:1; }
+  .fixed-height header { display:flex; align-items:center; gap:5px; padding-inline:5px; }
+  .fixed-height .bar { display:contents; }
+  .fixed-height .bar>b,.fixed-height .handle { display:none; }
+  .fixed-height .datebar { order:1; flex:1; min-width:0; padding-top:0; gap:4px; }
+  .fixed-height #add { order:2; margin-left:0; }
+  .fixed-height .heading h1 { font-size:.8rem; }
+  .fixed-height .row { padding-block:.14rem; }
+  .fixed-height .edit b,.fixed-height .edit small { -webkit-line-clamp:1; }
 }
