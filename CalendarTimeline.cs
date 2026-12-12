@@ -38,7 +38,7 @@ namespace Dayfold
                     periods[i].Add(block);
                 }
             }
-            var frame = Surface(White,4,Rule,new Thickness(1));
+            var frame = Surface(CardPaper,1,Ink,new Thickness(1));
             frame.Padding = new Thickness(4);
             var table = new Grid { MinWidth = weekly ? TimeGutter + 75*days.Count + 8 : 0 };
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -51,7 +51,7 @@ namespace Dayfold
             var header = TimeColumns(days.Count);
             AutomationProperties.SetAutomationId(header,"TimelineDates");
             table.Children.Add(header);
-            var corner = Surface(Rail,0);
+            var corner = Surface(Lavender,0);
             corner.Child = CenterText("时间",11,Soft); header.Children.Add(corner);
 
             var body = new Grid();
@@ -122,22 +122,22 @@ namespace Dayfold
 
         FrameworkElement TimeDateHeading(DateTime day,bool weekly)
         {
-            bool today = day == DateTime.Today;
-            var face = Surface(day == selected ? Lavender : Rail,0,Rule,new Thickness(1,0,0,0));
+            bool chosen = day == selected;
+            var face = Surface(chosen ? Lavender : Rail,0,chosen ? Link : Rule,chosen ? new Thickness(1,0,1,2) : new Thickness(1,0,0,0));
             if (weekly) {
                 var info = new StackPanel { Margin = new Thickness(2,3,2,3) };
                 if (!narrow) info.Children.Add(CenterText("周"+Week[(int)day.DayOfWeek],10,Soft));
-                var date = Surface(today ? Link : "#00000000",2);
-                date.HorizontalAlignment = HorizontalAlignment.Center; date.Padding = new Thickness(5,0,5,1);
-                date.Child = CenterText(narrow ? "周"+Week[(int)day.DayOfWeek]+" "+day.Day : day.ToString("M/d"),13,today ? White : day == selected ? Link : Ink,true);
+                var date = DateStamp(day, narrow ? "周"+Week[(int)day.DayOfWeek]+" "+day.Day : day.ToString("M/d"),13,chosen ? Link : Ink);
                 info.Children.Add(date);
                 var open = Btn(info, delegate {
                     selected = day; month = FirstOfMonth(day); app.UpdateOptions(o => o.CalendarView = "day");
                 },"查看"+day.ToString("M月d日")+"的日程");
+                AutomationProperties.SetItemStatus(open, AutomationProperties.GetItemStatus(date));
                 face.Child = open;
             } else {
                 var info = Columns(-1,-2); info.Margin = new Thickness(8,3,4,3);
-                info.Children.Add(Text(day.ToString("M月d日")+"  "+Weekday(day),13,Link,true));
+                var date = DateStamp(day, day.ToString("M月d日")+"  "+Weekday(day),13,Link);
+                date.HorizontalAlignment = HorizontalAlignment.Left; info.Children.Add(date);
                 var add = ActionButton("plus","当天任务",delegate { app.EditTask(null,null,day); });
                 add.Padding = new Thickness(6,3,6,3); Put(info,add,0,1); face.Child = info;
             }

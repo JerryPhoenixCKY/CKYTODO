@@ -129,7 +129,7 @@ namespace Dayfold.Tests
             try
             {
                 state.Tasks.Add(task);
-                list.Due = DateTime.Today;
+                list.Due = DateTime.Today.AddDays(DateTime.Today.Day == 1 ? 1 : -1);
                 Run("RefreshView");
                 Func<string, Button> rowButton = title => Visuals(FindWidget().RootVisual).OfType<Button>()
                     .Single(b => AutomationProperties.GetName(b) == title);
@@ -149,11 +149,11 @@ namespace Dayfold.Tests
                 Run("RefreshView");
                 Check(selected().SequenceEqual(new[] { task.Title }), "selected task survives an agenda redraw");
                 double mondayLayout = TodayPixelX();
-                VerifyMonthTargets(DayOfWeek.Monday);
+                VerifyMonthTargets(DayOfWeek.Monday, list.Due.Value);
                 state.Options.SundayFirst = true;
                 Run("RefreshView");
                 double sundayLayout = TodayPixelX();
-                VerifyMonthTargets(DayOfWeek.Sunday);
+                VerifyMonthTargets(DayOfWeek.Sunday, list.Due.Value);
                 Check(DateTime.Today.DayOfWeek == DayOfWeek.Sunday ? sundayLayout < mondayLayout : sundayLayout > mondayLayout,
                     "today's highlighted cell moves when the first weekday changes without any agenda changes");
                 Check(selected().SequenceEqual(new[] { task.Title }), "changing the mini calendar preserves the selected task");
@@ -181,7 +181,7 @@ namespace Dayfold.Tests
             return Canvas.GetLeft(today);
         }
 
-        static void VerifyMonthTargets(DayOfWeek firstWeekday)
+        static void VerifyMonthTargets(DayOfWeek firstWeekday, DateTime listDue)
         {
             var today = DateTime.Today;
             var first = new DateTime(today.Year, today.Month, 1);
@@ -189,12 +189,15 @@ namespace Dayfold.Tests
             int lead = (7 + (int)first.DayOfWeek - (int)firstWeekday) % 7;
             var plot = Visuals(FindWidget().RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
             Check(plot.Children.OfType<Button>().Count() == last, "each real date has one accessible button");
+            double pitch = plot.ActualWidth / 7;
+            var marks = plot.Children.OfType<Border>().ToArray();
+            Check(pitch >= 12 && marks.Length == last, "expanded month has seven full columns");
             int slots = ((lead + last + 6) / 7) * 7;
             for (int slot = 0; slot < slots; slot++)
             {
                 // Sample the inter-dot space near the edge of each cell.
-                var hit = plot.InputHitTest(new Point(Math.Min(plot.ActualWidth - 0.5, (slot % 7) * 8 + 7),
-                    Math.Min(plot.ActualHeight - 0.5, (slot / 7) * 8 + 7))) as DependencyObject;
+                var hit = plot.InputHitTest(new Point((slot % 7 + 1) * pitch - 0.5,
+                    (slot / 7 + 1) * pitch - 0.5)) as DependencyObject;
                 while (hit != null && hit != plot && !(hit is Button)) hit = VisualTreeHelper.GetParent(hit);
                 var button = hit as Button;
                 int day = slot - lead + 1;
@@ -203,7 +206,15 @@ namespace Dayfold.Tests
                 Check(button != null && AutomationProperties.GetAutomationId(button) == "WidgetCalendarDay-" + date.ToString("yyyy-MM-dd"),
                     "month slot opens its local date");
                 if (date == today)
-                    Check(AutomationProperties.GetName(button).Contains("有截止待办"), "marked day exposes its deadline hint");
+                {
+                    var stripe = marks[day - 1].Child as Border;
+                    Check(AutomationProperties.GetName(button).Contains("有截止待办") &&
+                        marks[day - 1].Background.ToString() == "#FFA882FF" && stripe != null &&
+                        stripe.Background.ToString() == "#FFB7E875", "today displays both its violet tile and its green task stripe");
+                }
+                else if (date == listDue)
+                    Check(marks[day - 1].Background.ToString() == "#FFB7E875" &&
+                        AutomationProperties.GetName(button).Contains("有截止待办"), "a list deadline has a green tile and a deadline hint");
             }
         }
 

@@ -96,6 +96,11 @@
         await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.tasks.length===1');
         const first=(await main.state()).tasks[0];assert.equal(first.steps.length,2);assert.equal(first.listId,listId);assert.equal(first.hasDueTime,true);
         await main.js('CKHost.change(s=>{s.tasks[0].reminderMinutes=45;})');
+        await until(()=>widget.js('Boolean(document.querySelector("#dots .now.on"))'),"today has a widget deadline");
+        assert.deepEqual(await widget.js(`(()=>{
+            const today=document.querySelector("#dots .now.on");
+            return [getComputedStyle(today).backgroundColor,getComputedStyle(today,"::after").backgroundColor];
+        })()`),["rgb(168, 130, 255)","rgb(183, 232, 117)"],"today retains purple and green when a task is due");
         await widget.click("#dots i[data-day]");
         const firstDay=today.slice(0,8)+"01";
         await wait(`document.querySelector('.day.selected')?.dataset.date==="${firstDay}"`);
@@ -169,7 +174,28 @@
         failFeed=false;await main.click("#sources [data-dismiss]");
         assert.match(await main.read(".rail"),/实验课 <img>/);
         assert.equal(await main.js('document.querySelectorAll(".rail img").length'),0);
+        const todayCell=`.calendar-pane .day[data-date="${today}"]`;
+        assert.ok(await main.js(`Boolean(document.querySelector('${todayCell}.has-deadline.selected[aria-current=date]'))`));
+        assert.equal(await main.js(`getComputedStyle(document.querySelector('${todayCell} .digit')).backgroundColor`),"rgb(183, 232, 117)");
+        await main.js('CKHost.change(s=>{s.tasks[0].done=true;s.options.calendarListDeadlines=false;s.options.calendarCompleted=true;})');
+        await wait(`document.querySelector('${todayCell}.mark') && !document.querySelector('${todayCell}.has-deadline')`);
+        assert.match(await main.read(".rail"),/测试中文输入 task/);
+        await main.js('CKHost.change(s=>{s.options.calendarCompleted=false;})');
+        await wait('!document.querySelector(".rail").textContent.includes("测试中文输入 task")');
+        assert.match(await main.read(".rail"),/实验课/);
+        assert.equal(await main.js(`Boolean(document.querySelector('${todayCell}.has-deadline'))`),false,"events alone do not mark an open deadline");
+        await main.js('CKHost.change(s=>{s.options.calendarListDeadlines=true;})');
+        await wait(`Boolean(document.querySelector('${todayCell}.has-deadline'))`);
+        assert.match(await main.read(".rail"),/示例项目/);
+        await main.js('CKHost.change(s=>{s.tasks[0].done=false;s.options.calendarListDeadlines=false;})');
+        await wait('document.querySelector(".rail").textContent.includes("测试中文输入 task")');
+        assert.ok(await main.js(`Boolean(document.querySelector('${todayCell}.has-deadline'))`),"open task alone also marks a deadline");
+        await main.js('CKHost.change(s=>{s.options.calendarListDeadlines=true;s.options.calendarCompleted=true;})');
+        await main.click('.nav-row[data-id="today"]');
+        await wait(`Boolean(document.querySelector('.task-rail .mini .day.has-deadline[data-date="${today}"]'))`);
+        await act("calendarDay",{day:today});
         await main.click('[data-calendar-view="week"]');await wait('Boolean(document.querySelector(".week-days"))');
+        assert.ok(await main.js(`Boolean(document.querySelector('.week-day.has-deadline[data-date="${today}"][aria-current=date][aria-pressed=true]'))`));
         await fillsPane(".time-grid-scroll");
         assert.equal(await main.js('document.querySelectorAll(".time-track").length'),7);
         assert.match(await main.read(".all-row"),/全天选课/);
@@ -187,7 +213,9 @@
             "the full standard week fits on a desktop window");
         await main.click('[data-calendar-view="day"]');await wait('CKHost.state.options.calendarView==="day"');
         assert.match(await main.read(".pane"),/09:30–11:00/);
+        assert.equal(await main.js('document.querySelector(".week-day").classList.contains("has-deadline")'),false,"recurring class alone does not mark a task date");
         await act("calendarToday");assert.match(await main.read(".pane"),/示例项目/);
+        assert.ok(await main.js('document.querySelector(".week-day").classList.contains("has-deadline")'));
         await fillsPane(".time-grid-scroll");
         const duration=await main.js(`(()=>{const b=[...document.querySelectorAll(".time-chip")].find(b=>b.textContent.includes("十分钟讨论"));
             const mark=b.parentElement.querySelector(".time-span").getBoundingClientRect(),body=b.closest(".time-track").getBoundingClientRect();
@@ -380,6 +408,7 @@
                 const {map,viewport}=geometry;
                 assert.ok(map.width>0 && map.left>=0 && map.right+2<=viewport[0] && map.bottom<=viewport[1] &&
                     geometry.marker && geometry.markerWidth>0,"mini calendar or today marker clipped: "+JSON.stringify(geometry));
+                if(width===326)assert.ok(map.width>=95,"standard-width widget has an enlarged mini calendar");
             }
         }
         await widget.js('document.querySelector("#widget-font-probe").remove()');

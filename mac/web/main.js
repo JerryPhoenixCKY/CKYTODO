@@ -32,13 +32,14 @@
     function mutate(fn) { Promise.resolve().then(()=>H.change(fn)).catch(fail); }
     function index() {
         const lists = new Map(state.lists.map(x=>[x.id,x])), tasks = new Map(), counts = new Map(), dated = new Map();
-        const entries = [];
+        const entries = [], deadlineDays = new Set();
         function append(obj,type,list) {
             const entry = {obj,type,list}; entries.push(entry);
             if (obj.due) {
                 const key = obj.due.slice(0,10);
                 if (!dated.has(key)) dated.set(key,[]);
                 dated.get(key).push(entry);
+                if (type==="task" ? !obj.done : state.options.calendarListDeadlines) deadlineDays.add(key);
             }
             return entry;
         }
@@ -48,7 +49,7 @@
             append(task,"task",lists.get(task.listId));
         }
         for (const list of state.lists) append(list,"list",list);
-        return {lists,tasks,counts,dated,entries,calendar:new Map(),preview:null,workspace:null};
+        return {lists,tasks,counts,dated,entries,deadlineDays,calendar:new Map(),preview:null,workspace:null};
     }
     function startOfWeek(key) {
         const offset=(new Date(key+"T12:00:00").getDay()-(state.options.sundayFirst?0:1)+7)%7;
@@ -141,13 +142,13 @@
         for(let i=0;i<7;i++) weekdays+=`<span class="weekday">${"日一二三四五六"[(i+start)%7]}</span>`;
         const offset=(dow-start+7)%7;
         const lastDay=new Date(first+"T12:00:00");lastDay.setMonth(lastDay.getMonth()+1,0);
-        const cellsInView=mini?42:7*Math.ceil((offset+lastDay.getDate())/7);
+        const cellsInView=mini?42:7*Math.ceil((offset+lastDay.getDate())/7), today=dayKey();
         for(let i=0;i<cellsInView;i++) {
             const key=shift(first,i-offset);
             if(!key){ cells+="<span></span>"; continue; }
             const day=calendarEntries(key), entry=day[0];
-            const current=key===dayKey(), chosen=key===selected;
-            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}，${day.length} 项安排"><b class="digit">${Number(key.slice(8))}</b>`+
+            const current=key===today, chosen=key===selected, due=data.deadlineDays.has(key);
+            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}${due?" has-deadline":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}，${day.length} 项安排${due?"，有待办截止":""}"><b class="digit">${Number(key.slice(8))}</b>`+
                 (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?"清单 · ":""}${esc(entry.obj.title)}</span>`:"")+
                 (!mini && day.length>1?`<span class="more-events">+${day.length-1} 项</span>`:"")+"</button>";
         }
@@ -287,9 +288,11 @@
             }
             columns.push(col);
         }
+        const today=dayKey();
         const headers=columns.map(({key})=>{
             const weekday="日一二三四五六"[new Date(key+"T12:00:00").getDay()];
-            return `<button type="button" class="week-day" data-date="${key}" aria-pressed="${key===selected}" ${key===dayKey()?'aria-current="date"':""}><b>周${weekday}</b><small>${niceDay(key)}</small></button>`;
+            const due=data.deadlineDays.has(key);
+            return `<button type="button" class="week-day${due?" has-deadline":""}" data-date="${key}" aria-pressed="${key===selected}" ${key===today?'aria-current="date"':""} aria-label="${key}，周${weekday}${due?"，有待办截止":""}"><b>周${weekday}</b><small>${niceDay(key)}</small></button>`;
         }).join("");
         const allDay=columns.map(({key,allDay})=>{
             const cut=3, extra=allDay.length-cut;

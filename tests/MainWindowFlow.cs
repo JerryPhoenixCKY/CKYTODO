@@ -41,6 +41,7 @@ namespace Dayfold.Tests
                     window.Show(); Layout();
                     var sidebar = Field("listScroll");
                     var preview = Field("aside");
+                    CheckDateStamp(today, true);
                     Click("全部任务"); Click("重要任务");
                     Check(ReferenceEquals(preview, Field("aside")) && ReferenceEquals(sidebar, Field("listScroll")), "stable preview and sidebar");
                     Click("日历"); Click("下个月"); Click("回到今天");
@@ -87,7 +88,7 @@ namespace Dayfold.Tests
                     CheckTodayProgress(planner);
                     window.Close();
                 }
-                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters, shrinking and expanding month/week/day grids, overlap and midnight, Today progress counts and illustration, 150% layouts");
+                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters and active deadline stamps, shrinking and expanding month/week/day grids, overlap and midnight, Today progress counts and illustration, 150% layouts");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -187,12 +188,25 @@ namespace Dayfold.Tests
             }
         }
 
+        static void CheckDateStamp(DateTime day, bool active)
+        {
+            var stamp = (Border)Element("DateStamp" + day.ToString("yyyyMMdd"));
+            var color = ((SolidColorBrush)stamp.Background).Color;
+            Check((color == Color.FromRgb(183, 232, 117)) == active &&
+                AutomationProperties.GetItemStatus(stamp).Contains("有待办截止") == active, "active deadline marker for " + day);
+            if (day == DateTime.Today) Check(stamp.BorderThickness.Bottom > stamp.BorderThickness.Top &&
+                AutomationProperties.GetItemStatus(stamp).Contains("今天"), "today remains marked on task days");
+        }
+
         static void CheckCalendarLayout(Planner planner)
         {
             DateTime monday = new DateTime(2027, 2, 22);
             var state = AppState.Fresh();
+            state.Tasks.Add(new TodoItem { ListId = "study", Title = "归档的前期草图", Due = monday, Done = true });
             state.Tasks.Add(new TodoItem { ListId = "study", Title = "分组登记", Due = monday });
             state.Tasks.Add(new TodoItem { ListId = "study", Title = "提交草图", Due = monday.AddHours(14), HasDueTime = true });
+            state.Tasks.Add(new TodoItem { ListId = "study", Title = "已归档", Due = monday.AddDays(2), Done = true });
+            state.Lists.Single(l => l.Id == "study").Due = monday.AddDays(3);
             var list = state.Lists.Single(l => l.Id == "work"); list.Due = monday.AddHours(18); list.HasDueTime = true;
             string meetings = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
                 TestEvent("晨间研讨", "DTSTART:20270222T090000", "DTEND:20270222T110000") +
@@ -209,6 +223,27 @@ namespace Dayfold.Tests
                 var first = Element("CalendarTable").RenderSize;
                 window.Width = 1390; window.Height = 880; Layout(); WaitForCalendar();
                 var table = Element("CalendarTable"); var page = (Grid)Field("page");
+                CheckDateStamp(monday, true);
+                if (view != "日") {
+                    CheckDateStamp(monday.AddDays(1), false); // overnight schedule only
+                    CheckDateStamp(monday.AddDays(2), false); // completed task only
+                    CheckDateStamp(monday.AddDays(3), true);  // list deadline only
+                    if (view == "月") {
+                        Click("今日待办");
+                        CheckDateStamp(monday, true);
+                        string mondayLabel = monday.ToString("yyyy年M月d日") + " · 4 项截止";
+                        string thursdayLabel = monday.AddDays(3).ToString("yyyy年M月d日") + " · 1 项截止";
+                        Check(AutomationProperties.GetItemStatus(ButtonNamed(mondayLabel)).Contains("已选择"), "sidebar calendar retains its selected active day");
+                        Click(thursdayLabel); Click("今日待办");
+                        Check(!AutomationProperties.GetItemStatus(ButtonNamed(mondayLabel)).Contains("已选择") &&
+                            AutomationProperties.GetItemStatus(ButtonNamed(thursdayLabel)).Contains("已选择"), "changing day in the same month refreshes sidebar selection");
+                        Click(mondayLabel); WaitForCalendar();
+                    }
+                    planner.UpdateOptions(o => o.CalendarListDeadlines = false); WaitForCalendar();
+                    CheckDateStamp(monday.AddDays(3), false);
+                    planner.UpdateOptions(o => o.CalendarListDeadlines = true); WaitForCalendar();
+                    table = Element("CalendarTable");
+                }
                 Check(table.ActualHeight > first.Height + 160 && table.ActualWidth > first.Width + 240,
                     view + " table expands horizontally and vertically with the window");
                 var region = Bounds(table, page);

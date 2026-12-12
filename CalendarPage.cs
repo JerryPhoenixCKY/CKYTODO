@@ -150,7 +150,7 @@ namespace Dayfold
             Put(title, actions, 0, 1);
             var tools = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 14, 0, compact ? 7 : 15) };
             if (!narrow) panel.Children.Add(tools);
-            var selector = Surface(Rail, 3, ControlLine, new Thickness(1)); selector.Padding = new Thickness(2);
+            var selector = Surface(CardPaper, 1, Ink, new Thickness(1)); selector.Padding = new Thickness(2);
             var modes = new StackPanel { Orientation = Orientation.Horizontal }; selector.Child = modes;
             if (narrow) {
                 selector.Margin = new Thickness(6,0,0,0); selector.VerticalAlignment = VerticalAlignment.Center;
@@ -191,7 +191,7 @@ namespace Dayfold
             var monthBody = new StackPanel();
             contentScroll = Scroll(monthBody); Put(layout,contentScroll,1,0);
             var calendar = (Grid)MonthGrid(false);
-            var frame = Surface(White, 4, Rule, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
+            var frame = Surface(CardPaper, 1, Ink, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
             var table = ShadowBox(frame, 2); AutomationProperties.SetAutomationId(table,"CalendarTable");
             // Reserve the whole viewport for the month; compact day details follow it.
             table.MinHeight = 39 + (calendar.RowDefinitions.Count - 1) * 31;
@@ -199,9 +199,9 @@ namespace Dayfold
             monthBody.Children.Add(table);
             var agenda = monthBody;
             if (!compact) {
-                var side = Surface(Rail, 0, Rule, new Thickness(1, 0, 0, 0));
+                var side = Surface(Rail, 0, ControlLine, new Thickness(1, 0, 0, 0));
                 agenda = new StackPanel { Margin = new Thickness(15, 23, 15, 20) }; side.Child = Scroll(agenda); Put(page, side, 0, 1);
-                agenda.Children.Add(Text("当日安排", 17, Ink, true));
+                agenda.Children.Add(SectionHeading("当日安排"));
             }
             AddDayAgenda(agenda, selected);
         }
@@ -303,7 +303,7 @@ namespace Dayfold
             if (!String.IsNullOrWhiteSpace(location)) copy.Children.Add(Wrapped(location, 12, Soft));
             var button = Btn(grid, delegate { if (select != null) select(row); else OpenCalendarItem(row); },
                 (row.Event == null ? "编辑 " : "查看日程 ") + row.Title);
-            button.Background = B(White); button.BorderBrush = B(Rule); button.BorderThickness = new Thickness(1);
+            button.Background = B(CardPaper); button.BorderBrush = B(ControlLine); button.BorderThickness = new Thickness(1, 1, 2, 2);
             button.Padding = new Thickness(8, 3, 7, 3); button.Margin = new Thickness(0, 1, 1, 6);
             if (select == null) AddCompleteAction(button,row); return button;
         }

@@ -26,9 +26,10 @@ namespace Dayfold
         static readonly Brush Ink = Paint("#211A29"), Quiet = Paint("#615869"), Paper = Paint("#FFFCF5"),
             Purple = Paint(Brand.Accent), Link = Paint("#493068"), Lavender = Paint("#EEE5FF"), SelectedFill = Paint("#E9DCFF"),
             White = Brushes.White, Rule = Paint("#CBC3CA"), FieldLine = Paint("#6F6379"), Lilac = Paint("#D6BFFF"),
+            DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
-        readonly Transform compactMonth = new ScaleTransform(0.68, 0.68);
+        readonly Transform compactMonth = new ScaleTransform(0.58, 0.58);
         readonly Planner app;
         readonly DispatcherTimer timer;
         HwndSource source;
@@ -623,24 +624,27 @@ namespace Dayfold
         {
             var first = new DateTime(now.Year, now.Month, 1);
             int offset = ((int)first.DayOfWeek + 7 - (int)firstWeekday) % 7;
-            const int pitch = 8, pixel = 6;
+            const int pitch = 13;
             int days = DateTime.DaysInMonth(now.Year, now.Month);
             int rows = (offset + days + 6) / 7;
-            var plot = new Canvas { Width = 7 * pitch - 2, Height = rows * pitch - 2, Background = Brushes.Transparent,
+            var plot = new Canvas { Width = 7 * pitch, Height = rows * pitch, Background = Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "本月截止分布 · 紫色方框为今天，浅紫为截止日期" };
+                ToolTip = "本月截止分布 · 紫色为今天，绿色为截止待办" };
             for (int day = 1; day <= days; day++)
             {
                 bool today = day == now.Day;
                 bool marked = dueDays.Contains(day);
-                int size = today ? pitch : marked ? pixel : 2;
+                int size = today ? 11 : marked ? 9 : 3;
                 var box = new Border { Width = size, Height = size,
-                    Background = today ? Purple : marked ? Lilac : FieldLine,
-                    BorderBrush = today ? Ink : null, BorderThickness = new Thickness(today ? 1 : 0),
+                    Background = today ? Purple : marked ? DeadlineFill : FieldLine,
+                    BorderBrush = today ? Ink : DeadlineInk, BorderThickness = new Thickness(today || marked ? 1 : 0),
                     IsHitTestVisible = false };
+                if (today && marked)
+                    box.Child = new Border { Height = 4, VerticalAlignment = VerticalAlignment.Bottom,
+                        Background = DeadlineFill, BorderBrush = DeadlineInk, BorderThickness = new Thickness(0, 1, 0, 0) };
                 int index = offset + day - 1;
-                Canvas.SetLeft(box, (index % 7) * pitch + (pixel - size) / 2);
-                Canvas.SetTop(box, (index / 7) * pitch + (pixel - size) / 2);
+                Canvas.SetLeft(box, (index % 7) * pitch + (pitch - size) / 2);
+                Canvas.SetTop(box, (index / 7) * pitch + (pitch - size) / 2);
                 plot.Children.Add(box);
                 var date = new DateTime(now.Year, now.Month, day);
                 var tip = date.ToString("yyyy年M月d日 dddd", Chinese) +
@@ -648,8 +652,7 @@ namespace Dayfold
                 var hit = CalendarLink("WidgetCalendarDay-" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), tip, date);
                 int left = (index % 7) * pitch, top = (index / 7) * pitch;
                 Canvas.SetLeft(hit, left); Canvas.SetTop(hit, top);
-                hit.Width = Math.Min(pitch, plot.Width - left);
-                hit.Height = Math.Min(pitch, plot.Height - top);
+                hit.Width = hit.Height = pitch;
                 plot.Children.Add(hit);
             }
             return plot;

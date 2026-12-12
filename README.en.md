@@ -8,6 +8,8 @@ CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings
 
 ![The monthly calendar with February 22 selected. The agenda shows a Signals and Systems class at 09:00, a task due at 17:00, and a list due at 18:00.](docs/screenshots/timetable.png)
 
+[View the Mac calendar in dark appearance](docs/screenshots/calendar-dark.png)
+
 ## Getting started
 
 ### macOS
@@ -82,7 +84,7 @@ Click the large date to open today in the calendar. To see another day this mont
 
 In a narrow widget, hover over a title to read the full title, deadline and task list. Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
 
-<img src="docs/screenshots/widget.png" alt="The desktop month map outlines a deadline under the pointer. Click it to open that day's agenda." width="326">
+<img src="docs/screenshots/widget.png" alt="The desktop widget has a pixel calendar on its purple header. Green markers identify days with outstanding deadlines." width="326">
 
 [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
 
@@ -90,11 +92,11 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 ## Interface design
 
-The desktop widget draws on poster typography. A large date fills the violet header, and larger lavender squares pick out deadlines among the small ink dots of the month map. Task rows keep a steady line spacing. Offset shadows give the buttons and the count ticket a raised edge. [Visual reference – Loot Drop](https://www.loot-drop.io/)
+The main window and desktop widget pair violet headers with ink outlines and offset shadows. Each day in the widget’s pixel calendar has a larger click target. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
-Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays, the current calendar view and the New Task button. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
+Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
-A plum sidebar holds navigation, and white cards group tasks and schedules. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
+A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
 ![Today’s illustrated lavender progress card shows one of three tasks complete and a bar filled to 33 percent.](docs/screenshots/today.png)
 
@@ -155,6 +157,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.10.4](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.4) | A violet poster-style header pairs a large day number with a pixel month map. A count ticket and ink rules frame the agenda. |
 | Dec 12, 2026 | [v1.11.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.0) | Open a calendar day from the desktop date or month map. Hover over an entry to read its full title and deadline. |
 | Dec 12, 2026 | [v1.11.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.1) | The calendar opens directly onto the imported timetable. Event details show the title, time, location and notes. Files and subscriptions are managed in Calendar Sources. |
+| Dec 12, 2026 | [v1.12.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.0) | Violet poster-style workspaces on Windows and Mac. Green marks deadline dates in month, week and day views, and a larger pixel calendar on the desktop makes individual days easier to click. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

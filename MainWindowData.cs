@@ -84,6 +84,13 @@ namespace Dayfold
             return true;
         }
 
+        bool HasActiveDeadline(DateTime day)
+        {
+            // The filtered day index puts active entries before completed entries.
+            List<Entry> rows;
+            return dated.TryGetValue(day, out rows) && rows.Count > 0 && !rows[0].Done;
+        }
+
         IEnumerable<Entry> ViewEntries(string target, string id)
         {
             var today = indexedAt.Date;
