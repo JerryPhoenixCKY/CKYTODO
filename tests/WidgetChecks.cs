@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
@@ -58,6 +59,7 @@ namespace Dayfold.Tests
                     Run("SetVisible", true);
                     Check(FindWidget() != null, "recreates the widget after native destruction");
                     VerifyDragRefresh(planner);
+                    VerifyRowSelection(planner);
                     VerifyWidgetOptions(planner);
                     VerifyManualSize(planner);
 
@@ -112,6 +114,64 @@ namespace Dayfold.Tests
                     Directory.Delete(isolated.DirectoryPath);
                 }
             }
+        }
+
+        static void VerifyRowSelection(Planner planner)
+        {
+            var state = planner.State;
+            var list = state.Lists.First(l => l.Id == "study");
+            var oldDue = list.Due;
+            bool oldSundayFirst = state.Options.SundayFirst;
+            var task = new TodoItem { Id = list.Id, ListId = list.Id, Title = "测试小组件选中任务", Due = DateTime.Today };
+            // Exercise the real widget title actions without opening another editor over the desktop.
+            var editing = typeof(Planner).GetField("editing", BindingFlags.Instance | BindingFlags.NonPublic);
+            editing.SetValue(planner, true);
+            try
+            {
+                state.Tasks.Add(task);
+                list.Due = DateTime.Today;
+                Run("RefreshView");
+                Action<string> pick = title => Visuals(FindWidget().RootVisual).OfType<Button>()
+                    .Single(b => AutomationProperties.GetName(b) == title).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Func<string[]> selected = () => Visuals(FindWidget().RootVisual).OfType<Border>()
+                    .Where(b => AutomationProperties.GetAutomationId(b) == "WidgetAgendaRow" && AutomationProperties.GetItemStatus(b) == "已选")
+                    .Select(b => AutomationProperties.GetName(b)).ToArray();
+                pick(list.Title);
+                Check(selected().SequenceEqual(new[] { list.Title }), "selected list is distinct from a task with the same ID");
+                pick(task.Title);
+                task.Priority = 1;
+                state.Options.SundayFirst = false;
+                Run("RefreshView");
+                Check(selected().SequenceEqual(new[] { task.Title }), "selected task survives an agenda redraw");
+                double mondayLayout = TodayPixelX();
+                state.Options.SundayFirst = true;
+                Run("RefreshView");
+                double sundayLayout = TodayPixelX();
+                Check(DateTime.Today.DayOfWeek == DayOfWeek.Sunday ? sundayLayout < mondayLayout : sundayLayout > mondayLayout,
+                    "today's highlighted cell moves when the first weekday changes without any agenda changes");
+                Check(selected().SequenceEqual(new[] { task.Title }), "changing the mini calendar preserves the selected task");
+                task.Done = true;
+                Run("RefreshView");
+                task.Done = false;
+                Run("RefreshView");
+                Check(selected().Length == 0, "completed task clears selection even when later reopened");
+            }
+            finally
+            {
+                editing.SetValue(planner, false);
+                state.Options.SundayFirst = oldSundayFirst;
+                list.Due = oldDue;
+                state.Tasks.Remove(task);
+                Run("RefreshView");
+            }
+        }
+
+        static double TodayPixelX()
+        {
+            var plot = Visuals(FindWidget().RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
+            var today = plot.Children.OfType<Border>().Single(cell => cell.Background is SolidColorBrush &&
+                ((SolidColorBrush)cell.Background).Color == Color.FromRgb(168, 130, 255));
+            return Canvas.GetLeft(today);
         }
 
         static void VerifyManualSize(Planner planner)

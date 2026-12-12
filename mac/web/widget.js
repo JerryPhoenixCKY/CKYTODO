@@ -2,6 +2,7 @@
     "use strict";
     const H=window.CKHost,M=window.CKModel,$=id=>document.getElementById(id);
     let state,preview=[],today="",lastHeight=0,signature="",measureHandle=0,flags="";
+    let selected=null;
     const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const cmp=(a,b)=>a<b?-1:a>b?1:0;
     function error(e){$("error").hidden=false;$("error").textContent=e?.message||"操作失败，请重试。";}
@@ -9,12 +10,21 @@
         if(measureHandle)return;
         measureHandle=requestAnimationFrame(()=>{
             measureHandle=0;
-            const card=$("card"), section=card.querySelector("section"), box=getComputedStyle(section);
+            const card=$("card");
             const h=Math.ceil(card.offsetHeight-card.clientHeight+card.querySelector("header").offsetHeight+
-                card.querySelector("footer").offsetHeight+section.querySelector(".heading").offsetHeight+$("rows").offsetHeight+
-                parseFloat(box.paddingTop)+parseFloat(box.paddingBottom)+($("error").hidden?0:$("error").offsetHeight));
+                card.querySelector("footer").offsetHeight+card.querySelector(".agenda").offsetHeight);
             if(h>0&&h!==lastHeight){lastHeight=h;H.command("widgetHeight",{height:h});}
         });
+    }
+    function paintSelection() {
+        let found=false;
+        for(const button of $("rows").querySelectorAll(".edit")) {
+            const current=!!selected && button.dataset.type===selected.type && button.dataset.id===selected.id;
+            button.parentElement.classList.toggle("selected",current);
+            if(current) {button.setAttribute("aria-current","true");found=true;}
+            else button.removeAttribute("aria-current");
+        }
+        if(!found)selected=null;
     }
     function renderRows(clock) {
         const now=clock.slice(0,10);
@@ -28,13 +38,15 @@
             const o=e.obj,day=o.due?.slice(0,10),late=newFlags[i]==="1", due=!day?"无截止日期":day===now?"今天":day===tomorrow?"明天":Number(day.slice(5,7))+"/"+Number(day.slice(8,10));
             return `<div class="row">`+
               (e.type==="task"?`<input type="checkbox" data-toggle="${esc(o.id)}" aria-label="完成 ${esc(o.title)}">`:`<span class="list-marker" aria-hidden="true">▤</span>`)+
-              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}"><b>${esc(o.title)}</b><small><span class="${late?"late":""}">${late?"已逾期 ":""}${due}${M.timed(o)?" "+o.due.slice(11,16):""}</span> <i style="--dot:${e.color}"></i>${esc(e.category)}</small></button>`+
+              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}"><b>${esc(o.title)}</b><small><span class="${late?"late":day===now?"today":""}">${late?"已逾期 ":""}${due}${M.timed(o)?" "+o.due.slice(11,16):""}</span> <i style="--dot:${e.color}"></i>${esc(e.category)}</small></button>`+
               (o.priority?`<b class="priority ${o.priority===2?"urgent":""}">${o.priority===2?"紧急":"重要"}</b>`:"")+"</div>";
         }).join("")||`<p class="empty">暂无待办</p>`;
+        paintSelection();
         measure();
     }
     function rebuild() {
         if(!state)return;
+        if(!state.widgetVisible && selected){selected=null;paintSelection();}
         const date=new Date(),clock=M.localISO(date);today=clock.slice(0,10);
         const options=state.options,last=new Date(date);last.setDate(last.getDate()+6);
         const end=last.getFullYear()<=9999?M.localISO(last).slice(0,10):"9999-12-31";
@@ -57,7 +69,7 @@
         if(options.widgetListDeadlines)for(const l of state.lists)if(l.due)add(l,"list",l);
         document.documentElement.style.fontSize=(15*options.fontScalePercent/100)+"px";
         $("date").textContent=today.slice(8);
-        $("month").textContent=today.slice(0,7).replace("-"," / ");
+        $("month").textContent=today.slice(0,7).replace("-","/");
         $("weekday").textContent="星期"+"日一二三四五六"[date.getDay()];
         $("count").textContent=String(count).padStart(2,"0");
         const scope=options.widgetScope==="today"?"今天截止":options.widgetScope==="week"?"未来 7 天":"";
@@ -65,7 +77,7 @@
         const first=new Date(today.slice(0,7)+"-01T12:00:00"),week=(first.getDay()-(options.sundayFirst?0:1)+7)%7;
         const lastDay=new Date(first);lastDay.setMonth(lastDay.getMonth()+1,0);
         let dots="";for(let i=0;i<week;i++)dots+='<i class="skip"></i>';
-        for(let i=1;i<=lastDay.getDate();i++)dots+=`<i class="${i===date.getDate()?"now":marked.has(i)?"on":""}"></i>`;
+        for(let i=1;i<=lastDay.getDate();i++)dots+=`<i class="${i===date.getDate()?"now ":""}${marked.has(i)?"on":""}"></i>`;
         $("dots").innerHTML=dots;renderRows(clock);measure();
     }
     function tick() {
@@ -81,10 +93,12 @@
         $("rows").addEventListener("click",ev=>{
             const el=ev.target.closest("button,input");if(!el)return;
             if(el.dataset.toggle){H.change(s=>M.toggleTask(s,el.dataset.toggle)).catch(e=>{el.checked=false;error(e);});return;}
+            selected={type:el.dataset.type,id:el.dataset.id};
+            paintSelection();
             H.command(el.dataset.type==="list"?"editList":"editTask",{id:el.dataset.id});
         });
         const observer=new ResizeObserver(measure);
-        for(const el of [$("card"),$("rows"),$("card").querySelector("header"),$("card").querySelector("footer")])observer.observe(el);
+        for(const el of [$("card"),$("card").querySelector(".agenda"),$("card").querySelector("header"),$("card").querySelector("footer")])observer.observe(el);
         document.addEventListener("visibilitychange",tick);
         window.addEventListener("cky-tick",tick);setInterval(tick,30000);
     });

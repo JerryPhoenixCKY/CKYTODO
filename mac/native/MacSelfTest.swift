@@ -89,12 +89,14 @@ extension MacHost {
 
     private func checkWidget(attempts: Int) {
         let probe = """
+        const today = document.querySelector('#dots .now');
         return Boolean(CKHost.state?.tasks.some(t=>t.id==='native-qa-task' && t.reminderSent)
-          && document.body.textContent.includes('Native QA task'));
+          && document.body.textContent.includes('Native QA task') && today
+          && getComputedStyle(today).backgroundColor === 'rgb(168, 130, 255)');
         """
         evaluate(probe, in: cardView) { value in
             if value as? Bool != true {
-                guard attempts > 0 else { self.failTest("Widget did not receive the task or reminder acknowledgement.") }
+                guard attempts > 0 else { self.failTest("Widget task, reminder acknowledgement or current-day marker missing.") }
                 DispatchQueue.main.asyncAfter(deadline: .now()+0.2) { self.checkWidget(attempts: attempts-1) }
                 return
             }
