@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -46,6 +47,14 @@ namespace Dayfold
         public bool ReminderSent { get; set; }
         public string PreviousOccurrence { get; set; }
         public int RepeatDay { get; set; }
+        [DefaultValue(1)] public int RepeatInterval { get; set; }
+        [DefaultValue(0)] public int RepeatWeekdays { get; set; }
+        [DefaultValue(0)] public int RepeatMonthDay { get; set; }
+        [DefaultValue(0)] public int RepeatOrdinal { get; set; }
+        [DefaultValue(0)] public int RepeatWeekday { get; set; }
+        public string RepeatUntil { get; set; }
+        [DefaultValue(0)] public int RepeatCount { get; set; }
+        [DefaultValue(1)] public int RepeatIndex { get; set; }
         public List<TodoStep> Steps { get; set; }
 
         public TodoItem()
@@ -55,13 +64,16 @@ namespace Dayfold
             Created = DateTime.Now;
             Title = Notes = Tags = "";
             Repeat = "none";
+            RepeatInterval = RepeatIndex = 1;
             ReminderMinutes = -1;
             Steps = new List<TodoStep>();
         }
 
+        internal TodoItem ShallowCopy() { return (TodoItem)MemberwiseClone(); }
+
         public TodoItem Copy()
         {
-            var copy = (TodoItem)MemberwiseClone();
+            var copy = ShallowCopy();
             copy.Steps = Steps.Select(s => s.Copy()).ToList();
             return copy;
         }
@@ -188,31 +200,16 @@ namespace Dayfold
             task.Completed = task.Done ? (DateTime?)now : null;
             if (!task.Done || !task.Due.HasValue || task.Repeat == "none" ||
                 Tasks.Any(t => t.PreviousOccurrence == id)) return;
-            DateTime due = task.Due.Value;
-            var anchor = task.Timed ? now : now.Date;
             DateTime next;
-            try
-            {
-                if (task.Repeat == "monthly")
-                {
-                    if (task.RepeatDay == 0) task.RepeatDay = due.Day;
-                    var months = Math.Max(1, (anchor.Year - due.Year) * 12 + anchor.Month - due.Month);
-                    next = MonthOccurrence(due, months, task.RepeatDay);
-                    if (next <= anchor) next = MonthOccurrence(due, months + 1, task.RepeatDay);
-                }
-                else
-                {
-                    var period = task.Repeat == "weekly" ? 7 : 1;
-                    long interval = period * TimeSpan.TicksPerDay;
-                    long periods = Math.Max(1L, (anchor.Ticks - due.Ticks) / interval + 1);
-                    next = due.AddTicks(periods * interval);
-                }
-            }
-            catch (ArgumentOutOfRangeException) { return; } // Last representable calendar date.
+            int index;
+            if (!TaskRecurrence.TryNext(task, task.Timed ? now : now.Date, out next, out index)) return;
+            if ((task.Repeat == "monthly" || task.Repeat == "yearly") && task.RepeatDay == 0)
+                task.RepeatDay = task.Due.Value.Day;
             var occurrence = task.Copy();
             occurrence.Id = Guid.NewGuid().ToString("N");
             occurrence.PreviousOccurrence = id;
             occurrence.Due = next;
+            occurrence.RepeatIndex = index;
             occurrence.Created = now;
             occurrence.Completed = null;
             occurrence.Done = occurrence.ReminderSent = false;
@@ -220,11 +217,6 @@ namespace Dayfold
             Tasks.Add(occurrence);
         }
 
-        private static DateTime MonthOccurrence(DateTime due, int months, int day)
-        {
-            var month = new DateTime(due.Year, due.Month, 1, 0, 0, 0, due.Kind).AddMonths(months);
-            return month.AddDays(Math.Min(day, DateTime.DaysInMonth(month.Year, month.Month)) - 1).Add(due.TimeOfDay);
-        }
     }
 
     public sealed class StoreRecoveryException : IOException
@@ -400,8 +392,7 @@ namespace Dayfold
                     throw new InvalidDataException("备份中的任务或所属清单无效。");
                 if (!normalize) continue;
                 t.Priority = Math.Max(0, Math.Min(t.Priority, 2));
-                if (t.Repeat != "daily" && t.Repeat != "weekly" && t.Repeat != "monthly") t.Repeat = "none";
-                t.RepeatDay = Math.Max(0, Math.Min(t.RepeatDay, 31));
+                TaskRecurrence.Normalize(t);
                 if (t.Steps == null) t.Steps = new List<TodoStep>();
                 else t.Steps.RemoveAll(s => s == null || string.IsNullOrWhiteSpace(s.Title));
                 t.Notes = t.Notes ?? ""; t.Tags = t.Tags ?? "";

@@ -55,6 +55,17 @@ class ModelWindowsFixture
             Completed = date.AddHours(18), Done = true, PreviousOccurrence = "older"
         });
         state.Tasks.Add(new TodoItem { Id = "undated", Title = "无截止日期", Created = date });
+        state.Tasks.Add(new TodoItem {
+            Id = "custom-series", Title = "隔周研讨", ListId = "study", Due = date.AddHours(14).AddMinutes(30),
+            HasDueTime = true, Created = date, Repeat = "weekly", RepeatInterval = 2,
+            RepeatWeekdays = (1 << (int)DayOfWeek.Monday) | (1 << (int)DayOfWeek.Thursday),
+            RepeatCount = 12, RepeatIndex = 3
+        });
+        state.Tasks.Add(new TodoItem {
+            Id = "month-end-review", Title = "季度回顾", Created = date, Due = date,
+            Repeat = "monthly", RepeatInterval = 3, RepeatOrdinal = -1, RepeatWeekday = (int)DayOfWeek.Friday,
+            RepeatUntil = "2029-01-31"
+        });
         return state;
     }
 

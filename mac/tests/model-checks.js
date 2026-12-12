@@ -30,6 +30,12 @@ function CKRunModelChecks(fixture) {
 
     const roundtrip = m.toXML(loaded);
     equal(m.parseXML(roundtrip), loaded, "all modeled fields round trip");
+    const custom = loaded.tasks.find(t => t.id === "custom-series");
+    expect(custom.repeat === "weekly" && custom.repeatInterval === 2 && custom.repeatWeekdays === 18 &&
+        custom.repeatCount === 12 && custom.repeatIndex === 3, "Windows finite multi-day series");
+    const ordinal = loaded.tasks.find(t => t.id === "month-end-review");
+    expect(ordinal.repeat === "monthly" && ordinal.repeatInterval === 3 && ordinal.repeatOrdinal === -1 &&
+        ordinal.repeatWeekday === 5 && ordinal.repeatUntil === "2029-01-31", "Windows month-end series");
     const old = m.parseXML(fixture.replace(/<Options>[\s\S]*?<\/Options>/, ""));
     equal(old.options, m.fresh().options, "legacy defaults");
     const prefs = m.parseXML(fixture.replace(/<WidgetWidthDip>.*?<\/WidgetWidthDip>/,
@@ -63,6 +69,8 @@ function CKRunModelChecks(fixture) {
         draft.due === "2028-02-07T00:00:00", "new task defaults");
     const inList = m.newTask(state, "work", "2028-02-29", "2028-01-31T19:45:00");
     expect(inList.listId === "work" && inList.due === "2028-02-29T00:00:00", "context overrides defaults");
+    expect(!inList.hasDueTime && m.newTask(state, null, "2028-02-29T00:00:00").hasDueTime,
+        "all-day calendar cells and explicit midnight slots");
     state.tasks.push({ ...draft, title: "monthly", repeat: "monthly", due: "2028-01-31T16:05:00",
         steps: [{ title: "step", done: true }], reminderSent: true });
     m.toggleTask(state, draft.id, "2028-01-31T18:00:00");
@@ -88,6 +96,41 @@ function CKRunModelChecks(fixture) {
     expect(recurrence("daily", "2028-03-01T00:00:00", "2028-03-04T23:59:00") === "2028-03-05T00:00:00", "all-day recurrence");
     expect(recurrence("daily", "1000-01-01T06:00:00", "9000-01-01T05:59:59.9999999") === "9000-01-01T06:00:00", "far future precision");
     expect(recurrence("monthly", "9999-12-31T23:59:59.9999999", "9999-12-31T23:59:59.9999999") === null, "end of calendar");
+
+    const seriesState = m.fresh();
+    const series = { ...m.newTask(seriesState), title: "custom", repeat: "weekly", repeatWeekdays: 10,
+        repeatInterval: 2, repeatCount: 5, due: "2026-12-14T09:30:00" };
+    seriesState.tasks.push(series);
+    const days = (task, limit) => m.previewRecurrence(task, limit).map(d => d.slice(0, 10));
+    equal(days(series, 9), ["2026-12-14", "2026-12-16", "2026-12-28", "2026-12-30", "2027-01-11"],
+        "biweekly selected weekdays across the year");
+    m.toggleTask(seriesState, series.id, "2026-12-28T09:30:00");
+    const fourth = seriesState.tasks[1];
+    expect(fourth.repeatIndex === 4 && fourth.due === "2026-12-30T09:30:00", "finite series counts skipped slots");
+    const edited = { ...fourth, repeatCount: 8 };
+    m.reconcileRecurrence(edited, fourth, fourth);
+    expect(edited.repeatIndex === 4 && days(edited, 10).length === 5, "extending a series preserves position");
+    edited.repeatCount = 2;
+    m.reconcileRecurrence(edited, fourth, fourth);
+    expect(days(edited, 10).length === 1, "shortening ends series");
+    edited.repeatInterval = 3;
+    m.reconcileRecurrence(edited, fourth, fourth);
+    expect(edited.repeatIndex === 1, "changed cadence restarts from edited occurrence");
+    m.toggleTask(seriesState, fourth.id, fourth.due);
+    m.toggleTask(seriesState, seriesState.tasks[2].id, seriesState.tasks[2].due);
+    expect(seriesState.tasks.length === 3 && seriesState.tasks[2].repeatIndex === 5, "no occurrence after final slot");
+    equal(days({ ...series, repeat: "daily", repeatInterval: 3, repeatUntil: "2026-12-20" }, 9),
+        ["2026-12-14", "2026-12-17", "2026-12-20"], "inclusive until on a timed deadline");
+    const monthly = { due: "2027-01-10", repeat: "monthly", repeatMonthDay: 31 };
+    equal(days(monthly, 4), ["2027-01-10", "2027-01-31", "2027-02-28", "2027-03-31"], "chosen calendar day");
+    Object.assign(monthly, { repeatOrdinal: -1, repeatWeekday: 5, repeatInterval: 3 });
+    equal(days(monthly, 3), ["2027-01-10", "2027-01-29", "2027-04-30"], "quarterly last Friday");
+    Object.assign(monthly, { repeatOrdinal: 2, repeatInterval: 1 });
+    equal(days(monthly, 2), ["2027-01-10", "2027-02-12"], "second Friday");
+    monthly.repeat = "yearly";
+    equal(days(monthly, 2), ["2027-01-10", "2028-01-14"], "annual ordinal");
+    const leap = { due: "2028-02-29", repeat: "yearly" };
+    equal(days(leap, 5), ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"], "leap year anchor");
 
     const reminders = m.fresh(), t = m.newTask(reminders);
     Object.assign(t, { title: "due", due: "2028-03-01T12:00:00.1234567", reminderMinutes: 15 });

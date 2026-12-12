@@ -266,6 +266,41 @@
         await main.click(".back-calendar");
         assert.ok(await main.js('document.activeElement.matches(".calendar-pane [data-date]")'));
         assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
+        // Exercise the date grid, exact and suggested times, and an advanced
+        // weekly series through the same controls exposed to a Mac user.
+        await act("newTask");await main.fill("#task-title","隔周工作坊");
+        await main.click('[data-day="clear"]');await main.click("#schedule-time summary");
+        await main.click('[data-time="14:00"]');
+        assert.equal(await main.js('document.querySelector("#field-date").value'),today);
+        assert.equal(await main.read("#schedule-time-value"),"14:00");
+        await main.click("#schedule-date summary");await main.fill("#field-date","2030-04-06");
+        await main.click('[data-shift-month="1"]');await main.click('[data-pick-day="2030-05-06"]');
+        assert.equal(await main.read("#schedule-date-value"),"2030 · 5月6日 周一");
+        await main.click("#schedule-time summary");await main.js('(()=>{const e=document.querySelector("#schedule-slot");e.value="09:30";e.dispatchEvent(new Event("change",{bubbles:true}));})()');
+        assert.equal(await main.read("#schedule-time-value"),"09:30");
+        await main.click("#schedule-time summary");await main.fill("#field-time","09:37");await main.click("#schedule-time summary");
+        await main.fill("#task-repeat","weekly");await main.fill("#repeat-interval","2");await main.click('[data-weekday="3"]');
+        await main.fill("#repeat-end","date");await main.fill("#repeat-until","2030-05-05");await main.click("[data-save]");
+        await wait('document.querySelector(".form-error").textContent.includes("不能早于")');
+        await main.fill("#repeat-end","count");await main.fill("#repeat-count","3");
+        const stamps=()=>main.js('[...document.querySelectorAll("#repeat-preview .date-chip")].map(x=>x.title)');
+        assert.deepEqual(await stamps(),["2030-05-06 09:37","2030-05-08 09:37","2030-05-20 09:37"]);
+        await resize(400,520);
+        assert.ok(await main.js('(()=>{const body=document.querySelector("#sheet .sheet-body"),save=document.querySelector("#sheet [data-save]").getBoundingClientRect();return body.scrollWidth<=body.clientWidth+1 && save.right<=innerWidth && save.bottom<=innerHeight;})()'));
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        const series=(await main.state()).tasks.find(t=>t.title==="隔周工作坊");
+        assert.equal(series.repeatInterval,2);assert.equal(series.repeatWeekdays,10);assert.equal(series.repeatCount,3);
+        await act("editTask",series.id);
+        assert.deepEqual(await stamps(),["2030-05-06 09:37","2030-05-08 09:37","2030-05-20 09:37"]);
+        await main.fill("#task-repeat","monthly");await main.fill("#repeat-interval","1");await main.fill("#repeat-pattern","weekday");
+        await main.fill("#repeat-ordinal","-1");await main.fill("#repeat-weekday","5");await main.fill("#repeat-end","date");await main.fill("#repeat-until","2030-06-28");
+        assert.deepEqual(await stamps(),["2030-05-06 09:37","2030-05-31 09:37","2030-06-28 09:37"]);
+        await main.click("#schedule-time summary");await main.click('[data-time=""]');
+        assert.deepEqual(await stamps(),["2030-05-06 全天","2030-05-31 全天","2030-06-28 全天"]);
+        await main.fill("#task-repeat","yearly");await main.fill("#repeat-end","count");await main.fill("#repeat-count","3");
+        assert.deepEqual(await stamps(),["2030-05-06 全天","2030-05-31 全天","2031-05-30 全天"]);
+        await main.fill("#repeat-count","1");assert.match(await main.read("#repeat-preview"),/最后一期/);
+        await main.click("#sheet [data-close]");await resize(660,500);
         await widget.click("#hide");await wait('CKHost.state.widgetVisible===false');
         await main.click('.nav-row[data-id="today"]');
         await main.js(`CKHost.change(s=>{
@@ -282,7 +317,7 @@
         await wait('getComputedStyle(document.querySelector(".progress-art")).display==="none"');
         assert.ok(await main.js('document.querySelector(".progress-copy").scrollWidth<=document.querySelector(".progress-card").clientWidth'));
         assert.equal(exception.join("\n"),"");
-        console.log("PASS: list/task CRUD, deadlines, calendar, search, Chinese text, recovery from failed save, simultaneous widget completion and recurring task, editor focus, settings, backup, sidebar drag, narrow Retina layout, and desktop-card actions.");
+        console.log("PASS: task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
     }
     run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
         for(const p of pages)p.ws.close();

@@ -296,7 +296,7 @@
         }).join("");
         let hours="";
         for(let hour=first;hour<last;hour++)hours+=`<span>${String(hour).padStart(2,"0")}:00</span>`;
-        const tracks=columns.map(col=>`<div class="time-track" data-column="${col.key}">${timedBlocks(col,first*60,last*60,week?2:5)}</div>`).join("");
+        const tracks=columns.map(col=>`<div class="time-track" data-column="${col.key}" data-first="${first}" data-hours="${last-first}" title="双击空白处，在这个时段新建任务">${timedBlocks(col,first*60,last*60,week?2:5)}</div>`).join("");
         return `<div class="time-grid-scroll ${week?"week-days":""}" data-range="${mode}-${columns[0].key}" role="region" aria-label="${week?"周":"日"}时间表" tabindex="0"><div class="time-grid mode-${mode}" style="--days:${columns.length};--hours:${last-first}">`+
             `<div class="time-head"><span class="time-label">时间</span>${headers}</div><div class="all-row"><span class="time-label">全天</span>${allDay}</div>`+
             `<div class="time-body"><div class="hour-axis">${hours}</div>${tracks}</div></div></div>`;
@@ -506,6 +506,15 @@
         });
         pop.addEventListener("close",()=>{render();$('[data-action="jumpDate"]')?.focus({preventScroll:true});});
         window.addEventListener("resize",positionDateJump);
+        $("#page").addEventListener("dblclick",e=>{
+            const track=e.target;
+            if(e.button!==0 || !track.matches(".time-track"))return;
+            const rect=track.getBoundingClientRect(), halves=Number(track.dataset.hours)*2;
+            if(rect.height<=0)return;
+            const half=Math.min(halves-1,Math.max(0,Math.floor((e.clientY-rect.top)/rect.height*halves)));
+            const hour=Number(track.dataset.first)+Math.floor(half/2);
+            action("newTask",{day:track.dataset.column+"T"+String(hour).padStart(2,"0")+(half%2?":30:00":":00:00")});
+        });
         document.addEventListener("click",e=>{
             if(!state||e.target.closest("#sheet,#sources,#date-jump"))return;
             const item=e.target.closest("button,input");if(!item)return;

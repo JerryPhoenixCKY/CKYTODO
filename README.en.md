@@ -66,7 +66,13 @@ Set just a date or add an exact time. A task created from the calendar starts wi
 
 ### Recurring tasks and reminders
 
-Tasks with due dates can repeat daily, weekly, or monthly. Completing a recurring task keeps a record of that occurrence and creates the next one. Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hour, or one day beforehand. For date-only tasks, choose the hour that reminders count back from. Leave the app running in the notification area to receive reminders while the main window is closed.
+In the task editor, pick a date, choose a time or type the exact minute. Choose **全天** (All Day) for a date-only deadline. Double-click an empty slot in Week or Day view to start a task with that date and half-hour already filled in.
+
+Use the first deadline as occurrence one. Set an interval in days, weeks, months or years. Weekly rules support multiple weekdays. Monthly and yearly rules support a date or an ordinal weekday such as the last Friday. A yearly rule uses the month of the first deadline. Let a series run indefinitely, end on a date or stop after a total number of occurrences. The editor previews the actual dates before you save. [See the task editor](docs/screenshots/task-schedule.png)
+
+For a reading log due every other Monday and Thursday, start on the first Monday, choose an interval of two weeks, then select both weekdays. Completing an occurrence keeps its history and creates the next outstanding task, which appears in the calendar and widget according to their filters. When you finish late, missed dates count toward the limit and the next deadline is the first one still in the future.
+
+Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hour, or one day beforehand. For date-only tasks, choose the hour that reminders count back from. Leave the app running in the notification area to receive reminders while the main window is closed.
 
 ### Desktop widget
 
@@ -132,6 +138,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.9.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.0) | The month grid fills the workspace as the window resizes. Week and day timetables show class durations and overlapping events alongside task and list deadlines. |
 | Dec 11, 2026 | [v1.9.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.1) | Restored the illustrated Today progress card, large task count and completion percentage on Windows and Mac. |
 | Dec 11, 2026 | [v1.9.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.2) | Task and list deletion now uses an in-editor confirmation showing the item’s name and what happens to its contents. Cancel returns to the draft. |
+| Dec 12, 2026 | [v1.10.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.0) | Start a task from a calendar time slot, pick its deadline, and preview custom repeat intervals, weekdays and end conditions. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

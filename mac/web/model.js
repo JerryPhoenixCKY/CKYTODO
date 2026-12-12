@@ -106,6 +106,18 @@
         return choices.includes(id) ? id : choices[0];
     }
 
+    const ruleDefaults = { repeatInterval: 1, repeatWeekdays: 0, repeatMonthDay: 0, repeatOrdinal: 0,
+        repeatWeekday: 0, repeatUntil: null, repeatCount: 0, repeatIndex: 1 };
+    function normalizeRule(task) {
+        const bounded = (key, low, high) => clamp(integer(task[key] ?? ruleDefaults[key]), low, high);
+        const until = task.repeatUntil || null;
+        if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || !dateField(until))) fail("任务的重复结束日期无效。");
+        return { repeatInterval: bounded("repeatInterval", 1, 999), repeatWeekdays: bounded("repeatWeekdays", 0, 127),
+            repeatMonthDay: bounded("repeatMonthDay", 0, 31), repeatOrdinal: bounded("repeatOrdinal", -1, 4),
+            repeatWeekday: bounded("repeatWeekday", 0, 6), repeatUntil: until,
+            repeatCount: bounded("repeatCount", 0, 9999), repeatIndex: bounded("repeatIndex", 1, 3652059) };
+    }
+
     function normalizeOptions(input, listIds) {
         const options = defaults();
         for (const key of Object.keys(options)) {
@@ -155,7 +167,8 @@
             taskIds.add(id);
             if (!Array.isArray(task.steps ?? [])) fail("子步骤格式无效。");
             return { id, listId: task.listId, title: required(task.title, "任务名称"),
-                notes: text(task.notes), tags: text(task.tags), repeat: choice(task.repeat, ["none", "daily", "weekly", "monthly"]),
+                notes: text(task.notes), tags: text(task.tags), repeat: choice(task.repeat, ["none", "daily", "weekly", "monthly", "yearly"]),
+                ...normalizeRule(task),
                 priority: clamp(integer(task.priority ?? 0), 0, 2), done: bool(task.done ?? false),
                 due: dateField(task.due), hasDueTime: bool(task.hasDueTime ?? false),
                 created: dateField(task.created) || localISO(), completed: dateField(task.completed),
@@ -197,7 +210,8 @@
         }
         return { id: newId(), listId: state.lists.some(l => l.id === list) ? list : "inbox",
             title: "", notes: "", tags: "", repeat: "none", priority: options.defaultPriority, done: false, due,
-            hasDueTime: false, created, completed: null, reminderMinutes: due ? options.defaultReminder : -1,
+            hasDueTime: Boolean(due && typeof day === "string" && day.includes("T")), ...ruleDefaults,
+            created, completed: null, reminderMinutes: due ? options.defaultReminder : -1,
             reminderSent: false, previousOccurrence: null, repeatDay: 0, steps: [] };
     }
 
@@ -211,34 +225,90 @@
         return true;
     }
 
-    // Use UTC solely for civil-date arithmetic. Adding one day preserves a
-    // scheduled wall time across a daylight-saving clock change.
-    function nextOccurrence(task, now) {
-        const anchor = timed(task) ? now : now.slice(0, 10) + "T00:00:00";
-        const due = dateField(task.due);
-        const time = due.slice(10);
-        if (task.repeat === "monthly") {
-            const y = Number(due.slice(0, 4)), m = Number(due.slice(5, 7)) - 1;
-            if (!task.repeatDay) task.repeatDay = Number(due.slice(8, 10));
-            const source = y * 12 + m;
-            let target = Math.max(source + 1, Number(anchor.slice(0, 4)) * 12 + Number(anchor.slice(5, 7)) - 1);
-            while (Math.floor(target / 12) <= 9999) {
-                const year = Math.floor(target / 12), month = target % 12 + 1;
-                const day = Math.min(task.repeatDay, daysInMonth(year, month));
-                const next = pad(year, 4) + "-" + pad(month) + "-" + pad(day) + time;
-                if (civilCompare(next, anchor) > 0) return next;
-                target++;
-            }
-            return null;
+    // Number civil days from Monday 0001-01-01; never turn a task's clock into a
+    // UTC instant. This keeps local deadlines stable across DST and zone changes.
+    const unixDay = 719162, lastDay = 3652058;
+    const dayNumber = date => Date.parse(date.slice(0, 10) + "T00:00:00Z") / dayMs + unixDay;
+    const isoDay = day => new Date((day - unixDay) * dayMs).toISOString().slice(0, 10);
+    const monthIndex = date => (+date.slice(0, 4) - 1) * 12 + +date.slice(5, 7) - 1;
+    const weekMask = (task, due) => task.repeatWeekdays || (1 << ((dayNumber(due) + 1) % 7));
+
+    function reconcileRecurrence(draft, original, current) {
+        const date = draft.due?.slice(0, 10);
+        let same = date === original.due?.slice(0, 10) && draft.repeat === original.repeat &&
+            (draft.repeatInterval || 1) === (original.repeatInterval || 1);
+        if (same && date && draft.repeat === "weekly") same = weekMask(draft, date) === weekMask(original, date);
+        if (same && date && (draft.repeat === "monthly" || draft.repeat === "yearly")) {
+            const anchor = original.repeatDay || +date.slice(8);
+            same = (draft.repeatOrdinal || 0) === (original.repeatOrdinal || 0) &&
+                (draft.repeatOrdinal ? draft.repeatWeekday === original.repeatWeekday :
+                    (draft.repeatMonthDay || anchor) === (original.repeatMonthDay || anchor));
         }
-        const period = task.repeat === "weekly" ? 7 : 1;
-        const base = Date.parse(due.slice(0, 10) + "T00:00:00Z");
-        const days = (Date.parse(anchor.slice(0, 10) + "T00:00:00Z") - base) / dayMs;
-        let count = Math.max(1, Math.ceil(days / period));
-        if (days === count * period && civilCompare(time, anchor.slice(10)) <= 0) count++;
-        const candidate = base + count * period * dayMs;
-        if (candidate > Date.parse("9999-12-31T00:00:00Z")) return null;
-        return new Date(candidate).toISOString().slice(0, 10) + time;
+        draft.repeatIndex = (same && current.repeatIndex) || 1;
+        draft.repeatDay = (same && current.repeatDay) || 0;
+    }
+
+    function monthDay(task, due, month) {
+        const year = Math.floor(month / 12) + 1, m = month % 12 + 1;
+        if (year > 9999) return lastDay + 1;
+        const first = dayNumber(pad(year, 4) + "-" + pad(m) + "-01");
+        const length = daysInMonth(year, m);
+        if (task.repeatOrdinal) {
+            const weekday = (task.repeatWeekday + 6) % 7;
+            if (task.repeatOrdinal < 0) return first + length - 1 - ((first + length - 1) % 7 - weekday + 7) % 7;
+            return first + (weekday - first % 7 + 7) % 7 + (task.repeatOrdinal - 1) * 7;
+        }
+        const target = task.repeatMonthDay || task.repeatDay || Number(due.slice(8, 10));
+        return first + Math.min(length, target) - 1;
+    }
+
+    function nextOccurrence(task, after) {
+        if (!task.due || task.repeat === "none") return null;
+        const due = dateField(task.due), cutoff = civilCompare(due, after) >= 0 ? due : after;
+        const start = dayNumber(due), time = due.slice(10);
+        const first = dayNumber(cutoff) + (civilCompare(time, cutoff.slice(10)) <= 0 ? 1 : 0);
+        if (first > lastDay) return null;
+        const interval = clamp(task.repeatInterval || 1, 1, 999);
+        let day, steps;
+        if (task.repeat === "daily") {
+            steps = Math.ceil((first - start) / interval);
+            day = start + steps * interval;
+        } else if (task.repeat === "weekly") {
+            const monday = start - start % 7, span = interval * 7, mask = weekMask(task, due);
+            const active = [0,1,2,3,4,5,6].filter(w => mask & (1 << ((w + 1) % 7)));
+            if (!active.length) return null;
+            let block = Math.floor((first - monday) / span);
+            const slot = (first - monday) % span;
+            let pos = active.findIndex(w => w >= slot);
+            if (pos < 0) { block++; pos = 0; }
+            day = monday + block * span + active[pos];
+            steps = block * active.length + pos + 1 - active.filter(w => w <= start % 7).length;
+        } else if (task.repeat === "monthly" || task.repeat === "yearly") {
+            const months = interval * (task.repeat === "yearly" ? 12 : 1), baseMonth = monthIndex(due);
+            const initial = monthDay(task, due, baseMonth) > start ? 0 : 1;
+            let block = Math.max(initial, Math.floor((monthIndex(isoDay(first)) - baseMonth) / months));
+            day = monthDay(task, due, baseMonth + block * months);
+            if (day < first) day = monthDay(task, due, baseMonth + (++block) * months);
+            steps = block - initial + 1;
+        } else return null;
+        const repeatIndex = (task.repeatIndex || 1) + steps;
+        if (day > lastDay || (task.repeatCount > 0 && repeatIndex > task.repeatCount)) return null;
+        const date = isoDay(day);
+        if (task.repeatUntil && date > task.repeatUntil) return null;
+        return { due: date + time, repeatIndex };
+    }
+
+    function previewRecurrence(task, count) {
+        if (!task.due || count <= 0) return [];
+        const cursor = { ...task, due: dateField(task.due), repeatDay: task.repeatDay || +task.due.slice(8, 10) };
+        const dates = [cursor.due];
+        while (dates.length < count) {
+            const next = nextOccurrence(cursor, cursor.due);
+            if (!next) break;
+            Object.assign(cursor, next);
+            dates.push(next.due);
+        }
+        return dates;
     }
 
     function civilCompare(left, right) {
@@ -254,9 +324,10 @@
         task.done = !task.done;
         task.completed = task.done ? instant : null;
         if (!task.done || !task.due || task.repeat === "none" || state.tasks.some(t => t.previousOccurrence === id)) return true;
-        const due = nextOccurrence(task, instant);
-        if (due) {
-            state.tasks.push({ ...task, id: newId(), due, created: instant, completed: null,
+        const next = nextOccurrence(task, timed(task) ? instant : instant.slice(0, 10) + "T00:00:00");
+        if (next) {
+            if ((task.repeat === "monthly" || task.repeat === "yearly") && !task.repeatDay) task.repeatDay = +task.due.slice(8, 10);
+            state.tasks.push({ ...task, ...next, id: newId(), created: instant, completed: null,
                 previousOccurrence: id, done: false, reminderSent: false,
                 steps: task.steps.map(step => ({ title: step.title, done: false })) });
         }
@@ -294,7 +365,7 @@
     const listKeys = ["id", "title", "color", "due", "hasDueTime"];
     const sourceKeys = ["id", "name", "url", "content", "updatedUtc"];
     const taskKeys = ["id", "listId", "title", "notes", "tags", "repeat", "priority", "done", "due",
-        "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay"];
+        "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay", ...Object.keys(ruleDefaults)];
     const optionKeys = Object.keys(defaults());
     const rootKeys = ["widgetVisible", "widgetX", "widgetY"];
 
@@ -372,6 +443,7 @@
             return keys.map(key => {
                 const value = object[key];
                 if (value == null) return "";
+                if (Object.hasOwn(ruleDefaults, key) && value === ruleDefaults[key]) return "";
                 if (key === "workspaceOrder")
                     return element("WorkspaceOrder", value.map(v => element("string", xmlText(v))).join(""));
                 return element(xmlName(key), xmlText(value));
@@ -390,6 +462,6 @@
     }
 
     const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList,
-        pendingReminders, reminderAt, timed, localISO };
+        pendingReminders, reminderAt, timed, localISO, previewRecurrence, reconcileRecurrence };
     globalThis.CKModel = Object.freeze(api);
 })();

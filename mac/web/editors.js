@@ -35,10 +35,11 @@
             '<div class="quick-dates" role="group" aria-label="快捷截止日期"><button type="button" data-day="today">今天</button><button type="button" data-day="tomorrow">明天</button><button type="button" data-day="clear" aria-label="清除日期和时间">清除</button></div>';
     }
     function updateQuickDates() {
-        const date=$("#field-date"), today=new Date(), next=new Date();
+        const date=$("#field-date"), today=new Date(), next=new Date(), week=new Date();
         if(!date)return;
         next.setDate(today.getDate()+1);
-        const values={today:V.dayKey(today),tomorrow:V.dayKey(next)};
+        week.setDate(today.getDate()+7);
+        const values={today:V.dayKey(today),tomorrow:V.dayKey(next),week:V.dayKey(week)};
         sheet.querySelectorAll("[data-day]").forEach(b=>{
             if(b.dataset.day==="clear")b.disabled=!date.value && !$("#field-time").value;
             else b.setAttribute("aria-pressed",String(date.value===values[b.dataset.day]));
@@ -47,10 +48,15 @@
     function getDeadline(old) {
         const day=$("#field-date").value,time=$("#field-time").value;
         if(!$("#field-date").checkValidity()||!$("#field-time").checkValidity())throw new Error("请填写有效日期和时间。");
-        if(time&&!day){$("#field-date").focus();throw new Error("请先选择截止日期。");}
+        if(time&&!day){focusDate();throw new Error("请先选择截止日期。");}
         if(!day)return {due:null,hasDueTime:false};
         const same=day===old.due?.slice(0,10) && time===(M.timed(old)?old.due?.slice(11,16):"");
         return {due:same?old.due:`${day}T${time||"00:00"}:00`,hasDueTime:same?!!old.hasDueTime:!!time};
+    }
+    function focusDate() {
+        const calendar=$("#schedule-date");
+        if(calendar)calendar.open=true;
+        $("#field-date").focus();
     }
     const clone=x=>JSON.parse(JSON.stringify(x));
     function stepMarkup(s,index) {
@@ -85,24 +91,28 @@
             [...reminders,[draft.reminderMinutes,"提前 "+draft.reminderMinutes+" 分钟"]].sort((a,b)=>a[0]-b[0]);
         const body=input("task-title","任务名称",draft.title,"text",'autocomplete="off" required')+
             pair(select("task-list","所属清单",state.lists.map(l=>[l.id,l.title]),draft.listId),select("task-priority","重要程度",priorities,draft.priority))+
-            dueFields(draft)+pair(select("task-repeat","重复周期",[["none","不重复"],["daily","每天"],["weekly","每周"],["monthly","每月"]],draft.repeat),select("task-reminder","提醒",reminderChoices,draft.reminderMinutes))+
+            window.CKTaskSchedule.markup(state.options.sundayFirst)+select("task-reminder","提醒",reminderChoices,draft.reminderMinutes)+
             input("task-tags","标签",draft.tags,"text",'placeholder="如：学习、项目"')+
             field("备注",`<textarea id="task-notes" rows="2">${esc(draft.notes)}</textarea>`)+
             `<h3>子步骤</h3><div id="step-pages"></div><div id="steps"></div><button type="button" data-step class="linkbtn">＋ 添加子步骤</button>`;
         show(existing?"编辑任务":"新建任务",body,buttons(!!existing,existing?"保存任务":"创建任务"),"#task-title");
+        const readRule=window.CKTaskSchedule.attach(sheet,draft,state.options.sundayFirst);
         updateQuickDates();
         steps=draft.steps.map(s=>({...s}));stepPage=0;drawSteps();
         let reminderTouched=!!existing;
         $("#task-reminder").addEventListener("change",()=>reminderTouched=true);
         $("#task-reminder").addEventListener("click",()=>reminderTouched=true);
-        $("#field-date").addEventListener("change",()=>{if(!reminderTouched)$("#task-reminder").value=String($("#field-date").value?state.options.defaultReminder:-1);});
+        $("#field-date").addEventListener("change",()=>{
+            updateQuickDates();
+            if(!reminderTouched)$("#task-reminder").value=String($("#field-date").value?state.options.defaultReminder:-1);
+        });
         save=async()=>{
             const title=required("#task-title","任务名称");
-            const deadline=getDeadline(draft),repeat=$("#task-repeat").value,reminderMinutes=Number($("#task-reminder").value);
-            if(!deadline.due&&(repeat!=="none"||reminderMinutes>=0)){ $("#field-date").focus();throw new Error("设置提醒或重复周期前，请先选择截止日期。"); }
+            const deadline=getDeadline(draft),reminderMinutes=Number($("#task-reminder").value);
+            if(!deadline.due&&($("#task-repeat").value!=="none"||reminderMinutes>=0)){focusDate();throw new Error("设置提醒或重复周期前，请先选择截止日期。");}
             readSteps();
             const patch={title,listId:$("#task-list").value,priority:Number($("#task-priority").value),...deadline,
-                repeat,reminderMinutes,notes:$("#task-notes").value,tags:$("#task-tags").value.trim(),
+                ...readRule(true),reminderMinutes,notes:$("#task-notes").value,tags:$("#task-tags").value.trim(),
                 steps:steps.map(s=>({title:s.title.trim(),done:s.done})).filter(s=>s.title)};
             return H.change(s=>{
                 if(!s.lists.some(l=>l.id===patch.listId))patch.listId="inbox";
@@ -110,7 +120,7 @@
                 const curr=s.tasks.find(t=>t.id===id);if(!curr)throw new Error("这项任务已被删除。请复制需要保留的内容，再新建任务。");
                 const sameDue=curr.due===patch.due && M.timed(curr)===M.timed(patch);
                 if(!sameDue||curr.reminderMinutes!==patch.reminderMinutes)curr.reminderSent=false;
-                if(!sameDue||curr.repeat!==patch.repeat)curr.repeatDay=0;
+                M.reconcileRecurrence(patch,draft,curr);
                 Object.assign(curr,patch);
             });
         };
@@ -256,9 +266,10 @@
         else if(el.hasAttribute("data-day")){
             const date=new Date();
             if(el.dataset.day==="tomorrow")date.setDate(date.getDate()+1);
+            if(el.dataset.day==="week")date.setDate(date.getDate()+7);
             $("#field-date").value=el.dataset.day==="clear"?"":V.dayKey(date);
             if(el.dataset.day==="clear")$("#field-time").value="";
-            $("#field-date").dispatchEvent(new Event("change"));
+            $("#field-date").dispatchEvent(new Event("change",{bubbles:true}));
             updateQuickDates();
         }
         else if(el.hasAttribute("data-step"))appendStep();

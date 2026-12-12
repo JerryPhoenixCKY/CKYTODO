@@ -199,7 +199,7 @@ namespace Dayfold
 </ResourceDictionary>";
     }
 
-    public static class Editors
+    public static partial class Editors
     {
         private static readonly Brush Ink = DialogTheme.Ink;
         private static readonly Brush Muted = DialogTheme.Muted;
@@ -207,7 +207,6 @@ namespace Dayfold
         private static readonly Brush Paper = DialogTheme.Canvas;
         private static readonly Brush Accent = DialogTheme.Purple;
         private static readonly Brush Tint = DialogTheme.Lavender;
-        private static readonly string[] RepeatKeys = { "none", "daily", "weekly", "monthly" };
 
         public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete)
         {
@@ -227,8 +226,7 @@ namespace Dayfold
 
             DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             dialog.Field("截止日期与时间", due.Panel);
-            ComboBox repeat = Choices(new[] { "不重复", "每天", "每周", "每月" },
-                Math.Max(0, Array.IndexOf(RepeatKeys, draft.Repeat)), "重复周期");
+            RecurrenceField repeat = new RecurrenceField(draft, due, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             List<int> reminderValues = AppOptions.ReminderChoices.ToList();
             if (draft.ReminderMinutes >= 0 && !reminderValues.Contains(draft.ReminderMinutes))
                 reminderValues.Add(draft.ReminderMinutes);
@@ -238,7 +236,8 @@ namespace Dayfold
             reminder.ToolTip = "全天任务以当天 " + options.AllDayReminderHour.ToString("00", CultureInfo.InvariantCulture) + ":00 计算提醒时间";
             if (!existing && !draft.Due.HasValue && draft.ReminderMinutes < 0 && options.DefaultReminder >= 0)
                 ApplyReminderOnDate(due, reminder, reminderValues.IndexOf(options.DefaultReminder));
-            dialog.Pair("重复周期", repeat, "提醒", reminder);
+            dialog.Pair("重复周期", repeat.Frequency, "提醒", reminder);
+            dialog.Details(repeat.Panel);
 
             StepEditor steps = new StepEditor(draft.Steps);
             dialog.Field("子步骤", steps.Panel);
@@ -260,20 +259,19 @@ namespace Dayfold
                 if (category.SelectedIndex < 0)
                     return dialog.Fail("请选择任务所属的清单。", category);
                 if (priority.SelectedIndex < 0) return dialog.Fail("请选择重要程度。", priority);
-                if (repeat.SelectedIndex < 0) return dialog.Fail("请选择重复周期。", repeat);
                 if (reminder.SelectedIndex < 0) return dialog.Fail("请选择提醒时间。", reminder);
                 DateTime? deadline;
                 if (!due.Read(dialog, out deadline)) return false;
                 int lead = reminderValues[reminder.SelectedIndex];
-                if (!deadline.HasValue && (repeat.SelectedIndex > 0 || lead >= 0))
+                if (!deadline.HasValue && (repeat.Frequency.SelectedIndex > 0 || lead >= 0))
                     return dialog.Fail("请先填写截止日期，以便安排重复任务或提醒。", due.DateBox);
 
+                if (!repeat.Read(draft, deadline, dialog)) return false;
                 draft.Title = title.Text.Trim();
                 draft.ListId = lists[category.SelectedIndex].Id;
                 draft.Priority = priority.SelectedIndex;
                 draft.Due = deadline;
                 draft.HasDueTime = due.HasTime;
-                draft.Repeat = RepeatKeys[repeat.SelectedIndex];
                 draft.ReminderMinutes = lead;
                 draft.Notes = notes.Text.Trim();
                 draft.Tags = tags.Text.Trim();
@@ -600,6 +598,8 @@ namespace Dayfold
                 return group;
             }
 
+            internal void Details(FrameworkElement field) { body.Children.Add(field); }
+
             internal void Field(string label, FrameworkElement field) { body.Children.Add(Group(label, field)); }
 
             internal void Pair(string a, FrameworkElement first, string b, FrameworkElement second)
@@ -630,178 +630,6 @@ namespace Dayfold
                 bool accepted = Window.ShowDialog() == true;
                 delete = accepted && deleted;
                 return accepted;
-            }
-        }
-
-        private sealed class DueField
-        {
-            internal readonly StackPanel Panel = new StackPanel();
-            internal readonly TextBox DateBox;
-            private readonly TextBox clock;
-            internal bool HasTime { get { return !String.IsNullOrWhiteSpace(clock.Text); } }
-            internal bool HasValidDate { get { DateTime value; return TryDate(out value); } }
-            private readonly string[] dateFormats = { "yyyy-MM-dd", "yyyy-M-d", "yyyy/MM/dd", "yyyy/M/d", "yyyy.M.d" };
-
-            internal DueField(DateTime? initial, bool timed, DayOfWeek firstWeekday, int fontScalePercent)
-            {
-                DateBox = Input(initial.HasValue ? DateString(initial.Value) : "", "截止日期");
-                DateBox.ToolTip = "可留空，也可输入年-月-日";
-                clock = Input(initial.HasValue && timed ?
-                    initial.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : "", "截止时间");
-                clock.ToolTip = "24 小时制，留空为全天";
-                DateBox.FontFamily = clock.FontFamily = DialogTheme.Mono;
-                Grid fields = new Grid();
-                fields.ColumnDefinitions.Add(new ColumnDefinition());
-                fields.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(87) });
-                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                fields.Children.Add(WithHint(DateBox, "年-月-日"));
-                Button pick = Action("选日期", Tint, Ink);
-                pick.Margin = new Thickness(5, 0, 10, 0);
-                pick.Padding = new Thickness(9, 3, 9, 3);
-                Grid.SetColumn(pick, 1);
-                Grid clockField = WithHint(clock, "时:分");
-                Grid.SetColumn(clockField, 2);
-                fields.Children.Add(pick);
-                fields.Children.Add(clockField);
-                fields.SizeChanged += delegate {
-                    bool stack = fields.ActualWidth < 250;
-                    fields.ColumnDefinitions[2].Width = new GridLength(stack ? 0 : 87);
-                    Grid.SetRow(clockField, stack ? 1 : 0); Grid.SetColumn(clockField, stack ? 0 : 2); Grid.SetColumnSpan(clockField, stack ? 3 : 1);
-                    clockField.Margin = stack ? new Thickness(0, 4, 0, 0) : new Thickness();
-                };
-                Panel.Children.Add(fields);
-                WrapPanel quick = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-                var today = AddShortcut(quick, "今天", delegate { DateBox.Text = DateString(DateTime.Today); });
-                var tomorrow = AddShortcut(quick, "明天", delegate { DateBox.Text = DateString(DateTime.Today.AddDays(1)); });
-                var clear = AddShortcut(quick, "清除", delegate { DateBox.Clear(); clock.Clear(); });
-                clear.ToolTip = "清除截止日期和时间";
-                Action syncShortcuts = delegate {
-                    DateTime value;
-                    bool dated = TryDate(out value);
-                    MarkDate(today, dated && value == DateTime.Today);
-                    MarkDate(tomorrow, dated && value == DateTime.Today.AddDays(1));
-                    clear.IsEnabled = DateBox.Text.Length > 0 || clock.Text.Length > 0;
-                };
-                DateBox.TextChanged += delegate { syncShortcuts(); };
-                clock.TextChanged += delegate { syncShortcuts(); };
-                syncShortcuts();
-                quick.Children.Add(new TextBlock
-                {
-                    Text = "时间可留空，表示全天", Foreground = Muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(5, 0, 0, 0)
-                });
-                Panel.Children.Add(quick);
-
-                System.Windows.Controls.Calendar calendar = new System.Windows.Controls.Calendar
-                {
-                    FirstDayOfWeek = firstWeekday, Background = Brushes.White, Foreground = Ink,
-                    FontFamily = Brand.Font,
-                    BorderBrush = Ink, CalendarDayButtonStyle = DialogTheme.Style("Day"),
-                    Language = XmlLanguage.GetLanguage("zh-CN")
-                };
-                TextScale.Apply(calendar, fontScalePercent);
-                Popup popup = new Popup
-                {
-                    StaysOpen = false, PlacementTarget = DateBox, Placement = PlacementMode.Bottom,
-                    Child = calendar, AllowsTransparency = true
-                };
-                pick.Click += delegate
-                {
-                    if (popup.IsOpen) { popup.IsOpen = false; return; }
-                    DateTime current;
-                    if (!TryDate(out current)) current = DateTime.Today;
-                    calendar.DisplayMode = CalendarMode.Month;
-                    calendar.DisplayDate = current;
-                    calendar.SelectedDate = current;
-                    popup.IsOpen = true;
-                    calendar.Focus();
-                };
-                Action commitDate = delegate
-                {
-                    if (calendar.SelectedDate.HasValue) DateBox.Text = DateString(calendar.SelectedDate.Value);
-                    popup.IsOpen = false;
-                    pick.Focus();
-                };
-                calendar.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(delegate(object sender, MouseButtonEventArgs e)
-                {
-                    DependencyObject hit = e.OriginalSource as DependencyObject;
-                    while (hit is Visual && !(hit is CalendarDayButton)) hit = VisualTreeHelper.GetParent(hit);
-                    if (hit is CalendarDayButton)
-                    {
-                        calendar.Dispatcher.BeginInvoke(DispatcherPriority.Background, commitDate);
-                    }
-                }), true);
-                calendar.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
-                {
-                    if (e.Key == Key.Enter && calendar.DisplayMode == CalendarMode.Month)
-                    {
-                        e.Handled = true; commitDate();
-                    }
-                    if (e.Key == Key.Escape) { e.Handled = true; popup.IsOpen = false; pick.Focus(); }
-                };
-                pick.Unloaded += delegate { popup.IsOpen = false; };
-            }
-
-            private static Button AddShortcut(WrapPanel panel, string text, Action callback)
-            {
-                Button button = Action(text, Brushes.White, DialogTheme.Link);
-                button.Padding = new Thickness(9, 2, 9, 2);
-                button.Margin = new Thickness(0, 0, 5, 2);
-                button.FontSize = 12;
-                button.MinHeight = 27;
-                AutomationProperties.SetName(button, text);
-                button.Click += delegate { callback(); };
-                panel.Children.Add(button);
-                return button;
-            }
-
-            private static void MarkDate(Button button, bool selected)
-            {
-                button.Background = selected ? Tint : Brushes.White;
-                button.BorderBrush = selected ? Accent : Line;
-                AutomationProperties.SetItemStatus(button, selected ? "已选" : "");
-            }
-
-            private static Grid WithHint(TextBox field, string hint)
-            {
-                Grid wrapper = new Grid();
-                TextBlock watermark = new TextBlock
-                {
-                    Text = hint, Margin = new Thickness(10, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = Muted, FontSize = 12, IsHitTestVisible = false,
-                    Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed
-                };
-                field.TextChanged += delegate { watermark.Visibility = field.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
-                wrapper.Children.Add(field);
-                wrapper.Children.Add(watermark);
-                return wrapper;
-            }
-
-            private static string DateString(DateTime value) { return value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
-            private bool TryDate(out DateTime value)
-            {
-                return DateTime.TryParseExact(DateBox.Text.Trim(), dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
-            }
-
-            internal bool Read(EditorDialog dialog, out DateTime? due)
-            {
-                due = null;
-                string time = clock.Text.Trim().Replace('：', ':');
-                if (String.IsNullOrWhiteSpace(DateBox.Text))
-                    return time.Length == 0 || dialog.Fail("请先填写截止日期，再设置时间。", DateBox);
-                DateTime date;
-                if (!TryDate(out date)) return dialog.Fail("请输入有效日期，例如 2026-12-03，或点击“选日期”。", DateBox);
-                if (time.Length > 0)
-                {
-                    DateTime parsed;
-                    if (!DateTime.TryParseExact(time, new[] { "H:mm", "HH:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
-                        return dialog.Fail("请按 24 小时制填写时间，例如 09:30 或 18:00。", clock);
-                    date = date.Add(parsed.TimeOfDay);
-                }
-                due = date;
-                return true;
             }
         }
 

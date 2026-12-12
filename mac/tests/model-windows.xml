@@ -96,6 +96,50 @@
       <RepeatDay>0</RepeatDay>
       <Steps />
     </TodoItem>
+    <TodoItem>
+      <Id>custom-series</Id>
+      <ListId>study</ListId>
+      <Title>隔周研讨</Title>
+      <Notes />
+      <Tags />
+      <Repeat>weekly</Repeat>
+      <Priority>0</Priority>
+      <Done>false</Done>
+      <Due>2028-01-31T14:30:00</Due>
+      <HasDueTime>true</HasDueTime>
+      <Created>2028-01-31T00:00:00</Created>
+      <Completed xsi:nil="true" />
+      <ReminderMinutes>-1</ReminderMinutes>
+      <ReminderSent>false</ReminderSent>
+      <RepeatDay>0</RepeatDay>
+      <RepeatInterval>2</RepeatInterval>
+      <RepeatWeekdays>18</RepeatWeekdays>
+      <RepeatCount>12</RepeatCount>
+      <RepeatIndex>3</RepeatIndex>
+      <Steps />
+    </TodoItem>
+    <TodoItem>
+      <Id>month-end-review</Id>
+      <ListId>inbox</ListId>
+      <Title>季度回顾</Title>
+      <Notes />
+      <Tags />
+      <Repeat>monthly</Repeat>
+      <Priority>0</Priority>
+      <Done>false</Done>
+      <Due>2028-01-31T00:00:00</Due>
+      <HasDueTime>false</HasDueTime>
+      <Created>2028-01-31T00:00:00</Created>
+      <Completed xsi:nil="true" />
+      <ReminderMinutes>-1</ReminderMinutes>
+      <ReminderSent>false</ReminderSent>
+      <RepeatDay>0</RepeatDay>
+      <RepeatInterval>3</RepeatInterval>
+      <RepeatOrdinal>-1</RepeatOrdinal>
+      <RepeatWeekday>5</RepeatWeekday>
+      <RepeatUntil>2029-01-31</RepeatUntil>
+      <Steps />
+    </TodoItem>
   </Tasks>
   <ScheduleSources>
     <ScheduleSource>

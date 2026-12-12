@@ -96,6 +96,13 @@ namespace Dayfold
                 cell.Child = notes; Put(allDay,cell,0,i+1);
                 for (int hour=first; hour<end; hour++) {
                     var slot = Surface(chosen && weekly ? "#FCFAFF" : White,0,Rule,new Thickness(1,0,0,1));
+                    DateTime start = date.AddHours(hour);
+                    slot.ToolTip = "双击空白处，在这个时段新建任务";
+                    slot.MouseLeftButtonDown += (sender,e) => {
+                        if (e.ClickCount != 2) return;
+                        e.Handled = true;
+                        app.EditTaskAt(start.AddMinutes(e.GetPosition(slot).Y < slot.ActualHeight / 2 ? 0 : 30));
+                    };
                     Put(hours,slot,hour-first,i+1);
                 }
                 var lane = TimeLane(periods[i],date,weekly,first,end);

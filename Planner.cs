@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.9.2.0")]
-[assembly: AssemblyFileVersion("1.9.2.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 
 namespace Dayfold
 {
@@ -298,10 +298,21 @@ namespace Dayfold
 
         public void EditTask(string id = null, string listId = null, DateTime? day = null)
         {
+            OpenTaskEditor(id, listId, day, false);
+        }
+
+        internal void EditTaskAt(DateTime deadline)
+        {
+            OpenTaskEditor(null, null, deadline, true);
+        }
+
+        void OpenTaskEditor(string id, string listId, DateTime? day, bool timed)
+        {
             if (editing) { ShowMain(); return; }
             var old = State.Tasks.FirstOrDefault(t => t.Id == id);
             if (id != null && old == null) return;
             var draft = old == null ? State.NewTaskDraft(listId, day, DateTime.Now) : old.Copy();
+            if (timed) draft.HasDueTime = true;
             if (!State.Lists.Any(l => l.Id == draft.ListId)) draft.ListId = "inbox";
             ShowMain();
             editing = IsEditingItem = true;
@@ -319,7 +330,7 @@ namespace Dayfold
                         draft.Done = current.Done;
                         draft.Completed = current.Completed;
                         draft.ReminderSent = current.ReminderSent && draft.Due == old.Due && draft.Timed == old.Timed && draft.ReminderMinutes == old.ReminderMinutes;
-                        draft.RepeatDay = draft.Due == old.Due && draft.Repeat == old.Repeat ? current.RepeatDay : 0;
+                        TaskRecurrence.Reconcile(draft, old, current);
                         s.Tasks[s.Tasks.IndexOf(current)] = draft;
                     })) return;
                     // A failed disk save leaves the user's draft available to fix or retry.

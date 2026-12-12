@@ -116,6 +116,7 @@ namespace Dayfold.Tests
                         Click(w, "完成");
                     });
                     CheckDeletePrompts(planner, store, task.Id, occurrence.Id, list.Id);
+                    CheckScheduleEditor(planner, store);
                     window.Close();
                     Check(!window.IsVisible, "close to tray");
                     planner.SetWidget(false);
@@ -125,7 +126,7 @@ namespace Dayfold.Tests
                     window.WindowState = WindowState.Minimized;
                     planner.OpenFromShortcut();
                     Check(window.IsVisible && window.WindowState != WindowState.Minimized, "shortcut reopens and restores minimized window");
-                    Console.WriteLine("PASS  Real desktop editors, calendar, search, concurrent completion, locked-file save retry, delete confirmations, settings, tray lifecycle");
+                    Console.WriteLine("PASS  Real desktop editors, visual time and recurrence rules, calendar, search, concurrent completion, locked-file save retry, delete confirmations, settings, tray lifecycle");
                 }
                 return 0;
             }
@@ -136,6 +137,60 @@ namespace Dayfold.Tests
                 foreach (string f in Directory.GetFiles(folder)) File.Delete(f);
                 Directory.Delete(folder);
             }
+        }
+
+        static void CheckScheduleEditor(Planner planner, Store store)
+        {
+            var anchor = new DateTime(2027, 3, 1);
+            WithDialog(delegate { planner.EditTask(null, "inbox", anchor); }, w => {
+                Field(w, "任务名称").Text = "周期编辑验证";
+                Click(w, "清除"); Click(w, "14:00");
+                Check(Field(w, "截止日期").Text == DateTime.Today.ToString("yyyy-MM-dd") && Field(w, "截止时间").Text == "14:00",
+                    "choosing a time without a date selects today");
+                Click(w, "全天");
+                Check(Field(w, "截止时间").Text == "" && Field(w, "截止日期").Text.Length > 0, "all-day retains date");
+                Click(w, "选日期");
+                var calendar = PresentationSource.CurrentSources.Cast<PresentationSource>().Where(p => p.RootVisual != null && p.RootVisual != w)
+                    .SelectMany(p => Descendants(p.RootVisual)).OfType<Calendar>().Single();
+                calendar.SelectedDate = anchor; SendDialogKey(calendar, Key.Enter);
+                Check(Field(w, "截止日期").Text == "2027-03-01", "month picker accepts a keyboard-selected date");
+                Click(w, "选时间");
+                var slot = PresentationSource.CurrentSources.Cast<PresentationSource>().Where(p => p.RootVisual != null && p.RootVisual != w)
+                    .SelectMany(p => Descendants(p.RootVisual)).OfType<Button>().Single(b => Equals(b.Content, "10:30"));
+                slot.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(Field(w, "截止时间").Text == "10:30", "half-hour slot applies");
+                Field(w, "截止时间").Text = "07:43";
+                Get<ComboBox>(w, "重复周期").SelectedIndex = 2;
+                Field(w, "重复间隔").Text = "2"; Click(w, "周五");
+                Get<ComboBox>(w, "结束条件").SelectedIndex = 2;
+                Field(w, "重复次数").Text = "3";
+                var preview = Identified<WrapPanel>(w, "RecurrencePreview");
+                var labels = Descendants(preview).OfType<TextBlock>().Select(el => el.Text).ToList();
+                Check(labels.SequenceEqual(new[] { "3/1 周一 07:43", "3/5 周五 07:43", "3/15 周一 07:43" }), "preview includes chosen weekdays, interval and precise time");
+                Field(w, "重复间隔").Text = "0"; Click(w, "创建任务");
+                Check(w.IsVisible && Field(w, "任务名称").Text == "周期编辑验证", "invalid interval retains draft");
+                Field(w, "重复间隔").Text = "2"; Click(w, "创建任务");
+            });
+            var task = store.Load().Tasks.Single(t => t.Title == "周期编辑验证");
+            Check(task.Repeat == "weekly" && task.RepeatWeekdays == 34 && task.RepeatInterval == 2 &&
+                task.RepeatCount == 3 && task.Due == anchor.AddHours(7).AddMinutes(43), "custom schedule round-trip");
+            WithDialog(delegate { planner.EditTask(task.Id); }, w => {
+                Check(AutomationProperties.GetItemStatus(Get<Button>(w, "周五")) == "已选" && Field(w, "重复次数").Text == "3",
+                    "reopened editor restores weekly controls");
+                Get<ComboBox>(w, "重复周期").SelectedIndex = 3; Field(w, "重复间隔").Text = "1";
+                Get<ComboBox>(w, "月份规则").SelectedIndex = 1;
+                Get<ComboBox>(w, "周次").SelectedIndex = 4; Get<ComboBox>(w, "月份星期").SelectedIndex = 5;
+                Get<ComboBox>(w, "结束条件").SelectedIndex = 1; Field(w, "重复结束日期").Text = "2027-02-28";
+                Click(w, "保存更改"); Check(w.IsVisible, "ends before due rejected");
+                Field(w, "重复结束日期").Text = "2027-03-26";
+                var preview = Identified<WrapPanel>(w, "RecurrencePreview");
+                Check(Descendants(preview).OfType<TextBlock>().Select(el => el.Text).SequenceEqual(new[] { "3/1 周一 07:43", "3/26 周五 07:43" }),
+                    "preview uses last Friday and inclusive end date");
+                Click(w, "保存更改");
+            });
+            var revised = store.Load().Tasks.Single(t => t.Id == task.Id);
+            Check(revised.RepeatOrdinal == -1 && revised.RepeatWeekday == 5 && revised.RepeatUntil == "2027-03-26" &&
+                revised.RepeatCount == 0 && revised.RepeatWeekdays == 0, "changing rule replaces inactive constraints");
         }
 
         static void CheckDeletePrompts(Planner planner, Store store, string taskId, string otherId, string listId)
@@ -217,7 +272,7 @@ namespace Dayfold.Tests
             return false;
         }
 
-        static void SendDialogKey(Button target, Key input)
+        static void SendDialogKey(Control target, Key input)
         {
             var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target), 0, input);
             key.RoutedEvent = Keyboard.PreviewKeyDownEvent;

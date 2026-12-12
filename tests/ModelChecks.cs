@@ -19,7 +19,8 @@ namespace Dayfold.Tests
                 MidnightPersistence(directory);
                 Console.WriteLine("PASS  Independent deadlines, task fields, steps, inbox migration");
                 Recurrences();
-                Console.WriteLine("PASS  Daily/weekly/monthly recurrence, leap months, late completion, idempotency");
+                CustomRecurrences();
+                Console.WriteLine("PASS  Custom recurrence previews, late completion, counts, end dates, month ends and idempotency");
                 Reminders();
                 Console.WriteLine("PASS  Timed and all-day reminders, boundary and suppression");
                 Backups(directory);
@@ -306,6 +307,59 @@ namespace Dayfold.Tests
             state.Toggle(terminal.Id, DateTime.MaxValue);
             Require(terminal.Done && state.Tasks.All(x => x.PreviousOccurrence != terminal.Id),
                 "last calendar month completes without an unrepresentable occurrence");
+        }
+
+        private static void CustomRecurrences()
+        {
+            var state = AppState.Fresh();
+            var monday = new DateTime(2026, 12, 14, 9, 30, 0);
+            var weekly = Recurring(state, "weekly", monday);
+            weekly.RepeatInterval = 2;
+            weekly.RepeatWeekdays = (1 << (int)DayOfWeek.Monday) | (1 << (int)DayOfWeek.Wednesday);
+            weekly.RepeatCount = 5;
+            var expected = new[] { 0, 2, 14, 16, 28 }.Select(n => monday.AddDays(n));
+            Require(TaskRecurrence.Preview(weekly, 9).SequenceEqual(expected), "biweekly selected weekdays across year + finite count");
+            var fourth = CompleteAndCheck(state, weekly, monday.AddDays(14), monday.AddDays(16));
+            Require(fourth.RepeatIndex == 4, "late completion consumes skipped slots");
+            var edited = fourth.Copy();
+            edited.RepeatCount = 8;
+            TaskRecurrence.Reconcile(edited, fourth, fourth);
+            Require(edited.RepeatIndex == 4 && TaskRecurrence.Preview(edited, 10).Count == 5, "extend without restarting");
+            edited.RepeatCount = 2;
+            TaskRecurrence.Reconcile(edited, fourth, fourth);
+            Require(TaskRecurrence.Preview(edited, 10).Count == 1, "shorter limit ends the existing series");
+            edited.RepeatInterval = 3;
+            TaskRecurrence.Reconcile(edited, fourth, fourth);
+            Require(edited.RepeatIndex == 1, "changed cadence starts at current deadline");
+            var last = CompleteAndCheck(state, fourth, fourth.Due.Value, monday.AddDays(28));
+            state.Toggle(last.Id, last.Due.Value);
+            Require(last.RepeatIndex == 5 && state.Tasks.All(t => t.PreviousOccurrence != last.Id), "final completion");
+            var daily = Recurring(state, "daily", monday);
+            daily.RepeatInterval = 3;
+            daily.RepeatUntil = "2026-12-20";
+            Require(TaskRecurrence.Preview(daily, 8).SequenceEqual(new[] { monday, monday.AddDays(3), monday.AddDays(6) }),
+                "date limit includes a timed deadline on the last day");
+            var monthly = Recurring(state, "monthly", new DateTime(2027, 1, 10));
+            monthly.RepeatMonthDay = 31;
+            Require(TaskRecurrence.Preview(monthly, 4).SequenceEqual(new[] { monthly.Due.Value, new DateTime(2027, 1, 31),
+                new DateTime(2027, 2, 28), new DateTime(2027, 3, 31) }), "chosen day uses shorter month's final day");
+            monthly.RepeatOrdinal = -1;
+            monthly.RepeatWeekday = (int)DayOfWeek.Friday;
+            monthly.RepeatInterval = 3;
+            Require(TaskRecurrence.Preview(monthly, 3).SequenceEqual(new[] { monthly.Due.Value, new DateTime(2027, 1, 29),
+                new DateTime(2027, 4, 30) }), "quarterly last Friday, unmatched initial date");
+            monthly.RepeatOrdinal = 2;
+            var february = new DateTime(2027, 2, 12);
+            monthly.RepeatInterval = 1;
+            Require(TaskRecurrence.Preview(monthly, 2).Last() == february, "second Friday is already past in first month");
+            var leap = Recurring(state, "yearly", new DateTime(2028, 2, 29, 0, 0, 0));
+            leap.HasDueTime = true;
+            var anniversary = CompleteAndCheck(state, leap, new DateTime(2031, 2, 27), new DateTime(2031, 2, 28));
+            Require(anniversary.HasDueTime && TaskRecurrence.Preview(anniversary, 2).Last() == new DateTime(2032, 2, 29),
+                "annual leap-day anchor and explicit midnight");
+            monthly.Repeat = "yearly";
+            Require(TaskRecurrence.Preview(monthly, 2).Last() == new DateTime(2028, 1, 14),
+                "yearly ordinal within the deadline month");
         }
 
         private static void Reminders()
