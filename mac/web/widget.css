@@ -30,15 +30,15 @@ button { appearance:none; cursor:pointer; font:inherit; color:inherit; }
 #add:focus-visible { outline:2px solid var(--hero-ink); outline-offset:3px; }
 .datebar { gap:min(.8rem,3.4vw); padding:.39rem min(.86rem,4vw) .62rem min(.71rem,3.5vw); }
 #date {
-  flex:none; font:800 clamp(2.9rem,17vw,4.2rem)/1 CKYLemi,LemiXiangSuTi,-apple-system,sans-serif;
+  flex:none; font:800 min(21vw,clamp(2.9rem,17vw,4.2rem))/1 CKYLemi,LemiXiangSuTi,-apple-system,sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:-.065em;
 }
 .date-caption { flex:none; }
 .date-caption small,.date-caption b { display:block; }
 #month { font-size:.77rem; font-weight:700; line-height:1.35; letter-spacing:.025em; }
 #weekday { font-size:1.19rem; line-height:1.23; }
-#dots { flex:none; display:grid; grid-template-columns:repeat(7,.34rem); gap:.16rem; margin-left:auto; padding:.34rem; border:1.5px solid var(--hero-ink); box-shadow:2px 2px 0 var(--hero-ink); background:var(--hero-paper); }
-#dots i { width:.34rem; height:.34rem; background:radial-gradient(circle,#635a69 0 28%,transparent 33%); }
+#dots { --cell:min(.34rem,1.6vw); flex:none; display:grid; grid-template-columns:repeat(7,var(--cell)); gap:min(.16rem,.78vw); margin-left:auto; padding:var(--cell); border:1.5px solid var(--hero-ink); box-shadow:2px 2px 0 var(--hero-ink); background:var(--hero-paper); }
+#dots i { width:var(--cell); height:var(--cell); background:radial-gradient(circle,#635a69 0 28%,transparent 33%); }
 #dots i.on { background:#c6a5ef; box-shadow:inset 0 0 0 1px #8b73a0; }
 #dots i.now { background:var(--accent); outline:1.5px solid var(--hero-ink); outline-offset:0; }
 #dots i.now.on { box-shadow:none; }
@@ -88,8 +88,7 @@ footer button:active,#add:active { transform:translate(1px,1px); box-shadow:none
   .bar,.datebar,.row,footer { gap:.32rem; }
   .bar,.datebar { padding-inline:.42rem; }
   #date { font-size:min(3rem,18vw); }
-  #dots { grid-template-columns:repeat(7,4px); gap:2px; padding:3px; }
-  #dots i { width:4px; height:4px; }
+  #dots { --cell:4px; gap:2px; padding:3px; }
   .agenda { padding-inline:.29rem; }
   .row { gap:4px; }
   .row:has(.priority) .edit b { padding-right:2em; }
@@ -106,8 +105,7 @@ footer button:active,#add:active { transform:translate(1px,1px); box-shadow:none
   .fixed-height .datebar { padding-block:6px 5px; }
   .fixed-height #date { font-size:min(2.2rem,40px); }
   .fixed-height #month,.fixed-height #weekday { font-size:min(.71rem,14px); line-height:1.15; }
-  .fixed-height #dots { grid-template-columns:repeat(7,4px); gap:2px; padding:2px; }
-  .fixed-height #dots i { width:4px; height:4px; }
+  .fixed-height #dots { --cell:4px; gap:2px; padding:2px; }
   .fixed-height .agenda { padding-block:3px; }
   .fixed-height .heading { min-height:0; margin-bottom:2px; }
   .fixed-height .row { padding-block:.19rem; }
