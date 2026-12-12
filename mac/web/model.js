@@ -411,16 +411,23 @@
             for (const sub of node.children) check(sub, depth + 1);
         }
         check(root, 0);
-        const listNode = child(root, "Lists"), taskNode = child(root, "Tasks"), options = child(root, "Options");
-        const lists = listNode ? direct(listNode, "TodoList").map(el => readFields(el, listKeys)) : [];
-        const tasks = taskNode ? direct(taskNode, "TodoItem").map(el => {
+        const sections = new Map();
+        for (const el of root.children) {
+            if (el.namespaceURI || !["Lists", "Tasks", "Options", "ScheduleSources"].includes(el.tagName)) continue;
+            if (sections.has(el.tagName)) fail("备份含有重复的数据分区：" + el.tagName + "。");
+            sections.set(el.tagName, el);
+        }
+        if (!sections.has("Lists") || !sections.has("Tasks")) fail("备份缺少清单或任务分区。");
+        const options = sections.get("Options");
+        const lists = direct(sections.get("Lists"), "TodoList").map(el => readFields(el, listKeys));
+        const tasks = direct(sections.get("Tasks"), "TodoItem").map(el => {
             const task = readFields(el, taskKeys), steps = child(el, "Steps");
             if (task.id === undefined) task.id = newId();
             if (task.listId === undefined) task.listId = "inbox";
             task.steps = steps ? direct(steps, "TodoStep").map(s => readFields(s, ["title", "done"])) : [];
             return task;
-        }) : [];
-        const sourceNode = child(root, "ScheduleSources");
+        });
+        const sourceNode = sections.get("ScheduleSources");
         const scheduleSources = sourceNode ? direct(sourceNode, "ScheduleSource").map(el => readFields(el, sourceKeys)) : [];
         return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks, scheduleSources,
             options: options ? readFields(options, optionKeys) : {} });

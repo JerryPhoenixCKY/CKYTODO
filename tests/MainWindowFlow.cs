@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Net.Cache;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
@@ -107,11 +109,27 @@ namespace Dayfold.Tests
             var transfer = typeof(MainWindow).Assembly.GetType("Dayfold.ScheduleTransfer");
             const BindingFlags utility = BindingFlags.Static | BindingFlags.NonPublic;
             var address = transfer.GetMethod("Address", utility);
-            Check(((Uri)address.Invoke(null, new object[] { "webcal://example.org/class.ics" })).Scheme == "https", "webcal becomes HTTPS");
+            var feed = (Uri)address.Invoke(null, new object[] { "webcal://calendar.example.test/class.ics?term=1#week" });
+            Check(feed.AbsoluteUri == "https://calendar.example.test/class.ics?term=1", "webcal normalization preserves query and drops fragment");
+            var redirect = transfer.GetMethod("RedirectAddress", utility);
+            var target = (Uri)redirect.Invoke(null, new object[] { feed, "https://cdn.example.test/class.ics" });
+            var relative = (Uri)redirect.Invoke(null, new object[] { target, "next.ics" });
+            Check(relative.AbsoluteUri == "https://cdn.example.test/next.ics", "HTTPS CDN and relative redirect");
+            var request = (HttpWebRequest)transfer.GetMethod("SubscriptionRequest", utility).Invoke(null, new object[] {target});
+            Check(request.CachePolicy.Level == RequestCacheLevel.NoCacheNoStore && request.Headers[HttpRequestHeader.CacheControl].Contains("no-store") &&
+                !request.AllowAutoRedirect && !request.UseDefaultCredentials && request.CookieContainer == null &&
+                String.IsNullOrEmpty(request.Referer) && request.Headers[HttpRequestHeader.Authorization] == null, "anonymous private subscription request");
             try {
-                address.Invoke(null, new object[] { "http://example.org/class.ics" });
-                throw new InvalidOperationException("Expected insecure URL to be rejected");
+                redirect.Invoke(null, new object[] { feed, "http://cdn.example.test/class.ics" });
+                throw new InvalidOperationException("Expected HTTPS downgrade to be rejected");
             } catch (TargetInvocationException e) { Check(e.InnerException is InvalidDataException, "invalid scheme status"); }
+            foreach (string invalid in new[] { "http://calendar.example.test/class.ics", "https://name:password@calendar.example.test/class.ics",
+                "https://calendar.example.test/" + new String('a', 8192) }) {
+                try {
+                    address.Invoke(null, new object[] { invalid });
+                    throw new InvalidOperationException("Expected invalid subscription address to be rejected");
+                } catch (TargetInvocationException e) { Check(e.InnerException is InvalidDataException, "invalid subscription address"); }
+            }
             string fixture = Path.Combine(directory, "课表.zip");
             string title = "信号与系统 · 课程实验";
             string raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CKYTODO//Calendar Test//EN\r\nBEGIN:VEVENT\r\nUID:cke1\r\n" +

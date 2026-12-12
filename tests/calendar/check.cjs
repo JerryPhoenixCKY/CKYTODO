@@ -39,6 +39,11 @@ const old = event(["DTSTART:18000106T100000Z","RRULE:FREQ=WEEKLY;INTERVAL=2;BYDA
 assert.equal(read(old,new Date(2026,2,2),new Date(2026,2,30)).length,4);
 const birthday = event(["DTSTART;VALUE=DATE:20260303","RDATE:20260304Z"]);
 assert.equal(read(birthday,new Date(2026,2,3),new Date(2026,2,5)).filter(e=>e.allDay).length,2);
+const workshops=event(["DTSTART;VALUE=DATE:20260302","RRULE:FREQ=MONTHLY;BYDAY=1MO,-1FR,WE,1MO;COUNT=6"]);
+assert.deepEqual(read(workshops,new Date(2026,2,1),new Date(2026,3,1)).map(e=>e.start.getDate()),[2,4,11,18,25,27]);
+const prefix="FREQ=WEEKLY;COUNT=", atLimit=prefix+"1".padStart(16384-prefix.length,"0");
+validate(event(["DTSTART:20260302T090000","RRULE:"+atLimit]));
+assert.throws(()=>validate(event(["DTSTART:20260302T090000","RRULE:"+atLimit+"0"])),/16,384/);
 const endOfCalendar = event(["DTSTART:99991220T090000","RRULE:FREQ=DAILY;UNTIL=99991231T235959Z"]);
 assert.equal(read(endOfCalendar,new Date(9999,11,24),new Date(9999,11,31)).length,7);
 const impossible = event(["DTSTART:19900101T080000Z","RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5000"]);

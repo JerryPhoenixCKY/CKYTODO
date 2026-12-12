@@ -142,6 +142,13 @@ namespace Dayfold
             return copy;
         }
 
+        public AppState OfflineCopy()
+        {
+            var copy = Copy();
+            foreach (var source in copy.ScheduleSources) source.Url = "";
+            return copy;
+        }
+
         public TodoItem NewTaskDraft(string listId, DateTime? day, DateTime now)
         {
             string targetList = listId ?? Options.DefaultListId;
@@ -348,11 +355,20 @@ namespace Dayfold
                     if (number != 1) throw new NotSupportedException("当前应用无法读取版本 " + number + " 的数据。请使用兼容版本打开。");
                 }
                 int elements = 0;
+                var sections = new HashSet<string>(StringComparer.Ordinal);
                 do
                 {
-                    if (reader.NodeType == XmlNodeType.Element && (++elements > MaxElements || reader.Depth > MaxDepth))
+                    if (reader.NodeType != XmlNodeType.Element) continue;
+                    if (++elements > MaxElements || reader.Depth > MaxDepth)
                         throw new NotSupportedException("数据文件的项目数量或层级超过当前支持的范围。");
+                    if (reader.Depth == 1 && reader.NamespaceURI.Length == 0 &&
+                        (reader.LocalName == "Lists" || reader.LocalName == "Tasks" ||
+                         reader.LocalName == "Options" || reader.LocalName == "ScheduleSources") &&
+                        !sections.Add(reader.LocalName))
+                        throw new InvalidDataException("备份含有重复的数据分区：" + reader.LocalName + "。");
                 } while (reader.Read());
+                if (!sections.Contains("Lists") || !sections.Contains("Tasks"))
+                    throw new InvalidDataException("备份缺少清单或任务分区。");
             }
         }
 

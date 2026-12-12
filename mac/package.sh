@@ -4,6 +4,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-"$root/release/mac"}"
 out="$(cd "$out" && pwd)"
 app="$out/CKYTODO.app"
+[[ ! -e "$app/Contents/Resources/NativeSelfTest.js" ]] || { echo "This bundle is for testing only." >&2; exit 1; }
 codesign --verify --deep --strict "$app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

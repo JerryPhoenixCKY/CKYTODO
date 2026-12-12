@@ -47,6 +47,11 @@ function CKRunModelChecks(fixture) {
     rejects(() => m.parseXML(fixture.replace('Version="1"', 'Version="2"')), "future version", "unsupported");
     rejects(() => m.parseXML("<foreign/>"), "foreign format", "unsupported");
     rejects(() => m.parseXML("<Dayfold><Lists>"), "truncated XML");
+    const withoutTasks = fixture.replace(/<Tasks>[\s\S]*?<\/Tasks>/, "");
+    rejects(() => m.parseXML(withoutTasks), "missing task section");
+    equal(m.parseXML(withoutTasks.replace("</Dayfold>", "<Tasks/></Dayfold>")).tasks, [], "explicit empty task list");
+    for (const tag of ["Lists", "Tasks", "ScheduleSources", "Options"])
+        rejects(() => m.parseXML(fixture.replace("</Dayfold>", "<" + tag + "/></Dayfold>")), "duplicate " + tag + " section");
     rejects(() => m.parseXML("<!DOCTYPE Dayfold><Dayfold/>"), "DOCTYPE");
     rejects(() => m.parseXML(fixture.replace("<Lists>", "<Lists>" + "<x>".repeat(40) + "</x>".repeat(40))), "depth", "unsupported");
     rejects(() => m.parseXML(fixture.replace("<Id>reading</Id>", "<Id>allday</Id>")), "duplicate task");

@@ -53,6 +53,13 @@ static class CalendarChecks
         Check(CalendarEngine.Read(old,new DateTime(2026,3,2),new DateTime(2026,3,30)).Count==4,"Fast-forward old recurring events.");
         string birthday = Event("DTSTART;VALUE=DATE:20260303","RDATE:20260304Z");
         Check(CalendarEngine.Read(birthday,new DateTime(2026,3,3),new DateTime(2026,3,5)).Count(e=>e.AllDay)==2,"Legacy Google birthday dates.");
+        string workshops = Event("DTSTART;VALUE=DATE:20260302","RRULE:FREQ=MONTHLY;BYDAY=1MO,-1FR,WE,1MO;COUNT=6");
+        var dates = CalendarEngine.Read(workshops,new DateTime(2026,3,1),new DateTime(2026,4,1)).Select(e=>e.Start.Day);
+        Check(dates.SequenceEqual(new[]{2,4,11,18,25,27}),"First Monday, last Friday and every Wednesday, with a duplicated selector.");
+        const string prefix = "FREQ=WEEKLY;COUNT=";
+        string atLimit = prefix + "1".PadLeft(16384-prefix.Length,'0');
+        CalendarEngine.Validate(Event("DTSTART:20260302T090000","RRULE:"+atLimit));
+        Invalid(Event("DTSTART:20260302T090000","RRULE:"+atLimit+"0"));
         string endOfCalendar = Event("DTSTART:99991220T090000","RRULE:FREQ=DAILY;UNTIL=99991231T235959Z");
         Check(CalendarEngine.Read(endOfCalendar,new DateTime(9999,12,24),new DateTime(9999,12,31)).Count==7,"Year 9999 date bound.");
         string impossible = Event("DTSTART:19900101T080000Z","RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5000");

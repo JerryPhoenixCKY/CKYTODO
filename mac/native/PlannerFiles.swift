@@ -30,7 +30,7 @@ final class PlannerFiles {
         font = directory.appendingPathComponent("LemiPixel.ttf")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        let handle = open(directory.appendingPathComponent(".lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        let handle = open(directory.appendingPathComponent(".lock").path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard handle >= 0 else { throw MacError.message("无法打开数据目录。") }
         guard flock(handle, LOCK_EX | LOCK_NB) == 0 else {
             close(handle)
@@ -41,13 +41,31 @@ final class PlannerFiles {
 
     deinit { close(lockFD) }
 
-    static func readData(_ url: URL, limit: Int) throws -> Data {
-        let file = try FileHandle(forReadingFrom: url)
+    private static func fileError() -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
+
+    private static func openRegular(_ url: URL, privateFile: Bool) throws -> (FileHandle, Int64) {
+        let flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK | (privateFile ? O_NOFOLLOW : 0)
+        let fd = open(url.path, flags)
+        guard fd >= 0 else { throw fileError() }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw fileError() }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { throw MacError.message("请选择普通文件。") }
+        return (file, info.st_size)
+    }
+
+    static func readData(_ url: URL, limit: Int, privateFile: Bool = false) throws -> Data {
+        let (file, size) = try openRegular(url, privateFile: privateFile)
         defer { try? file.close() }
-        guard try file.seekToEnd() <= UInt64(limit) else { throw MacError.tooLarge }
-        try file.seek(toOffset: 0)
-        let data = try file.read(upToCount: limit + 1) ?? Data()
-        guard data.count <= limit else { throw MacError.tooLarge }
+        guard size >= 0, size <= Int64(limit) else { throw MacError.tooLarge }
+        var data = Data()
+        data.reserveCapacity(Int(size))
+        while let chunk = try file.read(upToCount: min(256 * 1024, limit - data.count + 1)), !chunk.isEmpty {
+            guard chunk.count <= limit - data.count else { throw MacError.tooLarge }
+            data.append(chunk)
+        }
         return data
     }
 
@@ -61,11 +79,12 @@ final class PlannerFiles {
     }
 
     private func diskXML(_ url: URL) throws -> String? {
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        do { return try Self.decodeXML(Self.readData(url, limit: Self.maxXML)) }
+        let data: Data
+        do { data = try Self.readData(url, limit: Self.maxXML, privateFile: true) }
+        catch let e as NSError where e.domain == NSPOSIXErrorDomain && e.code == Int(ENOENT) { return nil }
         catch MacError.tooLarge { return "<UnsupportedCKYTODOFileSize/>" }
-        catch is MacError { return "<" }
-        // Read permission and I/O errors propagate. They must never be mistaken for a new user.
+        // Only invalid contents are recoverable; permission and file-type errors leave the store untouched.
+        do { return try Self.decodeXML(data) } catch { return "<" }
     }
 
     func read() throws -> (xml: String?, backup: String?) {
@@ -74,7 +93,34 @@ final class PlannerFiles {
 
     private func archive(_ url: URL, reason: String) throws {
         let target = directory.appendingPathComponent(reason + "-" + UUID().uuidString + ".xml")
-        try FileManager.default.copyItem(at: url, to: target)
+        let (input, size) = try Self.openRegular(url, privateFile: true)
+        defer { try? input.close() }
+        try Self.replacePrivately(at: target) { output in
+            var copied: Int64 = 0
+            while let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty {
+                copied += Int64(chunk.count)
+                guard copied <= size else { throw MacError.message("原数据已变化，请重新恢复。") }
+                try output.write(contentsOf: chunk)
+            }
+            guard copied == size else { throw MacError.message("原数据已变化，请重新恢复。") }
+        }
+    }
+
+    static func writePrivate(_ data: Data, to target: URL) throws {
+        try replacePrivately(at: target) { try $0.write(contentsOf: data) }
+    }
+
+    // Create the replacement with owner-only permissions before writing any private contents.
+    private static func replacePrivately(at target: URL, write: (FileHandle) throws -> Void) throws {
+        let temporary = target.deletingLastPathComponent().appendingPathComponent(".ckytodo-" + UUID().uuidString + ".tmp")
+        let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw fileError() }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close(); unlink(temporary.path) }
+        try write(file)
+        try file.synchronize()
+        try file.close()
+        guard rename(temporary.path, target.path) == 0 else { throw fileError() }
     }
 
     func save(_ xml: String, recovery: Bool, restore: Bool) throws {
@@ -88,11 +134,11 @@ final class PlannerFiles {
             if restore && haveBackup { try archive(backup, reason: "before-restore-backup") }
         }
         if !recovery && !restore && havePrimary {
-            let previous = try Self.readData(primary, limit: Self.maxXML)
-            try previous.write(to: backup, options: .atomic)
+            let previous = try Self.readData(primary, limit: Self.maxXML, privateFile: true)
+            try Self.writePrivate(previous, to: backup)
         } else if !haveBackup {
-            try data.write(to: backup, options: .atomic)
+            try Self.writePrivate(data, to: backup)
         }
-        try data.write(to: primary, options: .atomic)
+        try Self.writePrivate(data, to: primary)
     }
 }

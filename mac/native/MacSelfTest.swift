@@ -1,3 +1,4 @@
+#if CKY_SELF_TEST
 import AppKit
 import WebKit
 
@@ -27,6 +28,8 @@ final class ScheduleFixtureProtocol: URLProtocol, @unchecked Sendable {
             } else { status = 503 }
         case "/oversize":
             chunks = [Data(repeating: 65, count: 1024 * 1024), Data(repeating: 66, count: 1024 * 1024 + 1)]
+        case "/partial":
+            status = 206
         default:
             status = 404
         }
@@ -44,12 +47,20 @@ final class ScheduleFixtureProtocol: URLProtocol, @unchecked Sendable {
 }
 
 extension MacHost {
-    func failTest(_ message: String) -> Never {
-        FileHandle.standardError.write(Data(("FAIL  CKYTODO native self-test: " + message + "\n").utf8))
-        exit(1)
-    }
-
     func scheduleSelfTest() {
+        var proposed = URLRequest(url: URL(string: "https://cdn.example.test/class.ics#week")!)
+        for header in ["Authorization", "Cookie", "Referer"] {
+            proposed.setValue("fixture", forHTTPHeaderField: header)
+        }
+        guard let next = ScheduleDownload.redirectedRequest(proposed),
+              next.url?.absoluteString == "https://cdn.example.test/class.ics",
+              next.httpMethod == "GET", !next.httpShouldHandleCookies,
+              next.cachePolicy == .reloadIgnoringLocalCacheData,
+              next.value(forHTTPHeaderField: "Cache-Control")?.contains("no-store") == true,
+              ["Authorization", "Cookie", "Referer"].allSatisfy({ next.value(forHTTPHeaderField: $0) == nil }),
+              ScheduleDownload.redirectedRequest(URLRequest(url: URL(string: "http://cdn.example.test/class.ics")!)) == nil else {
+            failTest("Subscription redirect privacy policy")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
             self.failTest("Timed out waiting for WebKit or the native store. Main ready: \(self.mainReady), widget ready: \(self.cardReady).")
         }
@@ -61,6 +72,12 @@ extension MacHost {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.waitForPages() }
             return
         }
+        guard isBundledPage(mainView.url, in: mainView), isBundledPage(cardView.url, in: cardView),
+              !isBundledPage(mainView.url, in: cardView), !isBundledPage(nil, in: mainView),
+              canSendCommand("openMain", from: cardView),
+              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData"].allSatisfy({
+                  canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
+              }) else { failTest("Unexpected document or widget command permissions.") }
         guard card.level.rawValue < NSWindow.Level.normal.rawValue, !card.canBecomeKey,
               card.collectionBehavior.contains(.canJoinAllSpaces),
               NSApp.mainMenu != nil, statusItem != nil else { failTest("Missing desktop or menu integration.") }
@@ -105,6 +122,7 @@ extension MacHost {
                 let committed = try self.files.read()
                 guard committed.xml?.contains("Native QA task") == true,
                       committed.backup?.contains("Native QA task") == true else { self.failTest("Missing primary or rotated backup.") }
+                try self.checkPrivateFiles()
             } catch { self.failTest(error.localizedDescription) }
             if let work = NSScreen.screens.first?.visibleFrame {
                 guard abs(self.card.frame.minX-work.minX-32) <= 1.5,
@@ -173,10 +191,41 @@ extension MacHost {
         }
     }
 
+    private func checkPrivateFiles() throws {
+        let root = files.directory.appendingPathComponent("storage-checks")
+        let store = try PlannerFiles(directory: root)
+        let fm = FileManager.default
+        let original = "<snapshot>first</snapshot>", restored = "<snapshot>second</snapshot>"
+        try store.save(original, recovery: false, restore: false)
+        try store.save(restored, recovery: false, restore: true)
+        let entries = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let snapshots = entries.filter { $0.lastPathComponent.hasPrefix("before-restore") }
+        guard snapshots.count == 2 else { failTest("Missing pre-restore snapshots.") }
+        for file in snapshots + [store.primary, store.backup] {
+            let attributes = try fm.attributesOfItem(atPath: file.path)
+            let content = try PlannerFiles.readData(file, limit: 512)
+            guard (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600,
+                  content == Data((file == store.primary ? restored : original).utf8)
+            else { failTest("Private store snapshot permissions or contents changed.") }
+        }
+        do {
+            _ = try PlannerFiles.readData(root, limit: 512)
+            failTest("A directory was accepted as an import file.")
+        } catch MacError.message(_) { /* expected */ }
+        let emptyDirectory = root.appendingPathComponent("existing-folder")
+        try fm.createDirectory(at: emptyDirectory, withIntermediateDirectories: false)
+        do {
+            try PlannerFiles.writePrivate(Data(original.utf8), to: emptyDirectory)
+            failTest("A directory was replaced by a backup export.")
+        } catch let e as NSError where e.domain == NSPOSIXErrorDomain { /* expected */ }
+        let leftovers = try fm.contentsOfDirectory(atPath: root.path)
+        guard !leftovers.contains(where: { $0.hasSuffix(".tmp") }) else { failTest("A failed export left temporary data.") }
+    }
+
     private func runExtraChecks() {
         let args = CommandLine.arguments
-        if let flag = args.firstIndex(of: "--self-test"), flag+1 < args.count {
-            let url = URL(fileURLWithPath: args[flag+1])
+        if let flag = args.firstIndex(of: "--self-test"),
+           let url = Bundle.main.url(forResource: "NativeSelfTest", withExtension: "js") {
             do {
                 let stamp = DateFormatter()
                 stamp.locale = Locale(identifier: "en_US_POSIX")
@@ -190,14 +239,14 @@ extension MacHost {
                 ].joined(separator: "\r\n")
                 let plain = files.directory.appendingPathComponent("课表.ics")
                 try timetable.write(to: plain, atomically: true, encoding: .utf8)
-                testScheduleSelections = [plain] + args.dropFirst(flag + 2).map { URL(fileURLWithPath: $0) }
+                testScheduleSelections = [plain] + args.dropFirst(flag + 1).map { URL(fileURLWithPath: $0) }
                 let script = try String(contentsOf: url, encoding: .utf8)
                 evaluate(script, in: mainView) { result in
                     if let ok = result as? Bool, !ok { self.failTest("Application-level fixture returned false.") }
                     self.finishTest()
                 }
             } catch { failTest(error.localizedDescription) }
-        } else { finishTest() }
+        } else { failTest("Missing bundled test fixture.") }
     }
 
     private func evaluate(_ script: String, in view: WKWebView, then next: @escaping (Any?) -> Void) {
@@ -217,3 +266,4 @@ extension MacHost {
         exit(0)
     }
 }
+#endif

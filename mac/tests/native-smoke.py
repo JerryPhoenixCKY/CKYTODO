@@ -50,5 +50,7 @@ def fixtures(folder):
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[2]
     with TemporaryDirectory() as temporary:
-        run([root / "release/mac/CKYTODO.app/Contents/MacOS/CKYTODO", "--self-test",
-             root / "mac/tests/smoke.js", *fixtures(Path(temporary))], check=True, timeout=150)
+        folder = Path(temporary)
+        run(["bash", root / "mac/build.sh", "--self-test-build", folder], check=True)
+        run([folder / "CKYTODO.app/Contents/MacOS/CKYTODO", "--self-test",
+             *fixtures(folder)], check=True, timeout=150)

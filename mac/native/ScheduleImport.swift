@@ -6,7 +6,7 @@ private let scheduleByteLimit = ScheduleArchive.calendarLimit
 
 // Read the body incrementally. Content-Length can be absent or refer to a
 // compressed body, so the limit must also apply to the delivered bytes.
-private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var bytes = Data()
     private var redirects = 0
     private var failure: MacError?
@@ -14,12 +14,30 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
     init(complete: @escaping (Result<String, Error>) -> Void) { self.complete = complete }
 
     static func subscriptionURL(_ input: String) -> URL? {
-        guard var parts = URLComponents(string: input),
+        guard input.utf16.count <= 8192, !input.contains("\\"), input.rangeOfCharacter(from: .controlCharacters) == nil,
+              var parts = URLComponents(string: input),
               let scheme = parts.scheme?.lowercased(), ["webcal", "https"].contains(scheme),
               let host = parts.host, !host.isEmpty,
-              parts.user == nil, parts.password == nil, parts.fragment == nil else { return nil }
+              parts.user == nil, parts.password == nil else { return nil }
         parts.scheme = "https"
-        return parts.url
+        parts.fragment = nil
+        guard let url = parts.url, url.absoluteString.utf16.count <= 8192 else { return nil }
+        return url
+    }
+
+    private static func anonymousRequest(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpShouldHandleCookies = false
+        request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
+        request.setValue("text/calendar, application/octet-stream;q=0.7, */*;q=0.2", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    static func redirectedRequest(_ proposed: URLRequest) -> URLRequest? {
+        guard let url = proposed.url, url.scheme?.lowercased() == "https",
+              let target = subscriptionURL(url.absoluteString) else { return nil }
+        // The proposed redirect may carry headers such as Referer from the private feed.
+        return anonymousRequest(target)
     }
 
     func fetch(_ url: URL, configuration config: URLSessionConfiguration) {
@@ -30,9 +48,7 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
         config.urlCredentialStorage = nil
         config.urlCache = nil
         let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-        var request = URLRequest(url: url)
-        request.setValue("text/calendar, application/octet-stream;q=0.7, */*;q=0.2", forHTTPHeaderField: "Accept")
-        session.dataTask(with: request).resume()
+        session.dataTask(with: Self.anonymousRequest(url)).resume()
         session.finishTasksAndInvalidate()
     }
 
@@ -40,18 +56,17 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         redirects += 1
-        guard redirects <= 5, let url = request.url, url.scheme?.lowercased() == "https",
-              Self.subscriptionURL(url.absoluteString) != nil else {
+        guard redirects <= 5, let next = Self.redirectedRequest(request) else {
             failure = .message("订阅地址的重定向无效。")
             completionHandler(nil)
             return
         }
-        completionHandler(request)
+        completionHandler(next)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             if failure == nil { failure = .message("日历服务没有返回可读取的日程，请检查订阅链接。") }
             completionHandler(.cancel)
             return
@@ -83,11 +98,13 @@ private final class ScheduleDownload: NSObject, URLSessionDataDelegate, @uncheck
 
 extension MacHost {
     func importSchedule(id: String) {
+        #if CKY_SELF_TEST
         if testing {
             guard !testScheduleSelections.isEmpty else { failTest("Missing schedule fixture for the open panel.") }
             readSchedule(id: id, file: testScheduleSelections.removeFirst())
             return
         }
+        #endif
         showMain()
         let panel = NSOpenPanel()
         panel.title = "导入课程表或日历"
@@ -124,7 +141,9 @@ extension MacHost {
             DispatchQueue.main.async { self.scheduleResult(id, name: url.host ?? "日历", result: result) }
         }
         let config = URLSessionConfiguration.ephemeral
+        #if CKY_SELF_TEST
         if testing { config.protocolClasses = [ScheduleFixtureProtocol.self] }
+        #endif
         download.fetch(url, configuration: config)
     }
 

@@ -140,7 +140,7 @@ namespace Dayfold
             public int Interval = 1, Count = int.MaxValue, WeekStart = 1;
             public Stamp Until;
             public int[] ByMonth = new int[0], ByMonthDay = new int[0], ByPos = new int[0];
-            public List<KeyValuePair<int,int>> Days = new List<KeyValuePair<int,int>>();
+            public readonly Dictionary<DayOfWeek,HashSet<int>> Days = new Dictionary<DayOfWeek,HashSet<int>>();
             static int[] Numbers(string value, int min, int max)
             {
                 return value.Split(',').Select(s => {
@@ -156,6 +156,7 @@ namespace Dayfold
             }
             public static Rule Parse(Field f, Stamp start, SourceZones aliases)
             {
+                if (f.Value.Length > 16384) throw Bad("单条日程重复规则最多可包含 16,384 个字符。");
                 var r = new Rule(); var seen = new HashSet<string>();
                 foreach (string part in f.Value.ToUpperInvariant().Split(';'))
                 {
@@ -177,7 +178,13 @@ namespace Dayfold
                                 var match = Regex.Match(token, @"^([+-]?[1-9][0-9]?)?(SU|MO|TU|WE|TH|FR|SA)$");
                                 if (!match.Success) throw Bad("重复日程中的星期无效。");
                                 int ordinal = match.Groups[1].Success ? Numbers(match.Groups[1].Value,-53,53)[0] : 0;
-                                r.Days.Add(new KeyValuePair<int,int>(Array.IndexOf(Weekdays,match.Groups[2].Value),ordinal));
+                                var weekday = (DayOfWeek)Array.IndexOf(Weekdays,match.Groups[2].Value);
+                                HashSet<int> ordinals;
+                                if (!r.Days.TryGetValue(weekday,out ordinals)) {
+                                    ordinals = new HashSet<int>();
+                                    r.Days.Add(weekday,ordinals);
+                                }
+                                ordinals.Add(ordinal);
                             }
                             break;
                         default: throw Bad("暂不支持此重复规则：" + kv[0].Substring(0,Math.Min(24,kv[0].Length)));
@@ -186,7 +193,7 @@ namespace Dayfold
                 if (!new[]{"DAILY","WEEKLY","MONTHLY","YEARLY"}.Contains(r.Freq))
                     throw Bad("支持按日、周、月和年重复的日程。");
                 if (seen.Contains("COUNT") && seen.Contains("UNTIL")) throw Bad("重复规则同时指定了次数和结束时间。");
-                if ((r.Freq == "DAILY" || r.Freq == "WEEKLY") && r.Days.Any(x => x.Value != 0)) throw Bad("星期序号仅适用于按月或按年重复。");
+                if ((r.Freq == "DAILY" || r.Freq == "WEEKLY") && r.Days.Values.Any(set => set.Any(ordinal => ordinal != 0))) throw Bad("星期序号仅适用于按月或按年重复。");
                 return r;
             }
             public DateTime Period(DateTime d)
@@ -223,9 +230,11 @@ namespace Dayfold
                 int monthDays = DateTime.DaysInMonth(d.Year,d.Month);
                 if (ByMonthDay.Length > 0 && !ByMonthDay.Contains(d.Day) && !ByMonthDay.Contains(d.Day - monthDays - 1)) return false;
                 if (Days.Count == 0) return true;
+                HashSet<int> ordinals;
+                if (!Days.TryGetValue(d.DayOfWeek,out ordinals)) return false;
                 bool yearOrdinal = Freq == "YEARLY" && ByMonth.Length == 0;
                 int n = yearOrdinal ? d.DayOfYear : d.Day, total = yearOrdinal ? (DateTime.IsLeapYear(d.Year) ? 366 : 365) : monthDays;
-                return Days.Any(x => x.Key == (int)d.DayOfWeek && (x.Value == 0 || x.Value == (n-1)/7+1 || x.Value == -((total-n)/7+1)));
+                return ordinals.Contains(0) || ordinals.Contains((n-1)/7+1) || ordinals.Contains(-((total-n)/7+1));
             }
             public List<DateTime> Candidates(DateTime period, DateTime start, Budget budget)
             {

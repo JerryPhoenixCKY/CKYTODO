@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
+using System.Net.Cache;
 using System.Text;
 using System.Threading;
 using System.Xml;
@@ -13,17 +15,49 @@ namespace Dayfold
     {
         internal const int MaxBytes = 2 * 1024 * 1024;
 
+        static void CheckAddressText(string value)
+        {
+            if (value.Length > 8192 || value.IndexOf('\\') >= 0 || value.Any(Char.IsControl))
+                throw new InvalidDataException("订阅链接过长或含有无效字符，请重新复制完整链接。");
+        }
+
         internal static Uri Address(string value)
         {
             value = (value ?? "").Trim();
+            CheckAddressText(value);
             if (value.StartsWith("webcal://", StringComparison.OrdinalIgnoreCase))
                 value = "https://" + value.Substring(9);
             Uri uri;
-            if (value.Length > 8192 || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
+            if (!value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || String.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0)
                 throw new InvalidDataException("请输入完整的 HTTPS 或 webcal 日历订阅链接。");
             if (uri.Fragment.Length != 0) uri = new UriBuilder(uri) { Fragment = "" }.Uri;
+            if (uri.AbsoluteUri.Length > 8192) throw new InvalidDataException("日历订阅链接过长。");
             return uri;
+        }
+
+        static Uri RedirectAddress(Uri current, string location)
+        {
+            Uri next;
+            CheckAddressText(location ?? "");
+            if (String.IsNullOrWhiteSpace(location) || !Uri.TryCreate(current, location, out next) || next.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidDataException("订阅服务返回了无效的 HTTPS 跳转。");
+            return Address(next.AbsoluteUri);
+        }
+
+        static HttpWebRequest SubscriptionRequest(Uri uri)
+        {
+            // A new anonymous request per hop keeps the previous feed URL and its headers private.
+            var request = (HttpWebRequest)WebRequest.Create(uri);
+            request.Method = "GET";
+            request.AllowAutoRedirect = false;
+            request.UseDefaultCredentials = false;
+            request.CachePolicy = new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
+            request.Headers[HttpRequestHeader.CacheControl] = "no-cache, no-store";
+            request.Accept = "text/calendar, application/octet-stream;q=0.8, */*;q=0.2";
+            request.Timeout = request.ReadWriteTimeout = 30000;
+            request.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
+            return request;
         }
 
         internal static string FromFile(string path, CancellationToken token)
@@ -45,20 +79,13 @@ namespace Dayfold
                 try {
                     for (int i = 0; i <= 5 && visited.Add(uri.AbsoluteUri); i++) {
                         timeout.Token.ThrowIfCancellationRequested();
-                        var request = (HttpWebRequest)WebRequest.Create(uri);
-                        request.Method = "GET"; request.AllowAutoRedirect = false;
-                        request.Accept = "text/calendar, application/octet-stream;q=0.8, */*;q=0.2";
-                        request.Timeout = request.ReadWriteTimeout = 30000;
-                        request.AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip;
+                        var request = SubscriptionRequest(uri);
                         using (timeout.Token.Register(request.Abort))
                         using (var response = (HttpWebResponse)request.GetResponse()) {
                             int status = (int)response.StatusCode;
                             if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                                Uri next;
-                                string redirect = response.Headers[HttpResponseHeader.Location];
-                                if (String.IsNullOrWhiteSpace(redirect) || !Uri.TryCreate(uri, redirect, out next) ||
-                                    next.Scheme != Uri.UriSchemeHttps) throw new InvalidDataException("订阅服务返回了无效的 HTTPS 跳转。");
-                                uri = Address(next.AbsoluteUri); continue;
+                                uri = RedirectAddress(uri, response.Headers[HttpResponseHeader.Location]);
+                                continue;
                             }
                             if (status != 200) throw new InvalidDataException("订阅服务未返回日历数据。");
                             if (response.ContentLength > MaxBytes) throw TooLarge();

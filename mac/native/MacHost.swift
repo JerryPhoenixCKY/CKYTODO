@@ -8,7 +8,11 @@ import CoreText
 
 final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate,
                      WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    #if CKY_SELF_TEST
     let testing = CommandLine.arguments.contains("--self-test")
+    #else
+    let testing = false
+    #endif
     var files: PlannerFiles!
     var mainView: WKWebView!
     var cardView: WKWebView!
@@ -65,7 +69,9 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
                                                               name: NSWorkspace.didWakeNotification, object: nil)
+            #if CKY_SELF_TEST
             if testing { scheduleSelfTest() }
+            #endif
         } catch {
             if testing { failTest(error.localizedDescription) }
             NSApplication.shared.activate(ignoringOtherApps: true)
@@ -78,6 +84,11 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let event = NSAppleEventManager.shared().currentAppleEvent
         return event?.eventID == kAEOpenApplication &&
             event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    func failTest(_ message: String) -> Never {
+        FileHandle.standardError.write(Data(("FAIL  CKYTODO native self-test: " + message + "\n").utf8))
+        exit(1)
     }
 
     func makeView() -> WKWebView {
@@ -98,12 +109,17 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
+    func isBundledPage(_ url: URL?, in view: WKWebView) -> Bool {
+        guard view === mainView || view === cardView, let url = url, url.isFileURL,
+              let expected = Bundle.main.url(forResource: view === mainView ? "index" : "widget",
+                                             withExtension: "html", subdirectory: "web") else { return false }
+        return url.standardizedFileURL == expected.standardizedFileURL
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        let name = webView === mainView ? "index" : "widget"
-        let url = Bundle.main.url(forResource: name, withExtension: "html", subdirectory: "web")
         decisionHandler(navigationAction.targetFrame?.isMainFrame == true &&
-                        navigationAction.request.url?.standardizedFileURL == url?.standardizedFileURL ? .allow : .cancel)
+                        isBundledPage(navigationAction.request.url, in: webView) ? .allow : .cancel)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -122,7 +138,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                                 in: nil, in: .page) { result in
             if case let .failure(error) = result {
                 if self.testing { self.failTest(error.localizedDescription) }
-                NSLog("CKYTODO web: %@", error.localizedDescription)
+                NSLog("CKYTODO web: %@ (%ld)", (error as NSError).domain, (error as NSError).code)
             }
             completion?()
         }
@@ -138,11 +154,11 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let source = message.webView, source === mainView || source === cardView,
+        guard message.frameInfo.isMainFrame, let source = message.webView, isBundledPage(message.frameInfo.request.url, in: source),
               let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
         switch type {
         case "ready":
-            send(source, state(backup: true)) {
+            send(source, state(backup: source === mainView)) {
                 if source === self.mainView {
                     self.mainReady = true
                     for action in self.waitingActions { self.send(source, action) }
@@ -151,6 +167,10 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 self.sendFont(to: source)
             }
         case "save":
+            if source === cardView && (body["restore"] as? Bool == true || body["recovery"] as? Bool == true) {
+                send(source, ["type": "error", "id": body["id"] as? String ?? "", "message": "请在主窗口恢复备份。"])
+                return
+            }
             queuedSaves.append((body, source))
             nextSave()
         case "command":
@@ -251,17 +271,22 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         return .terminateLater
     }
 
+    func canSendCommand(_ name: String, from web: WKWebView) -> Bool {
+        web === mainView || (web === cardView && ["openMain", "mainAction", "widgetMeasure"].contains(name))
+    }
+
     func command(_ name: String, _ payload: [String: Any], from web: WKWebView) {
+        guard canSendCommand(name, from: web) else { return }
         switch name {
         case "openMain": showMain()
-        case "mainAction":
-            if let action = payload["name"] as? String {
+        case "mainAction" where web === cardView:
+            if let action = payload["name"] as? String, ["newTask", "editTask", "editList", "calendarDay"].contains(action) {
                 if action == "calendarDay", let sheet = NSApp.modalWindow ?? window?.attachedSheet {
                     NSApp.activate(ignoringOtherApps: true)
                     sheet.makeKeyAndOrderFront(nil)
                     return
                 }
-                if !["widgetSize", "widgetVisible", "toggleTask"].contains(action) { showMain() }
+                showMain()
                 mainAction(action, payload["payload"] ?? NSNull())
             }
         case "widgetConfig" where web === mainView:
@@ -272,7 +297,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 card.measure(height: height, drag: drag)
             }
         case "alert": if let text = payload["message"] as? String { alert(text) }
-        case "exportBackup": exportBackup(payload["xml"] as? String ?? xml)
+        case "exportBackup": exportBackup(payload["xml"] as? String, offline: payload["offline"] as? Bool == true)
         case "importBackup": importBackup()
         case "importSchedule" where web === mainView:
             if let id = payload["id"] as? String { importSchedule(id: id) }

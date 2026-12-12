@@ -25,10 +25,17 @@
         else request.resolve(event.cancelled ? null : event);
     }
     function subscriptionURL(text) {
+        const value = text.trim();
+        if (value.length > 8192 || /[\u0000-\u001f\u007f-\u009f\\]/.test(value))
+            throw new Error("订阅链接过长或含有无效字符，请重新复制完整链接。");
         let url;
-        try { url = new URL(text.trim().replace(/^webcal:/i, "https:")); } catch (_) {}
-        if (!url || url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash)
+        if (/^(?:https|webcal):\/\//i.test(value)) {
+            try { url = new URL(value.replace(/^webcal:/i, "https:")); } catch (_) {}
+        }
+        if (!url || url.protocol !== "https:" || !url.hostname || url.username || url.password)
             throw new Error("请粘贴 HTTPS 或 webcal 日历订阅链接。");
+        url.hash = "";
+        if (url.href.length > 8192) throw new Error("日历订阅链接过长。");
         return url.href;
     }
     function setStatus(message, failed = false) {

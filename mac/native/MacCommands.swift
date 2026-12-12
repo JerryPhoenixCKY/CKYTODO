@@ -89,17 +89,17 @@ extension MacHost {
         }
     }
 
-    func exportBackup(_ candidate: String?) {
+    func exportBackup(_ candidate: String?, offline: Bool) {
         guard let candidate = candidate, !candidate.isEmpty else { alert("还没有已保存的数据。"); return }
         showMain()
         let panel = NSSavePanel()
-        panel.title = "导出 CKYTODO 备份"
-        panel.nameFieldStringValue = "CKYTODO-" + ISO8601DateFormatter().string(from: Date()).prefix(10) + ".ckytodo"
+        panel.title = offline ? "导出 CKYTODO 离线副本" : "导出 CKYTODO 备份"
+        panel.nameFieldStringValue = (offline ? "CKYTODO-离线-" : "CKYTODO-") + ISO8601DateFormatter().string(from: Date()).prefix(10) + ".ckytodo"
         panel.allowedContentTypes = [UTType(filenameExtension: "ckytodo") ?? .data]
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
             self.fileQueue.async {
-                do { try Data(candidate.utf8).write(to: url, options: .atomic) }
+                do { try PlannerFiles.writePrivate(Data(candidate.utf8), to: url) }
                 catch { DispatchQueue.main.async { self.alert(error.localizedDescription) } }
             }
         }

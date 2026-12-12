@@ -162,7 +162,10 @@
         await main.fill('#feed-url',"file:///Users/private/calendar.ics");await main.click('#sources [data-subscribe]');
         await wait('document.querySelector("#sources [data-status]").textContent.includes("HTTPS")');
         assert.equal(commands.filter(c=>c.name==="fetchSchedule").length,0);
-        await main.fill('#feed-url',"webcal://example.invalid/feed?key=private");await main.fill("#feed-name","订阅课表");
+        await main.fill('#feed-url',"https://example.invalid/"+'a'.repeat(8192));await main.click('#sources [data-subscribe]');
+        await wait('document.querySelector("#sources [data-status]").textContent.includes("过长")');
+        assert.equal(commands.filter(c=>c.name==="fetchSchedule").length,0);
+        await main.fill('#feed-url',"webcal://example.invalid/feed?key=private#week");await main.fill("#feed-name","订阅课表");
         await main.click('#sources [data-subscribe]');
         await wait('CKHost.state.scheduleSources.length===2 && !document.querySelector("#sources [data-subscribe]").disabled');
         const subscription=(await main.state()).scheduleSources.find(s=>s.url);

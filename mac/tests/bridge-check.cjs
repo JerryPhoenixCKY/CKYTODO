@@ -227,6 +227,24 @@ async function reminders() {
     assert(main.CKHost.state.tasks[0].reminderSent && card.CKHost.state.tasks[0].reminderSent);
 }
 
+async function offlineExport() {
+    const store = new Store(), main = store.connect("index");
+    const address = "https://calendar.example.test/term.ics";
+    const content = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR";
+    const add = main.CKHost.change(s => {
+        s.scheduleSources.push({id:"study", name:"Term", url:address, content});
+    });
+    store.commit(await store.takeWrite()); await add;
+    await main.CKHost.command("exportOffline");
+    await main.CKHost.command("exportBackup");
+    const [offline, full] = store.commandsFor("exportBackup").map(command => command.payload);
+    assert(offline.offline && !full.offline);
+    assert.equal(JSON.parse(offline.xml).scheduleSources[0].content, content);
+    assert(!offline.xml.includes(address));
+    assert.equal(JSON.parse(full.xml).scheduleSources[0].url, address);
+    assert.equal(main.CKHost.state.scheduleSources[0].url, address);
+}
+
 async function batchReminders() {
     const store = new Store(), main = store.connect("index"), card = store.connect("widget");
     const task = { ...main.CKModel.newTask(main.CKHost.state), due: "2020-01-01T10:00:00",
@@ -272,7 +290,7 @@ async function batchReminders() {
 }
 
 (async () => {
-    for (const run of [concurrency, recovery, importRace, reminders, batchReminders]) {
+    for (const run of [concurrency, recovery, importRace, reminders, batchReminders, offlineExport]) {
         const watchdog = setTimeout(() => {
             console.error("TIMEOUT  " + run.name);
             process.exit(1);

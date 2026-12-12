@@ -232,8 +232,8 @@
             setting("widgetHeightDip",sizeOptions("widgetHeightDip",[160,220,300,360,420,520,680,900,1100,1400]))+
             `<div class="native-actions"><button type="button" data-reset-size>恢复自动大小</button></div>`+setting("widgetRows",nums(1,10).map(v=>[v,v+" 项"]))+
             setting("widgetScope",[["all","全部日期"],["today","仅今天"],["week","接下来 7 天"]])+setting("widgetImportantOnly")+setting("widgetListDeadlines")+setting("login");
-        default:return `<h3>数据备份</h3><p class="setting-note">备份包含任务、清单和设置，可在 Windows 和 Mac 之间迁移。</p><div class="native-actions">`+
-            nativeButton("exportBackup","导出备份")+nativeButton("importBackup","恢复备份")+nativeButton("openData","打开数据目录")+`</div><h3>本机字体</h3><p class="setting-note">选择本机已有的乐米像素体 TTF 字体文件。</p><div class="native-actions">`+nativeButton("importFont","导入乐米像素体")+"</div>";
+        default:return `<h3>数据备份</h3><p class="setting-note">完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。</p><div class="native-actions">`+
+            nativeButton("exportBackup","导出备份")+nativeButton("exportOffline","导出离线副本")+nativeButton("importBackup","恢复备份")+nativeButton("openData","打开数据目录")+`</div><h3>本机字体</h3><p class="setting-note">选择本机已有的乐米像素体 TTF 字体文件。</p><div class="native-actions">`+nativeButton("importFont","导入乐米像素体")+"</div>";
         }
     }
     function drawSettings() {

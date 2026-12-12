@@ -130,9 +130,11 @@
         if (name === "widgetHeight") return native("widgetMeasure", payload);
         if (isWidget && ["newTask","editTask","editList","calendarDay"].includes(name))
             return native("mainAction", { name, payload });
-        if (name === "exportBackup") return enqueue(() => {
+        if (name === "exportBackup" || name === "exportOffline") return enqueue(() => {
             if (!state || locked) throw new Error("请先恢复待办文件，或打开数据目录以复制原文件。");
-            native(name, { xml: model.toXML(state) });
+            const offline = name === "exportOffline";
+            const snapshot = offline ? { ...state, scheduleSources: state.scheduleSources.map(source => ({ ...source, url: "" })) } : state;
+            native("exportBackup", { xml: model.toXML(snapshot), offline });
         }).catch(report);
         return native(name, payload);
     }

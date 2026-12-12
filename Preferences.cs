@@ -101,9 +101,10 @@ namespace Dayfold
         void Data()
         {
             Heading("本地备份");
-            Detail("备份包括任务、清单、日程、订阅链接和设置。恢复前会保留当前数据的副本。");
+            Detail("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。");
             var actions = new WrapPanel();
-            actions.Children.Add(Button("导出备份", Export));
+            actions.Children.Add(Button("导出备份", delegate { Export(false); }));
+            actions.Children.Add(Button("导出离线副本", delegate { Export(true); }));
             actions.Children.Add(Button("恢复备份", Import));
             actions.Children.Add(Button("数据文件夹", Folder));
             group.Children.Add(actions);
@@ -162,11 +163,16 @@ namespace Dayfold
                 Process.Start(new ProcessStartInfo(app.Storage.DirectoryPath) { UseShellExecute = true });
             } catch (Exception ex) { app.Error("无法打开文件夹", ex); }
         }
-        void Export()
+        void Export(bool offline)
         {
-            var dialog = new SaveFileDialog { Title = "导出 CKYTODO 备份", Filter = "CKYTODO 备份 (*.ckytodo)|*.ckytodo", DefaultExt = ".ckytodo",
-                AddExtension = true, FileName = "CKYTODO备份-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) };
-            try { if (dialog.ShowDialog(this) != true) return; Store.Write(dialog.FileName, app.State, false); Report("备份已导出。"); }
+            string label = offline ? "离线副本" : "备份";
+            var dialog = new SaveFileDialog { Title = "导出 CKYTODO " + label, Filter = "CKYTODO 备份 (*.ckytodo)|*.ckytodo", DefaultExt = ".ckytodo",
+                AddExtension = true, FileName = "CKYTODO" + label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) };
+            try {
+                if (dialog.ShowDialog(this) != true) return;
+                Store.Write(dialog.FileName, offline ? app.State.OfflineCopy() : app.State, false);
+                Report(label + "已导出。");
+            }
             catch (Exception ex) { app.Error("备份未能导出", ex); }
         }
         void Import()

@@ -148,6 +148,12 @@ namespace Dayfold.Tests
             var loaded = store.Load();
             Require(loaded.Options.CalendarView == "week" && loaded.ScheduleSources.Single().Content == original.Content &&
                 loaded.ScheduleSources[0].Url == original.Url, "schedule, subscription and view survive restart");
+            string offlineFile = Path.Combine(store.DirectoryPath, "offline.ckytodo");
+            Store.Write(offlineFile, loaded.OfflineCopy(), false);
+            var offline = Store.Read(offlineFile).ScheduleSources.Single();
+            Require(string.IsNullOrEmpty(offline.Url) && offline.Content == original.Content &&
+                loaded.ScheduleSources[0].Url == original.Url && !File.ReadAllText(offlineFile).Contains(original.Url),
+                "offline export preserves the calendar and excludes its subscription address");
             var previous = File.ReadAllBytes(store.DataFile);
             draft.ScheduleSources.Add(original.Copy());
             try { store.Save(draft); throw new Exception("duplicate source accepted"); }
@@ -553,10 +559,31 @@ namespace Dayfold.Tests
             Expect<InvalidDataException>(() => Store.Read(import), "local document type declaration");
             File.WriteAllText(import, original + "<Extra/>");
             Expect<InvalidDataException>(() => Store.Read(import), "trailing second document element");
+            var xml = new XmlDocument { XmlResolver = null };
+            xml.LoadXml(original);
+            xml.DocumentElement.RemoveChild(xml.DocumentElement.SelectSingleNode("Tasks"));
+            xml.Save(import);
+            Expect<InvalidDataException>(() => Store.Read(import), "missing task section must not become an empty task list");
+            xml.DocumentElement.AppendChild(xml.CreateElement("Tasks"));
+            xml.Save(import);
+            Require(Store.Read(import).Tasks.Count == 0, "explicitly empty task list is valid");
+            foreach (string section in new[] { "Lists", "Tasks", "ScheduleSources", "Options" })
+            {
+                var duplicate = xml.DocumentElement.AppendChild(xml.CreateElement(section));
+                xml.Save(import);
+                Expect<InvalidDataException>(() => Store.Read(import), "ambiguous backup section " + section);
+                xml.DocumentElement.RemoveChild(duplicate);
+            }
             File.WriteAllText(import, original);
             var roundtrip = Store.Read(import).Tasks.Single();
             Require(roundtrip.Title == "本地文件" && roundtrip.Notes == valid.Tasks[0].Notes,
                 "current and older backup extensions use the same local schema, including escaped characters");
+            xml.DocumentElement.RemoveChild(xml.DocumentElement.SelectSingleNode("Tasks"));
+            xml.Save(store.DataFile);
+            byte[] incomplete = File.ReadAllBytes(store.DataFile);
+            Require(store.Load().Tasks.Single().Title == "本地文件" &&
+                File.ReadAllBytes(Directory.GetFiles(store.DirectoryPath, "*.unreadable-*").Single()).SequenceEqual(incomplete),
+                "missing task section recovers the previous generation and preserves the incomplete original");
         }
 
         private static void PreferencesRoundTrip(Store store)

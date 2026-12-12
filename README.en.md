@@ -52,7 +52,7 @@ In **Month**, date cells expand as you resize the window. Select a date to see i
 
 ![Week timetable with a Monday lecture and two deadlines, a Wednesday electronics lab and an all-day registration date on Friday.](docs/screenshots/week-timetable.png)
 
-Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. Backups include the feed addresses, so keep backups containing personal subscription tokens private. Use version 1.7 or later on both computers when moving calendars between them.
+Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. To keep subscriptions active on another computer, use **导出备份** (Export Backup) under Data and Font. To take only the downloaded timetable, choose **导出离线副本** (Export Offline Copy), which removes CKYTODO’s saved subscription addresses. Both files contain task notes and event text, which may include personal information and meeting links. Use version 1.7 or later on both computers when moving calendars between them.
 
 Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
 
@@ -158,6 +158,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.11.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.0) | Open a calendar day from the desktop date or month map. Hover over an entry to read its full title and deadline. |
 | Dec 12, 2026 | [v1.11.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.1) | The calendar opens directly onto the imported timetable. Event details show the title, time, location and notes. Files and subscriptions are managed in Calendar Sources. |
 | Dec 12, 2026 | [v1.12.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.0) | Violet poster-style workspaces on Windows and Mac. Green marks deadline dates in month, week and day views, and a larger pixel calendar on the desktop makes individual days easier to click. |
+| Dec 12, 2026 | [v1.12.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.1) | Added offline backups without saved subscription addresses, tightened timetable, download and backup checks, and restricted the Mac widget’s access to system actions. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

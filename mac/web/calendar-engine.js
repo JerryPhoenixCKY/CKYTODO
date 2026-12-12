@@ -107,7 +107,8 @@
         }))];
     }
     function rule(f,start,aliases) {
-        const r={freq:"",interval:1,count:Infinity,wkst:1,months:[],monthDays:[],pos:[],days:[]};
+        if (f.value.length>16384) fail("单条日程重复规则最多可包含 16,384 个字符。");
+        const r={freq:"",interval:1,count:Infinity,wkst:1,months:[],monthDays:[],pos:[],days:new Map()};
         const seen=new Set();
         for (const part of f.value.toUpperCase().split(";")) {
             const kv=part.split("="), [key,v]=kv;
@@ -127,7 +128,9 @@
                     for (const token of v.split(",")) {
                         const m=/^([+-]?[1-9][0-9]?)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(token);
                         if (!m) fail("重复日程中的星期无效。");
-                        r.days.push([weekDays.indexOf(m[2]),m[1] ? numbers(m[1],-53,53)[0] : 0]);
+                        const weekday=weekDays.indexOf(m[2]);
+                        if (!r.days.has(weekday)) r.days.set(weekday,new Set());
+                        r.days.get(weekday).add(m[1] ? numbers(m[1],-53,53)[0] : 0);
                     }
                     break;
                 default: fail("暂不支持此重复规则：" + key.slice(0,24));
@@ -135,7 +138,7 @@
         }
         if (!["DAILY","WEEKLY","MONTHLY","YEARLY"].includes(r.freq)) fail("支持按日、周、月和年重复的日程。");
         if (seen.has("COUNT") && seen.has("UNTIL")) fail("重复规则同时指定了次数和结束时间。");
-        if (["DAILY","WEEKLY"].includes(r.freq) && r.days.some(pair => pair[1])) fail("星期序号仅适用于按月或按年重复。");
+        if (["DAILY","WEEKLY"].includes(r.freq) && [...r.days.values()].some(set => set.size>1 || !set.has(0))) fail("星期序号仅适用于按月或按年重复。");
         return r;
     }
     function period(r,wall) {
@@ -159,17 +162,19 @@
     function matches(r,date,start) {
         const d=date.getUTCDate(), month=date.getUTCMonth()+1, year=date.getUTCFullYear();
         if (r.months.length && !r.months.includes(month)) return false;
-        const dayFilter=r.monthDays.length || r.days.length;
+        const dayFilter=r.monthDays.length || r.days.size;
         if (r.freq==="YEARLY" && !r.months.length && !dayFilter && month!==start.getUTCMonth()+1) return false;
         if (!dayFilter && ["MONTHLY","YEARLY"].includes(r.freq) && d!==start.getUTCDate()) return false;
-        if (r.freq==="WEEKLY" && !r.days.length && date.getUTCDay()!==start.getUTCDay()) return false;
+        if (r.freq==="WEEKLY" && !r.days.size && date.getUTCDay()!==start.getUTCDay()) return false;
         const monthDays=new Date(civil(year,month+1,0)).getUTCDate();
         if (r.monthDays.length && !r.monthDays.includes(d) && !r.monthDays.includes(d-monthDays-1)) return false;
-        if (!r.days.length) return true;
+        if (!r.days.size) return true;
+        const ordinals=r.days.get(date.getUTCDay());
+        if (!ordinals) return false;
         const yearly=r.freq==="YEARLY" && !r.months.length;
         const n=yearly ? (date.getTime()-civil(year,1,1))/day+1 : d;
         const total=yearly ? (civil(year+1,1,1)-civil(year,1,1))/day : monthDays;
-        return r.days.some(([w,ord]) => w===date.getUTCDay() && (!ord || ord===Math.floor((n-1)/7)+1 || ord===-Math.floor((total-n)/7)-1));
+        return ordinals.has(0) || ordinals.has(Math.floor((n-1)/7)+1) || ordinals.has(-Math.floor((total-n)/7)-1);
     }
     function candidates(r,periodStart,start,budget) {
         const dates=[], end=shift(r,periodStart,1), time=start-midnight(start), dt=new Date(start);
@@ -297,7 +302,7 @@
         let first=Math.max(0,Math.floor(distance(r,origin,period(r,from))/r.interval)), seen=1;
         if (Number.isFinite(r.count) && first>0) {
             const fixed=s.allDay || s.zone==="UTC" || s.zone?.fixedOffset!=null;
-            if (fixed && r.freq==="DAILY" && !r.days.length && !r.months.length && !r.monthDays.length && !r.pos.length) seen=first;
+            if (fixed && r.freq==="DAILY" && !r.days.size && !r.months.length && !r.monthDays.length && !r.pos.length) seen=first;
             else if (fixed && r.freq==="WEEKLY" && !r.months.length && !r.monthDays.length) {
                 const week=candidates(r,origin,s.wall,budget);
                 seen=1+week.filter(d=>d>s.wall).length+(first-1)*week.length;

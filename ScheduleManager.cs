@@ -146,7 +146,8 @@ namespace Dayfold
             readonly Window dialog;
             readonly StackPanel body = new StackPanel { Margin = new Thickness(20) };
             readonly StackPanel sources = new StackPanel();
-            readonly TextBox link = new TextBox(), name = new TextBox();
+            readonly PasswordBox link = new PasswordBox();
+            readonly TextBox name = new TextBox();
             readonly TextBlock status = Wrapped("", 13, Soft);
             readonly CancellationTokenSource operation = new CancellationTokenSource();
             bool busy;
@@ -161,7 +162,8 @@ namespace Dayfold
                 AddLabel("订阅链接（HTTPS / webcal）", 14);
                 Input(link, "日历订阅链接");
                 AddLabel("订阅名称（可选）", 13); Input(name, "订阅名称");
-                name.MaxLength = 120; link.MaxLength = 8192;
+                // Validate the complete pasted URL before any request; truncating it can change a private token.
+                name.MaxLength = 120;
                 AddAction(body, "添加订阅", Subscribe);
                 AddLabel("订阅每 6 小时可在打开日历时自动刷新，也可手动刷新。私密链接会随 CKYTODO 备份保存。", 12);
                 status.Margin = new Thickness(0, 7, 0, 5); body.Children.Add(status);
@@ -181,10 +183,10 @@ namespace Dayfold
                 label.Margin = new Thickness(0, 8, 0, 4); body.Children.Add(label);
             }
 
-            void Input(TextBox input, string label)
+            void Input(Control input, string label)
             {
                 input.FontFamily = Brand.Font; input.FontSize = 14; input.Padding = new Thickness(7, 5, 7, 5);
-                input.Style = DialogTheme.Style("Input");
+                if (input is TextBox) input.Style = DialogTheme.Style("Input");
                 input.BorderBrush = B(ControlLine); input.BorderThickness = new Thickness(1);
                 AutomationProperties.SetName(input, label); body.Children.Add(input);
             }
@@ -234,7 +236,7 @@ namespace Dayfold
             void Subscribe()
             {
                 Uri uri;
-                try { uri = ScheduleTransfer.Address(link.Text); }
+                try { uri = ScheduleTransfer.Address(link.Password); }
                 catch (InvalidDataException e) { Status(e.Message, true); link.Focus(); return; }
                 string title = name.Text.Trim();
                 var existing = host.app.State.ScheduleSources.FirstOrDefault(s => s.Url == uri.AbsoluteUri);

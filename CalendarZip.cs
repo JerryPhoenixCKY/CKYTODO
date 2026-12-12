@@ -109,6 +109,15 @@ namespace Dayfold
                     if (stream.Position > limit) throw Damaged();
                     info[i] = entry;
                 }
+                // ZipArchive enumerates consecutive file headers. Validate the actual
+                // directory boundary before letting it allocate entry objects.
+                if (stream.Position < limit) {
+                    if (limit - stream.Position < 6 || reader.ReadUInt32() != 0x05054b50) throw Damaged();
+                    int signatureBytes = reader.ReadUInt16();
+                    if (signatureBytes != limit - stream.Position) throw Damaged();
+                    stream.Position = limit;
+                }
+                if (stream.Position + 4 <= tailPosition + end && reader.ReadUInt32() == 0x02014b50) throw Damaged();
                 return info;
             }
         }
