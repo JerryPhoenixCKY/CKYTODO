@@ -37,6 +37,12 @@ namespace Dayfold
             }
         }
 
+        internal static bool CanNavigate(Window window)
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            return handle != IntPtr.Zero && IsWindowEnabled(handle) && !window.OwnedWindows.Cast<Window>().Any(w => w.IsVisible);
+        }
+
         internal static void Restore(Window window, bool followPointer = false)
         {
             window.Dispatcher.VerifyAccess();

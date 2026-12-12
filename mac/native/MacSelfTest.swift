@@ -76,6 +76,7 @@ extension MacHost {
             t.due=CKModel.localISO(new Date(Date.now()-60000)); t.hasDueTime=true; t.reminderMinutes=0;
             s.tasks.push(t); s.widgetVisible=true;
             s.widgetX=\(x); s.widgetY=\(y);
+            Object.assign(s.options,{widgetWidthDip:220,widgetHeightDip:160,fontScalePercent:150});
         });
         await CKHost.flush();
         return CKHost.state.tasks.some(t=>t.id==='native-qa-task');
@@ -111,9 +112,40 @@ extension MacHost {
                     self.failTest("The native widget did not restore its saved top-left position.")
                 }
             }
-            // Return to a clean store before running optional application-level fixture checks.
-            self.evaluate("await CKHost.change(s=>Object.assign(s,CKModel.fresh())); await CKHost.flush(); return true", in: self.mainView) { _ in
-                self.runExtraChecks()
+            self.checkWidgetCalendar(attempts: 40)
+        }
+    }
+
+    private func checkWidgetCalendar(attempts: Int) {
+        let geometry = """
+        const center=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];};
+        return {width:innerWidth,day:center('#date'),map:center('#dots i[data-day]'),drag:center('.date-caption')};
+        """
+        evaluate(geometry, in: cardView) { result in
+            guard let rects = result as? [String: Any], let container = self.card.contentView else {
+                self.failTest("Missing compact widget geometry.")
+            }
+            container.layoutSubtreeIfNeeded()
+            func hitsWeb(_ name: String) -> Bool {
+                guard let p = rects[name] as? [Double], p.count == 2,
+                      let hit = container.hitTest(NSPoint(x: p[0], y: container.bounds.height-p[1])) else { return false }
+                return hit === self.cardView || hit.isDescendant(of: self.cardView)
+            }
+            guard rects["width"] as? Int == 220, hitsWeb("day"), hitsWeb("map"), !hitsWeb("drag") else {
+                guard attempts > 0 else { self.failTest("Compact native drag handle and calendar buttons overlap.") }
+                DispatchQueue.main.asyncAfter(deadline: .now()+0.1) { self.checkWidgetCalendar(attempts: attempts-1) }
+                return
+            }
+            self.evaluate("const first=document.querySelector('#dots i[data-day]'); first.click(); return first.dataset.day", in: self.cardView) { day in
+                guard let day = day as? String else { self.failTest("Missing widget calendar day.") }
+                let verify = """
+                const active=()=>document.querySelector('.calendar-pane .day.selected')?.dataset.date;
+                for(let i=0;i<60 && active()!=='\(day)';i++)await new Promise(r=>setTimeout(r,50));
+                if(active()!=='\(day)')throw Error('Widget date did not reach the main calendar');
+                await CKHost.change(s=>Object.assign(s,CKModel.fresh())); await CKHost.flush();
+                CKMain.action('today'); return true;
+                """
+                self.evaluate(verify, in: self.mainView) { _ in self.runExtraChecks() }
             }
         }
     }

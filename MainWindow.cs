@@ -365,7 +365,7 @@ namespace Dayfold
                 if (searchRefresh != null) RefreshView();
             } else RefreshView();
         }
-        void SelectDate(DateTime date)
+        internal void SelectDate(DateTime date)
         {
             if (date.Date != selected) pageNumbers.Remove("当日安排");
             selected = date.Date; month = FirstOfMonth(date); Go("calendar");

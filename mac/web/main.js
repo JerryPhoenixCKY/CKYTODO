@@ -409,6 +409,10 @@
         view=target;listId=id||"";page=0;$("#query").value="";drawer(false);render();
         for(const el of [$("#page"),$(".pane"),$(".rail")])if(el)el.scrollTop=0;
     }
+    function showCalendarDay(day, bringAgenda=false) {
+        selected=day;month=day.slice(0,7);jump("calendar");
+        if(bringAgenda && matchMedia("(max-width:940px)").matches)$(".agenda-heading").scrollIntoView({block:"start"});
+    }
     function action(name,payload) {
         if(!state){pendingAction=[name,payload];return;}
         if($("#sheet").open || $("#sources").open || $("#date-jump").open)return;
@@ -422,7 +426,13 @@
         case "search":$("#query").focus();$("#query").select();break;
         case "clear":$("#query").value="";page=0;render();break;
         case "today":selected=dayKey();month=selected.slice(0,7);jump("today");break;
-        case "calendarToday":selected=dayKey();month=selected.slice(0,7);jump("calendar");break;
+        case "calendarToday":showCalendarDay(dayKey());break;
+        case "calendarDay":{
+            const day=payload?.day;
+            if(typeof day!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(day))return;
+            try { M.localISO(day); } catch { return; }
+            showCalendarDay(day,true);break;
+        }
         case "backToCalendar":{
             const date=$('.calendar-pane [data-date][aria-pressed="true"]');
             $(".calendar-pane").scrollIntoView({block:"start"});date?.focus({preventScroll:true});break;
@@ -533,8 +543,7 @@
             }
             if(d.date){
                 const fromGrid=Boolean(item.closest(".calendar-pane"));
-                selected=d.date;month=selected.slice(0,7);jump("calendar");
-                if(fromGrid && matchMedia("(max-width:940px)").matches)$(".agenda-heading").scrollIntoView({block:"start"});
+                showCalendarDay(d.date,fromGrid);
                 return;
             }
             if(d.calendarView){page=0;mutate(s=>{s.options.calendarView=d.calendarView;});return;}

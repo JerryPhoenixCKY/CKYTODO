@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -122,6 +123,7 @@ namespace Dayfold.Tests
                     planner.SetWidget(false);
                     planner.RevealDesktopWidget();
                     Check(!window.IsVisible && store.Load().WidgetVisible, "widget shortcut restores the widget without opening the main window");
+                    CheckWidgetCalendar(planner, window);
                     planner.SetWidget(false);
                     window.WindowState = WindowState.Minimized;
                     planner.OpenFromShortcut();
@@ -375,6 +377,40 @@ namespace Dayfold.Tests
             }));
             open();
             if (dialogFailure != null) throw new Exception("Modal editor flow failed", dialogFailure);
+        }
+
+        static void CheckWidgetCalendar(Planner planner, Window main)
+        {
+            var selected = main.GetType().GetField("selected", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Action<string> press = id => {
+                var button = PresentationSource.CurrentSources.OfType<HwndSource>().Select(s => s.RootVisual).OfType<Border>()
+                    .SelectMany(Descendants).OfType<Button>().Single(b => b.IsVisible && AutomationProperties.GetAutomationId(b) == id);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                main.UpdateLayout();
+            };
+            var today = DateTime.Today;
+            var first = new DateTime(today.Year, today.Month, 1);
+            var last = new DateTime(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month));
+            string firstLink = "WidgetCalendarDay-" + first.ToString("yyyy-MM-dd"), lastLink = "WidgetCalendarDay-" + last.ToString("yyyy-MM-dd");
+            planner.UpdateOptions(o => { o.CalendarView = "week"; o.CalendarCompleted = false; });
+            press(firstLink);
+            Check(main.IsVisible && (DateTime)selected.GetValue(main) == first &&
+                AutomationProperties.GetItemStatus(Get<Button>(main, "周视图")) == "已选择", "widget opens the requested week and date from the tray");
+            WithDialog(delegate { planner.EditTask(); }, editor => {
+                Field(editor, "任务名称").Text = "仍在编辑的草稿";
+                press(lastLink);
+                Check(editor.IsVisible && Field(editor, "任务名称").Text == "仍在编辑的草稿" && (DateTime)selected.GetValue(main) == first,
+                    "calendar shortcut retains an open editor and its underlying day");
+                Click(editor, "取消");
+            });
+            press(lastLink);
+            Check((DateTime)selected.GetValue(main) == last && !planner.State.Options.CalendarCompleted, "month-end navigation preserves filters");
+            press("WidgetOpenToday");
+            Check((DateTime)selected.GetValue(main) == today, "large date opens today");
+            press(first == today ? lastLink : firstLink);
+            planner.UpdateOptions(o => { o.WidgetWidthDip = 220; o.WidgetHeightDip = 160; o.FontScalePercent = 150; });
+            press("WidgetOpenTodayCompact");
+            Check((DateTime)selected.GetValue(main) == today, "compact date opens today");
         }
 
         static IEnumerable<DependencyObject> Descendants(DependencyObject root)

@@ -256,6 +256,11 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         case "openMain": showMain()
         case "mainAction":
             if let action = payload["name"] as? String {
+                if action == "calendarDay", let sheet = NSApp.modalWindow ?? window?.attachedSheet {
+                    NSApp.activate(ignoringOtherApps: true)
+                    sheet.makeKeyAndOrderFront(nil)
+                    return
+                }
                 if !["widgetSize", "widgetVisible", "toggleTask"].contains(action) { showMain() }
                 mainAction(action, payload["payload"] ?? NSNull())
             }
@@ -263,7 +268,9 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             card.configure(payload)
             toggleItem?.title = card.requestedVisible ? "隐藏桌面小组件" : "显示桌面小组件"
         case "widgetMeasure" where web === cardView:
-            if let height = payload["height"] as? Double { card.measure(height: height) }
+            if let height = payload["height"] as? Double, let drag = payload["drag"] as? [Double] {
+                card.measure(height: height, drag: drag)
+            }
         case "alert": if let text = payload["message"] as? String { alert(text) }
         case "exportBackup": exportBackup(payload["xml"] as? String ?? xml)
         case "importBackup": importBackup()

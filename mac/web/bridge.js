@@ -128,7 +128,7 @@
     }
     function command(name, payload = {}) {
         if (name === "widgetHeight") return native("widgetMeasure", payload);
-        if (isWidget && ["newTask","editTask","editList"].includes(name))
+        if (isWidget && ["newTask","editTask","editList","calendarDay"].includes(name))
             return native("mainAction", { name, payload });
         if (name === "exportBackup") return enqueue(() => {
             if (!state || locked) throw new Error("请先恢复待办文件，或打开数据目录以复制原文件。");

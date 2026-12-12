@@ -523,7 +523,10 @@ namespace Dayfold
             wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
             wordmarkText.Margin = new Thickness(5, 0, 1, 0);
             brand.Children.Add(wordmarkText);
-            compactDate = new Border { Child = Label(now.ToString("M月d日", Chinese), 14, Ink, FontWeights.Bold),
+            string todayTip = "打开今天的日历 · " + now.ToString("yyyy年M月d日 dddd", Chinese);
+            var compactLink = CalendarLink("WidgetOpenTodayCompact", todayTip, null);
+            compactLink.Content = Label(now.ToString("M月d日", Chinese), 14, Ink, FontWeights.Bold);
+            compactDate = new Border { Child = compactLink,
                 Background = Purple, Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(5, 0, 0, 0),
                 Visibility = Visibility.Collapsed };
             AutomationProperties.SetName(compactDate, "今天 " + now.ToString("yyyy年M月d日", Chinese));
@@ -541,13 +544,17 @@ namespace Dayfold
             lower.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             lower.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var todayLink = CalendarLink("WidgetOpenToday", todayTip, null);
+            Grid.SetColumnSpan(todayLink, 2); Grid.SetRowSpan(todayLink, 2); lower.Children.Add(todayLink);
             monthPlot = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper);
+            AutomationProperties.SetName(monthPlot, now.ToString("yyyy年M月", Chinese) + "截止分布，选择日期查看日程");
             Grid.SetColumn(monthPlot, 2); lower.Children.Add(monthPlot);
             dayNumber = Label(now.ToString("dd", Chinese), 56, Ink, FontWeights.Bold);
+            dayNumber.IsHitTestVisible = false;
             dayNumber.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetName(dayNumber, "今天 " + now.ToString("yyyy年M月d日", Chinese));
             Grid.SetRowSpan(dayNumber, 2); lower.Children.Add(dayNumber);
-            dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2) };
+            dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2), IsHitTestVisible = false };
             var ym = Label(now.ToString("yyyy / MM", Chinese), 12, Ink, FontWeights.SemiBold);
             dateCaption.Children.Add(ym);
             dateCaption.Children.Add(Label(now.ToString("dddd", Chinese), 18, Ink, FontWeights.Bold));
@@ -557,23 +564,42 @@ namespace Dayfold
             inner.Children.Add(calendarStrip);
             var header = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
                 Child = inner, Cursor = Cursors.SizeAll, ToolTip = "拖动日期区域移动小组件" };
-            header.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            Point? press = null;
+            header.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
+                press = null;
                 if (stopped || source == null || source.IsDisposed ||
                     !GetCursorPos(out dragMouse) || !GetWindowRect(source.Handle, out dragWindow)) return;
+                press = e.GetPosition(header);
+            };
+            header.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (!press.HasValue) return;
                 dragging = header.CaptureMouse();
                 e.Handled = true;
             };
-            header.MouseMove += delegate
+            header.PreviewMouseMove += delegate(object sender, MouseEventArgs e)
             {
+                // A date button owns a short click. Taking its capture after the
+                // system drag threshold cancels that click and moves the card.
+                var link = Mouse.Captured as Button;
+                if (!dragging && press.HasValue && e.LeftButton == MouseButtonState.Pressed &&
+                    link != null && link.Template == CalendarLinkTemplate)
+                {
+                    Vector delta = e.GetPosition(header) - press.Value;
+                    if (Math.Abs(delta.X) >= SystemParameters.MinimumHorizontalDragDistance ||
+                        Math.Abs(delta.Y) >= SystemParameters.MinimumVerticalDragDistance)
+                        dragging = header.CaptureMouse();
+                }
                 NativePoint current;
                 if (!dragging || !GetCursorPos(out current)) return;
                 screenX = dragWindow.Left + current.X - dragMouse.X;
                 screenY = dragWindow.Top + current.Y - dragMouse.Y;
                 PositionCard(false);
             };
-            header.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            header.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
+                press = null;
                 if (!dragging) return;
                 header.ReleaseMouseCapture();
                 e.Handled = true;
@@ -593,7 +619,7 @@ namespace Dayfold
 
         // Each pixel represents a real date. The small calendar shows where
         // deadlines cluster without taking space away from the agenda.
-        static FrameworkElement PixelMonth(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
+        FrameworkElement PixelMonth(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
         {
             var first = new DateTime(now.Year, now.Month, 1);
             int offset = ((int)first.DayOfWeek + 7 - (int)firstWeekday) % 7;
@@ -616,8 +642,47 @@ namespace Dayfold
                 Canvas.SetLeft(box, (index % 7) * pitch + (pixel - size) / 2);
                 Canvas.SetTop(box, (index / 7) * pitch + (pixel - size) / 2);
                 plot.Children.Add(box);
+                var date = new DateTime(now.Year, now.Month, day);
+                var tip = date.ToString("yyyy年M月d日 dddd", Chinese) +
+                    (marked ? " · 有截止待办" : "") + " · 打开日历";
+                var hit = CalendarLink("WidgetCalendarDay-" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), tip, date);
+                int left = (index % 7) * pitch, top = (index / 7) * pitch;
+                Canvas.SetLeft(hit, left); Canvas.SetTop(hit, top);
+                hit.Width = Math.Min(pitch, plot.Width - left);
+                hit.Height = Math.Min(pitch, plot.Height - top);
+                plot.Children.Add(hit);
             }
             return plot;
+        }
+
+        static readonly ControlTemplate CalendarLinkTemplate = MakeCalendarLinkTemplate();
+
+        static ControlTemplate MakeCalendarLinkTemplate()
+        {
+            var face = new FrameworkElementFactory(typeof(Border), "DateSurface");
+            face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            face.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = face };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, Paint("#25211A29"), "DateSurface"));
+            template.Triggers.Add(hover);
+            var cellHover = new MultiTrigger();
+            cellHover.Conditions.Add(new Condition(UIElement.IsMouseOverProperty, true));
+            cellHover.Conditions.Add(new Condition(ContentControl.ContentProperty, null));
+            cellHover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "DateSurface"));
+            cellHover.Setters.Add(new Setter(Border.BorderBrushProperty, Link, "DateSurface"));
+            template.Triggers.Add(cellHover);
+            return template;
+        }
+
+        Button CalendarLink(string id, string tip, DateTime? day)
+        {
+            var link = new Button { Template = CalendarLinkTemplate, Cursor = Cursors.Hand,
+                ToolTip = tip, Focusable = false, IsTabStop = false };
+            AutomationProperties.SetAutomationId(link, id);
+            AutomationProperties.SetName(link, tip);
+            link.Click += delegate { app.ShowCalendarDay(day ?? DateTime.Today); };
+            return link;
         }
 
         static System.Windows.Shapes.Path Draw(string shape, Brush stroke, Brush fill, double weight)
@@ -710,6 +775,16 @@ namespace Dayfold
             DockPanel.SetDock(toggle, Dock.Left);
             row.Children.Add(toggle);
             var edit = ActionButton("", entry.Title, delegate { OpenEntry(entry, face); }, Ink);
+            string fullDate = entry.Due.HasValue
+                ? entry.Due.Value.ToString(entry.Timed ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd 全天", Chinese)
+                : "无截止日期";
+            string detail = fullDate + " · " + entry.Category;
+            double textScale = TextScale.Factor(app.State.Options.FontScalePercent);
+            var tooltipText = Label(entry.Title + "\n" + detail, 13 * textScale, Ink, FontWeights.Normal);
+            tooltipText.TextWrapping = TextWrapping.Wrap;
+            edit.ToolTip = new ToolTip { Content = tooltipText, MaxWidth = 360, Padding = new Thickness(8, 5, 8, 5),
+                FontFamily = Brand.Font, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(1) };
+            AutomationProperties.SetHelpText(edit, detail);
             face.Edit = edit;
             edit.Padding = new Thickness(3, 5, 1, 5);
             edit.HorizontalContentAlignment = HorizontalAlignment.Stretch;

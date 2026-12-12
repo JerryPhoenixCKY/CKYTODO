@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.10.4.0")]
-[assembly: AssemblyFileVersion("1.10.4.0")]
+[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyFileVersion("1.11.0.0")]
 
 namespace Dayfold
 {
@@ -276,6 +276,13 @@ namespace Dayfold
 
         public void OpenFromShortcut() { OpenMain(true); }
         public void ShowMain() { OpenMain(false); }
+
+        internal void ShowCalendarDay(DateTime day)
+        {
+            if (main == null || exiting) return;
+            ShowMain();
+            if (!editing && WindowActivation.CanNavigate(main)) main.SelectDate(day);
+        }
 
         private void OpenMain(bool followPointer)
         {

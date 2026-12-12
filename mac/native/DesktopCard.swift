@@ -43,18 +43,23 @@ private final class CardGrip: NSView {
 private final class CardContainer: NSView {
     let web: WKWebView
     let grip = CardGrip(), corner = CardGrip()
+    var dragArea = NSRect.zero { didSet { if oldValue != dragArea { needsLayout = true } } }
     init(_ web: WKWebView) {
         self.web = web
         super.init(frame: .zero)
         addSubview(web)
         addSubview(grip)
         addSubview(corner)
+        grip.toolTip = "拖动以移动小组件"
     }
     required init?(coder: NSCoder) { fatalError("Unsupported initializer") }
     override func layout() {
         super.layout()
         web.frame = bounds
-        grip.frame = NSRect(x: 4, y: bounds.height-29, width: max(32, bounds.width-69), height: 27)
+        // WebKit reports the active header handle in top-left CSS coordinates.
+        let handle = NSRect(x: dragArea.minX, y: bounds.height-dragArea.maxY, width: dragArea.width, height: dragArea.height)
+        let clipped = bounds.intersection(handle)
+        grip.frame = clipped.isEmpty ? .zero : clipped
         corner.frame = NSRect(x: bounds.width-28, y: 0, width: 28, height: 24)
     }
 }
@@ -149,7 +154,10 @@ final class DesktopCard: NSPanel {
         if requestedVisible { orderFrontRegardless() } else { orderOut(nil) }
     }
 
-    func measure(height: Double) {
+    func measure(height: Double, drag: [Double]) {
+        if drag.count == 4, drag.allSatisfy({ $0.isFinite && abs($0) <= 5000 }), drag[2] >= 0, drag[3] >= 0 {
+            (contentView as? CardContainer)?.dragArea = NSRect(x: drag[0], y: drag[1], width: drag[2], height: drag[3])
+        }
         guard height.isFinite, height > 0, height <= 5000, abs(measuredHeight-CGFloat(height)) > 0.5 else { return }
         measuredHeight = CGFloat(height)
         if configured && requestedHeight == 0 && !inGesture { fit() }

@@ -77,6 +77,9 @@
         await main.send("Input.insertText",{text:"测试中文输入 task"});
         await main.js('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey:true,isComposing:true,bubbles:true}));');
         assert.equal(await main.js('document.querySelector("#sheet").open'),true);
+        await widget.click("#date");
+        await until(()=>commands.some(c=>c.name==="mainAction" && c.payload.name==="calendarDay"),"widget day reaches the host");
+        assert.equal(await main.js('document.querySelector("#sheet").open && document.querySelector("#task-title").value'),"测试中文输入 task");
         await main.fill("#field-time","00:00");await main.click('[data-day="tomorrow"]');
         assert.equal(await main.js('document.querySelector("[data-day=tomorrow]").getAttribute("aria-pressed")'),"true");
         assert.equal(await main.js('document.querySelector("#field-time").value'),"00:00");
@@ -93,7 +96,31 @@
         await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.tasks.length===1');
         const first=(await main.state()).tasks[0];assert.equal(first.steps.length,2);assert.equal(first.listId,listId);assert.equal(first.hasDueTime,true);
         await main.js('CKHost.change(s=>{s.tasks[0].reminderMinutes=45;})');
-        await main.click('.nav-row[data-id="calendar"]');await main.click(`button[data-date="${today}"]`);
+        await widget.click("#dots i[data-day]");
+        const firstDay=today.slice(0,8)+"01";
+        await wait(`document.querySelector('.day.selected')?.dataset.date==="${firstDay}"`);
+        const gap=await widget.js(`(()=>{
+            const map=document.querySelector("#dots"),cells=[...map.children];
+            const i=cells.findIndex((cell,index)=>cell.dataset.day && index%7<6 && cells[index+1]?.dataset.day);
+            const a=cells[i].getBoundingClientRect(),b=cells[i+1].getBoundingClientRect();
+            return {x:a.right+(b.left-a.right)/4,y:a.top+a.height/2,day:cells[i].dataset.day};
+        })()`);
+        const point={x:gap.x,y:gap.y};
+        await widget.send("Input.dispatchMouseEvent",{type:"mouseMoved",...point});
+        assert.equal(await widget.js('document.querySelector("#dots .pointed")?.dataset.day'),gap.day);
+        await widget.send("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",clickCount:1,...point});
+        await widget.send("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",clickCount:1,...point});
+        await wait(`document.querySelector('.day.selected')?.dataset.date==="${gap.day}"`);
+        const lastDay=await widget.js('document.querySelector("#dots i:last-child").dataset.day');
+        await main.click('[data-calendar-view="day"]');
+        await widget.click("#dots i:last-child");
+        await wait(`document.querySelector('.time-track')?.dataset.column==="${lastDay}"`);
+        assert.equal((await main.state()).options.calendarView,"day");
+        await widget.js('document.querySelector("#dots").focus()');
+        await widget.send("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",text:"\r",windowsVirtualKeyCode:13});
+        await widget.send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+        await wait(`document.querySelector('.time-track')?.dataset.column==="${today}"`);
+        await main.click('[data-calendar-view="month"]');
         assert.match(await main.read(".rail"),/示例项目/);assert.match(await main.read(".rail"),/测试中文输入 task/);
         const stamp=today.replaceAll("-","");
         const nextStamp=await main.js('(()=>{const d=new Date();d.setDate(d.getDate()+1);return CKModel.localISO(d).slice(0,10).replaceAll("-","");})()');
@@ -177,6 +204,9 @@
         await main.click("#sources [data-dismiss]");
         await main.fill("#query","会议纪要");await wait('document.querySelector(".row-title")?.textContent==="测试中文输入 task"');
         const widgetList=`.edit[data-type="list"][data-id="${listId}"]`,widgetTask=`.edit[data-type="task"][data-id="${first.id}"]`;
+        const taskHint=await widget.js(`document.querySelector(${JSON.stringify(widgetTask)}).title`);
+        assert.ok(taskHint.includes(first.title) && taskHint.includes(first.due.slice(0,16).replace("T"," ")) &&
+            taskHint.includes("示例项目"),"widget tooltip shows the full title, time and list");
         const activeWidgetItem=()=>widget.js('document.querySelector(\'.row.selected .edit[aria-current="true"]\')?.dataset.id || null');
         await widget.click(widgetList);
         await wait('document.querySelector("#sheet").open && Boolean(document.querySelector("#list-title"))');

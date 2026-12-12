@@ -78,9 +78,11 @@ Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hou
 
 The widget sits on the desktop beneath ordinary app windows. A large day number sits on a `#a882ff` header beside a pixel calendar that marks today and this month's deadlines. Tasks appear below in deadline order. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
 
-Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
+Click the large date to open today in the calendar. To see another day this month, hover over the month map to read the date and weekday, then click that cell. The main window opens on the selected date in your current month, week or day view. Deadline markers on the widget follow the widget's own filters.
 
-<img src="docs/screenshots/widget.png" alt="A violet date header, pixel month map, and purple bookmark beside the selected task." width="326">
+In a narrow widget, hover over a title to read the full title, deadline and task list. Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
+
+<img src="docs/screenshots/widget.png" alt="The desktop month map outlines a deadline under the pointer. Click it to open that day's agenda." width="326">
 
 [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
 
@@ -151,6 +153,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.10.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.2) | The desktop widget adopts squared controls and highlights today and the selected task or list in the app’s signature purple. |
 | Dec 12, 2026 | [v1.10.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.3) | The desktop widget takes the form of a pixel planner with a two-ring date tile, a bookmark for the selected item and offset button shadows. |
 | Dec 12, 2026 | [v1.10.4](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.4) | A violet poster-style header pairs a large day number with a pixel month map. A count ticket and ink rules frame the agenda. |
+| Dec 12, 2026 | [v1.11.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.11.0) | Open a calendar day from the desktop date or month map. Hover over an entry to read its full title and deadline. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

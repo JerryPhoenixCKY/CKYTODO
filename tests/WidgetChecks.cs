@@ -131,8 +131,13 @@ namespace Dayfold.Tests
                 state.Tasks.Add(task);
                 list.Due = DateTime.Today;
                 Run("RefreshView");
-                Action<string> pick = title => Visuals(FindWidget().RootVisual).OfType<Button>()
-                    .Single(b => AutomationProperties.GetName(b) == title).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Func<string, Button> rowButton = title => Visuals(FindWidget().RootVisual).OfType<Button>()
+                    .Single(b => AutomationProperties.GetName(b) == title);
+                var tooltip = (ToolTip)rowButton(task.Title).ToolTip;
+                string detail = ((TextBlock)tooltip.Content).Text;
+                Check(detail.Contains(task.Title) && detail.Contains(list.Title) && detail.Contains("全天") &&
+                    detail.Contains(DateTime.Today.ToString("yyyy-MM-dd")), "full title, date and list are readable from the widget");
+                Action<string> pick = title => rowButton(title).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Func<string[]> selected = () => Visuals(FindWidget().RootVisual).OfType<Border>()
                     .Where(b => AutomationProperties.GetAutomationId(b) == "WidgetAgendaRow" && AutomationProperties.GetItemStatus(b) == "已选")
                     .Select(b => AutomationProperties.GetName(b)).ToArray();
@@ -144,9 +149,11 @@ namespace Dayfold.Tests
                 Run("RefreshView");
                 Check(selected().SequenceEqual(new[] { task.Title }), "selected task survives an agenda redraw");
                 double mondayLayout = TodayPixelX();
+                VerifyMonthTargets(DayOfWeek.Monday);
                 state.Options.SundayFirst = true;
                 Run("RefreshView");
                 double sundayLayout = TodayPixelX();
+                VerifyMonthTargets(DayOfWeek.Sunday);
                 Check(DateTime.Today.DayOfWeek == DayOfWeek.Sunday ? sundayLayout < mondayLayout : sundayLayout > mondayLayout,
                     "today's highlighted cell moves when the first weekday changes without any agenda changes");
                 Check(selected().SequenceEqual(new[] { task.Title }), "changing the mini calendar preserves the selected task");
@@ -172,6 +179,32 @@ namespace Dayfold.Tests
             var today = plot.Children.OfType<Border>().Single(cell => cell.Background is SolidColorBrush &&
                 ((SolidColorBrush)cell.Background).Color == Color.FromRgb(168, 130, 255));
             return Canvas.GetLeft(today);
+        }
+
+        static void VerifyMonthTargets(DayOfWeek firstWeekday)
+        {
+            var today = DateTime.Today;
+            var first = new DateTime(today.Year, today.Month, 1);
+            var last = DateTime.DaysInMonth(today.Year, today.Month);
+            int lead = (7 + (int)first.DayOfWeek - (int)firstWeekday) % 7;
+            var plot = Visuals(FindWidget().RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
+            Check(plot.Children.OfType<Button>().Count() == last, "each real date has one accessible button");
+            int slots = ((lead + last + 6) / 7) * 7;
+            for (int slot = 0; slot < slots; slot++)
+            {
+                // Sample the inter-dot space near the edge of each cell.
+                var hit = plot.InputHitTest(new Point(Math.Min(plot.ActualWidth - 0.5, (slot % 7) * 8 + 7),
+                    Math.Min(plot.ActualHeight - 0.5, (slot / 7) * 8 + 7))) as DependencyObject;
+                while (hit != null && hit != plot && !(hit is Button)) hit = VisualTreeHelper.GetParent(hit);
+                var button = hit as Button;
+                int day = slot - lead + 1;
+                if (day < 1 || day > last) { Check(button == null, "blank month slots are inert"); continue; }
+                var date = new DateTime(first.Year, first.Month, day);
+                Check(button != null && AutomationProperties.GetAutomationId(button) == "WidgetCalendarDay-" + date.ToString("yyyy-MM-dd"),
+                    "month slot opens its local date");
+                if (date == today)
+                    Check(AutomationProperties.GetName(button).Contains("有截止待办"), "marked day exposes its deadline hint");
+            }
         }
 
         static void VerifyManualSize(Planner planner)
@@ -216,7 +249,7 @@ namespace Dayfold.Tests
                 var viewport = Visuals(scroll).OfType<ScrollContentPresenter>().Single();
                 var title = Visuals(viewport).OfType<TextBlock>().Single(t => t.Text == firstTask.Title);
                 var badge = Visuals(root).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "WidgetCompactDate");
-                var date = (TextBlock)badge.Child;
+                var date = Visuals(badge).OfType<TextBlock>().Single();
                 var hide = Visuals(root).OfType<Button>().Single(b => Object.Equals(b.Content, "收起"));
                 var frame = new Rect(new Point(tiny.Left, tiny.Top), new Point(tiny.Right, tiny.Bottom));
                 Rect footerButton = ScreenBounds(hide);
