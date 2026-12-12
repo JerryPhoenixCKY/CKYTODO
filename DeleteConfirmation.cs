@@ -24,13 +24,13 @@ namespace Dayfold
             var panel = new Grid { MaxWidth = 394, Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Center };
             Children.Add(panel);
             var shadow = new Border {
-                Background = Brushes.White, CornerRadius = new CornerRadius(12), IsHitTestVisible = false,
-                Effect = new DropShadowEffect { BlurRadius = 20, ShadowDepth = 4, Opacity = .24,
+                Background = Brushes.White, CornerRadius = new CornerRadius(4), IsHitTestVisible = false,
+                Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = 4, Opacity = .32,
                     Color = Color.FromRgb(52, 38, 70) }
             };
             panel.Children.Add(shadow);
-            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Line,
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12) };
+            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Link,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
             AutomationProperties.SetAutomationId(surface, "EditorDeletePrompt");
             panel.Children.Add(surface);
             var layout = new Grid();
@@ -40,8 +40,9 @@ namespace Dayfold
             surface.Child = layout;
 
             var heading = new DockPanel { Margin = new Thickness(19, 17, 19, 12) };
-            var icon = new Border { Width = 36, Height = 36, Background = DialogTheme.Lavender,
-                CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 11, 0),
+            var icon = new Border { Width = 36, Height = 36, Background = DialogTheme.Selected,
+                BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 11, 0),
                 Child = new TextBlock { Text = "\uE74D", FontFamily = new FontFamily("Segoe MDL2 Assets"),
                     FontSize = 17, Foreground = DialogTheme.Link, VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Center } };
@@ -72,8 +73,8 @@ namespace Dayfold
             var stripe = new Border { Width = 3, Background = DialogTheme.Purple, CornerRadius = new CornerRadius(2),
                 Margin = new Thickness(0, 3, 8, 3) };
             DockPanel.SetDock(stripe, Dock.Left); nameRow.Children.Add(stripe); nameRow.Children.Add(nameScroll);
-            body.Children.Add(new Border { Background = DialogTheme.Canvas, BorderBrush = DialogTheme.Line,
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = nameRow });
+            body.Children.Add(new Border { Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2), Child = nameRow });
 
             var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(12, 9, 16, 10) };
@@ -91,7 +92,8 @@ namespace Dayfold
             cancel.Click += delegate { finish(false); };
             confirm.Click += delegate { finish(true); };
             actions.Children.Add(cancel); actions.Children.Add(confirm);
-            var footer = new Border { BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
+            var footer = new Border { Background = DialogTheme.Lavender, CornerRadius = new CornerRadius(0,0,3,3),
+                BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
             Grid.SetRow(footer, 2); layout.Children.Add(footer);
 
             SizeChanged += delegate {

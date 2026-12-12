@@ -15,9 +15,9 @@ namespace Dayfold
 {
     internal static class DialogTheme
     {
-        internal static readonly Brush Ink = Paint("#30253E"), Purple = Paint(Brand.Accent), Link = Paint("#624094"),
-            Canvas = Paint("#F8F6FC"), Lavender = Paint("#EEE6FC"),
-            Line = Paint("#DDD6E8"), FieldLine = Paint("#BFB5CE"), Muted = Paint("#645A72"), Error = Paint("#A32D54");
+        internal static readonly Brush Ink = Paint("#30204C"), Purple = Paint(Brand.Accent), Link = Paint("#553383"),
+            Canvas = Paint("#F8F5FF"), Lavender = Paint("#F1EAFF"), Selected = Paint("#DCCBFF"),
+            Line = Paint("#CFC0E6"), FieldLine = Paint("#A28DBA"), Muted = Paint("#665575"), Error = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Font;
         private static readonly ResourceDictionary Styles = CreateStyles();
 
@@ -49,8 +49,8 @@ namespace Dayfold
             bool flat = bg == Brushes.Transparent;
             Button button = new Button
             {
-                Content = text, Background = bg, Foreground = fg, BorderBrush = bg == Purple ? Purple : Line,
-                BorderThickness = new Thickness(flat ? 0 : 1), Padding = new Thickness(12, 5, 12, 5),
+                Content = text, Background = bg, Foreground = fg, BorderBrush = bg == Purple ? Link : FieldLine,
+                BorderThickness = bg == Purple ? new Thickness(1, 1, 1, 2) : new Thickness(flat ? 0 : 1), Padding = new Thickness(12, 5, 12, 5),
                 MinHeight = 31, Cursor = Cursors.Hand, FontSize = 13, FontWeight = FontWeights.SemiBold,
                 Style = Style("Action")
             };
@@ -62,10 +62,11 @@ namespace Dayfold
             DockPanel row = new DockPanel { Margin = new Thickness(24, 13, 25, 13) };
             Border tile = new Border
             {
-                Width = 36, Height = 36, Background = Lavender, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 12, 0),
+                Width = 36, Height = 36, Background = Purple, BorderBrush = Link, BorderThickness = new Thickness(1,1,1,2),
+                CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 12, 0),
                 Child = new TextBlock
                 {
-                    Text = icon, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 17, Foreground = Link,
+                    Text = icon, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 17, Foreground = Ink,
                     VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
                 }
             };
@@ -73,7 +74,7 @@ namespace Dayfold
             row.Children.Add(tile);
             row.Children.Add(new TextBlock { Text = title, Foreground = Ink, FontSize = 22,
                 FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
-            return new Border { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = row };
+            return new Border { Background = Selected, BorderBrush = Link, BorderThickness = new Thickness(0, 0, 0, 1), Child = row };
         }
 
         private const string StyleMarkup = @"
@@ -82,27 +83,27 @@ namespace Dayfold
   <Style x:Key='Action' TargetType='Button'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
       <Grid>
-        <Border x:Name='Frame' CornerRadius='7' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='{TemplateBinding Background}'/>
-        <Border x:Name='Hover' Background='#18A882FF' CornerRadius='7' Visibility='Hidden' IsHitTestVisible='False'/>
+        <Border x:Name='Frame' CornerRadius='2' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Background='{TemplateBinding Background}'/>
+        <Border x:Name='Hover' Background='#22A882FF' CornerRadius='2' Visibility='Hidden' IsHitTestVisible='False'/>
         <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
-        <Border x:Name='Focus' Margin='2' CornerRadius='5' BorderThickness='2' IsHitTestVisible='False' Visibility='Hidden'/>
+        <Border x:Name='Focus' Margin='2' CornerRadius='1' BorderThickness='2' IsHitTestVisible='False' Visibility='Hidden'/>
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Hover' Property='Visibility' Value='Visible'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
         <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Focus' Property='Visibility' Value='Visible'/><Setter TargetName='Focus' Property='BorderBrush' Value='{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}'/></Trigger>
         <Trigger Property='IsPressed' Value='True'><Setter TargetName='Hover' Property='Visibility' Value='Visible'/><Setter TargetName='Hover' Property='Background' Value='#32452B60'/></Trigger>
-        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.42'/></Trigger>
+        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.65'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='Input' TargetType='TextBox'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='TextBox'>
-      <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='7'>
+      <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='2'>
         <ScrollViewer x:Name='PART_ContentHost' Margin='{TemplateBinding Padding}' Focusable='False'/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#7952AE'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.52'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -110,11 +111,11 @@ namespace Dayfold
   <Style x:Key='ChoiceItem' TargetType='ComboBoxItem'>
     <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='#241637'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
-      <Border x:Name='Item' Background='White' CornerRadius='4' Padding='9,6'>
+      <Border x:Name='Item' Background='White' BorderBrush='Transparent' BorderThickness='3,0,0,0' CornerRadius='1' Padding='6,6,9,6'>
         <TextBlock Text='{TemplateBinding Content}' TextTrimming='CharacterEllipsis' ToolTip='{TemplateBinding Content}'/>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='#EEE6FC'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='#DCCBFF'/><Setter TargetName='Item' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
         <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='#241637'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.5'/></Trigger>
       </ControlTemplate.Triggers>
@@ -124,25 +125,28 @@ namespace Dayfold
     <Setter Property='MaxDropDownHeight' Value='255'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'>
       <Grid>
-        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='7'/>
-        <DockPanel Margin='10,2' IsHitTestVisible='False'>
-          <Path DockPanel.Dock='Right' Data='M0,0 L4,4 L8,0' Stroke='#563193' StrokeThickness='1.5' VerticalAlignment='Center' Margin='6,0,1,0'/>
-          <ContentPresenter Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
-        </DockPanel>
+        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='2'>
+          <DockPanel IsHitTestVisible='False'>
+            <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='#F1EAFF' BorderBrush='#CFC0E6' BorderThickness='1,0,0,0' CornerRadius='0,1,1,0'>
+              <Path Data='M0,0 L4,4 L8,0' Stroke='#553383' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            </Border>
+            <ContentPresenter Margin='8,1,3,1' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
+          </DockPanel>
+        </Border>
         <ToggleButton Focusable='False' IsTabStop='False' Cursor='Hand' ClickMode='Press' IsChecked='{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}'>
           <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
         <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False' IsOpen='{TemplateBinding IsDropDownOpen}'>
-          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='#BFB5CE' BorderThickness='1' CornerRadius='7' Padding='3'>
+          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='#553383' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
             <ScrollViewer HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
           </Border>
         </Popup>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#7952AE'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
-        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='Frame' Property='Background' Value='#F0E9FC'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.48'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='#DCCBFF'/><Setter TargetName='Frame' Property='BorderBrush' Value='#7954AA'/></Trigger>
+        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/></Trigger>
+        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.65'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -150,14 +154,14 @@ namespace Dayfold
     <Setter Property='FontSize' Value='13'/>
     <Setter Property='MinWidth' Value='30'/><Setter Property='MinHeight' Value='27'/><Setter Property='Foreground' Value='#241637'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CalendarDayButton'>
-      <Border x:Name='Cell' Background='Transparent' BorderThickness='1' BorderBrush='Transparent' CornerRadius='5'>
+      <Border x:Name='Cell' Background='Transparent' BorderThickness='1' BorderBrush='Transparent' CornerRadius='2'>
         <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='#82768A'/></Trigger>
-        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
+        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/></Trigger>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='#E4D7FC'/></Trigger>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='#241637'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
         <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#241637'/><Setter TargetName='Cell' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
@@ -166,7 +170,7 @@ namespace Dayfold
   <Style x:Key='StepCheck' TargetType='CheckBox'>
     <Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
-      <Border x:Name='Box' HorizontalAlignment='Left' VerticalAlignment='Center' Width='18' Height='18' CornerRadius='5' BorderThickness='1' BorderBrush='#877794' Background='White'>
+      <Border x:Name='Box' HorizontalAlignment='Left' VerticalAlignment='Center' Width='18' Height='18' CornerRadius='2' BorderThickness='1' BorderBrush='#927CA9' Background='White'>
         <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='#241637' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
       </Border>
       <ControlTemplate.Triggers>
@@ -180,10 +184,10 @@ namespace Dayfold
   <Style x:Key='Setting' TargetType='CheckBox'>
     <Setter Property='Foreground' Value='#241637'/><Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
-      <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='White' CornerRadius='6' Padding='4,7'>
+      <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='White' CornerRadius='2' Padding='4,7'>
         <DockPanel>
-          <Border x:Name='Track' DockPanel.Dock='Right' Width='40' Height='22' Margin='12,0,0,0' VerticalAlignment='Center' Background='#EEE9F4' CornerRadius='11' BorderBrush='#756284' BorderThickness='1'>
-            <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='3,0' Background='#756284' CornerRadius='7'/>
+          <Border x:Name='Track' DockPanel.Dock='Right' Width='40' Height='22' Margin='12,0,0,0' VerticalAlignment='Center' Background='#F1EAFF' CornerRadius='2' BorderBrush='#886DA6' BorderThickness='1'>
+            <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='3,0' Background='#816C99' CornerRadius='1'/>
           </Border>
           <ContentPresenter VerticalAlignment='Center' RecognizesAccessKey='True'/>
         </DockPanel>
@@ -191,7 +195,7 @@ namespace Dayfold
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='#F2ECFC'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
         <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='#241637'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.48'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -420,7 +424,7 @@ namespace Dayfold
         private static ControlTemplate SwatchTemplate()
         {
             FrameworkElementFactory ring = new FrameworkElementFactory(typeof(Border), "Ring");
-            ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
             ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             ring.SetValue(Border.PaddingProperty, new Thickness(3));
             ring.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
@@ -509,7 +513,7 @@ namespace Dayfold
                 cancel.Click += delegate { Window.DialogResult = false; };
                 Grid.SetColumn(cancel, 1);
                 actions.Children.Add(cancel);
-                Border foot = new Border { Child = footContent, Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
+                Border foot = new Border { Child = footContent, Background = Tint, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
                 form.Children.Add(foot);
                 form.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });

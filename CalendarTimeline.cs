@@ -38,7 +38,7 @@ namespace Dayfold
                     periods[i].Add(block);
                 }
             }
-            var frame = Surface(White,8,Rule,new Thickness(1));
+            var frame = Surface(White,4,Rule,new Thickness(1));
             frame.Padding = new Thickness(4);
             var table = new Grid { MinWidth = weekly ? TimeGutter + 75*days.Count + 8 : 0 };
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -127,7 +127,7 @@ namespace Dayfold
             if (weekly) {
                 var info = new StackPanel { Margin = new Thickness(2,3,2,3) };
                 if (!narrow) info.Children.Add(CenterText("周"+Week[(int)day.DayOfWeek],10,Soft));
-                var date = Surface(today ? Link : "#00000000",8);
+                var date = Surface(today ? Link : "#00000000",2);
                 date.HorizontalAlignment = HorizontalAlignment.Center; date.Padding = new Thickness(5,0,5,1);
                 date.Child = CenterText(narrow ? "周"+Week[(int)day.DayOfWeek]+" "+day.Day : day.ToString("M/d"),13,today ? White : day == selected ? Link : Ink,true);
                 info.Children.Add(date);
@@ -282,7 +282,7 @@ namespace Dayfold
         void AddCompleteAction(Button button, CalendarItem row)
         {
             if (row.Deadline==null || row.Deadline.Task==null) return;
-            var menu = new ContextMenu { FontFamily = Brand.Font };
+            var menu = OptionsMenu();
             var toggle = new MenuItem { Header = row.Done ? "重新打开任务" : "标为完成" };
             toggle.Click += delegate { app.ToggleTask(row.Deadline.Task.Id); };
             menu.Items.Add(toggle); button.ContextMenu = menu;

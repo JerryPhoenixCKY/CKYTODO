@@ -39,10 +39,10 @@ namespace Dayfold
             var layout = new DockPanel { Background = DialogTheme.Canvas };
             var header = DialogTheme.Header("设置", "\uE713");
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
-            var tabBar = new Border { Child = sections, Background = Brushes.White, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+            var tabBar = new Border { Child = sections, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
             DockPanel.SetDock(tabBar, Dock.Top); layout.Children.Add(tabBar);
             var footer = new DockPanel { Margin = new Thickness(24, 12, 24, 14) };
-            var footerBox = new Border { Child = footer, Background = Brushes.White, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
+            var footerBox = new Border { Child = footer, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
             DockPanel.SetDock(footerBox, Dock.Bottom); layout.Children.Add(footerBox);
             var close = DialogTheme.Button("完成", DialogTheme.Purple, DialogTheme.Ink);
             close.Click += delegate { Close(); };
@@ -138,11 +138,12 @@ namespace Dayfold
         }
         void Heading(string text)
         {
-            body.Children.Add(new TextBlock { Text = text, Foreground = DialogTheme.Ink, FontSize = 16, FontWeight = FontWeights.Bold,
-                Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8) });
+            var heading = new TextBlock { Text = text, Foreground = DialogTheme.Ink, FontSize = 16, FontWeight = FontWeights.Bold };
+            body.Children.Add(new Border { BorderBrush = DialogTheme.Purple, BorderThickness = new Thickness(4,0,0,0),
+                Padding = new Thickness(8,0,0,0), Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8), Child = heading });
             group = new StackPanel();
             body.Children.Add(new Border { Child = group, Background = Brushes.White, BorderBrush = DialogTheme.Line,
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 6) });
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 10, 12, 6) });
         }
         void Detail(string text)
         {

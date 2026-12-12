@@ -56,9 +56,11 @@ namespace Dayfold
             var trigger = Action("选日期", Tint, DialogTheme.Link);
             AutomationProperties.SetName(trigger, label);
             var calendar = new System.Windows.Controls.Calendar { FirstDayOfWeek = first, Background = Brushes.White, Foreground = Ink, FontFamily = Brand.Font,
-                BorderBrush = Line, CalendarDayButtonStyle = DialogTheme.Style("Day"), Language = XmlLanguage.GetLanguage("zh-CN") };
-            TextScale.Apply(calendar, scale);
-            var popup = new Popup { StaysOpen = false, PlacementTarget = box, Placement = PlacementMode.Bottom, Child = calendar, AllowsTransparency = true };
+                BorderThickness = new Thickness(0), CalendarDayButtonStyle = DialogTheme.Style("Day"), Language = XmlLanguage.GetLanguage("zh-CN") };
+            var frame = new Border { Background = Tint, BorderBrush = DialogTheme.Link, BorderThickness = new Thickness(1,1,1,2),
+                Padding = new Thickness(3), CornerRadius = new CornerRadius(3), Child = calendar };
+            TextScale.Apply(frame, scale);
+            var popup = new Popup { StaysOpen = false, PlacementTarget = box, Placement = PlacementMode.Bottom, Child = frame, AllowsTransparency = true };
             trigger.Click += delegate {
                 if (popup.IsOpen) { popup.IsOpen = false; return; }
                 DateTime current;
@@ -96,8 +98,10 @@ namespace Dayfold
 
         private static void SelectChip(Button button, bool selected)
         {
-            button.Background = selected ? Tint : Brushes.White;
-            button.BorderBrush = selected ? Accent : Line;
+            button.Background = selected ? Accent : Brushes.White;
+            button.BorderBrush = selected ? DialogTheme.Link : DialogTheme.FieldLine;
+            button.Foreground = selected ? Ink : DialogTheme.Link;
+            button.FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold;
             AutomationProperties.SetItemStatus(button, selected ? "已选" : "");
         }
 
@@ -173,7 +177,7 @@ namespace Dayfold
                 var grid = new UniformGrid { Columns = 4 };
                 var scroll = new ScrollViewer { Content = grid, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-                var frame = new Border { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7),
+                var frame = new Border { Background = Tint, BorderBrush = DialogTheme.Link, BorderThickness = new Thickness(1,1,1,2), CornerRadius = new CornerRadius(3),
                     Padding = new Thickness(6), Child = scroll };
                 KeyboardNavigation.SetTabNavigation(frame, KeyboardNavigationMode.Cycle);
                 TextScale.Apply(frame, scale);
@@ -247,8 +251,8 @@ namespace Dayfold
                 Frequency = Choices(new[] { "不重复", "每天", "每周", "每月", "每年" },
                     Math.Max(0, Array.IndexOf(Keys, draft.Repeat)), "重复周期");
                 var body = new StackPanel();
-                Panel = new Border { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(9), Margin = new Thickness(0, -5, 0, 15), Child = body };
+                Panel = new Border { Background = Tint, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4), Margin = new Thickness(0, -5, 0, 15), Child = body };
                 var form = new StackPanel { Margin = new Thickness(12, 8, 9, 8) }; body.Children.Add(form);
                 var intervalRow = Row(form);
                 intervalRow.Children.Add(Label("每隔"));
@@ -292,8 +296,8 @@ namespace Dayfold
                 var countRow = new WrapPanel(); countRow.Children.Add(count); countRow.Children.Add(Label("次（含首期）")); endRow.Children.Add(countRow);
 
                 var result = new StackPanel { Margin = new Thickness(11, 7, 10, 8) };
-                var previewBand = new Border { Background = Paper, BorderBrush = Line, BorderThickness = new Thickness(0,1,0,0),
-                    CornerRadius = new CornerRadius(0, 0, 8, 8), Child = result };
+                var previewBand = new Border { Background = DialogTheme.Selected, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(0,1,0,0),
+                    CornerRadius = new CornerRadius(0, 0, 3, 3), Child = result };
                 body.Children.Add(previewBand);
                 result.Children.Add(new TextBlock { Text = "近期安排", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = DialogTheme.Link });
                 preview = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
@@ -368,8 +372,8 @@ namespace Dayfold
                     var label = entry.ToString(entry.Year == anchor.Value.Year ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) +
                         " 周" + Days[(int)entry.DayOfWeek] + (due.HasTime ? entry.ToString(" HH:mm", CultureInfo.InvariantCulture) : "");
                     var chipText = new TextBlock { Text = label, Foreground = Ink, FontSize = 12 };
-                    preview.Children.Add(new Border { Background = Brushes.White, BorderBrush = Line, BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(5), Padding = new Thickness(6,3,6,3), Margin = new Thickness(0,0,4,3), Child = chipText });
+                    preview.Children.Add(new Border { Background = Brushes.White, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(2), Padding = new Thickness(6,3,6,3), Margin = new Thickness(0,0,4,3), Child = chipText });
                 }
                 previewNote.Text = dates.Count == 1 ? "本次是这一周期的最后一期。" : "含本次截止日期，完成任务后生成下一期。";
             }

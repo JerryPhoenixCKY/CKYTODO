@@ -44,7 +44,7 @@ namespace Dayfold
             if (dateJump != null && dateJump.IsOpen) return;
             var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Bottom,
                 StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
-            var frame = Surface(White, 8, Rule, new Thickness(1));
+            var frame = Surface(White, 4, ControlLine, new Thickness(1));
             frame.Padding = new Thickness(12);
             var body = new StackPanel { Width = 222 };
             KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Cycle);
@@ -57,7 +57,7 @@ namespace Dayfold
             var input = new TextBox { Text = selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 4, 6, 4),
                 Style = DialogTheme.Style("Input"),
-                FontFamily = Brand.Font, Foreground = B(Ink), Background = B(White), BorderBrush = B(Rule) };
+                FontFamily = Brand.Font, Foreground = B(Ink), Background = B(White), BorderBrush = B(ControlLine) };
             AutomationProperties.SetName(input, "目标日期，年-月-日");
             input.ToolTip = "年-月-日";
             row.Children.Add(input);
@@ -78,6 +78,7 @@ namespace Dayfold
             };
             var go = Btn(Text("前往", 13, Ink, true), submit, "前往目标日期");
             go.Margin = new Thickness(6, 0, 0, 0); go.Padding = new Thickness(10, 4, 10, 4); go.Background = B(Violet);
+            go.BorderBrush = B(Link); go.BorderThickness = new Thickness(1);
             Put(row, go, 0, 1);
 
             var calendar = new System.Windows.Controls.Calendar { DisplayDate = selected, SelectedDate = selected,

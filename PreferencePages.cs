@@ -26,9 +26,9 @@ namespace Dayfold
             syncWidgetSize = null;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
-                tab.Background = i == selected ? DialogTheme.Lavender : Brushes.Transparent;
-                tab.Foreground = i == selected ? DialogTheme.Link : DialogTheme.Muted;
-                tab.BorderBrush = i == selected ? DialogTheme.Purple : Brushes.Transparent;
+                tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
+                tab.Foreground = i == selected ? DialogTheme.Ink : DialogTheme.Link;
+                tab.BorderBrush = i == selected ? DialogTheme.Link : DialogTheme.Line;
                 tab.FontWeight = i == selected ? FontWeights.Bold : FontWeights.Normal;
                 AutomationProperties.SetItemStatus(tab, i == selected ? "当前页" : "");
             }

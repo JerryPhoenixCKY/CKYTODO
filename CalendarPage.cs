@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 namespace Dayfold
 {
@@ -150,7 +151,7 @@ namespace Dayfold
             Put(title, actions, 0, 1);
             var tools = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 14, 0, compact ? 7 : 15) };
             if (!narrow) panel.Children.Add(tools);
-            var selector = Surface("#E9E3F1", 8); selector.Padding = new Thickness(3);
+            var selector = Surface(Rail, 3, ControlLine, new Thickness(1)); selector.Padding = new Thickness(2);
             var modes = new StackPanel { Orientation = Orientation.Horizontal }; selector.Child = modes;
             if (narrow) {
                 selector.Margin = new Thickness(6,0,0,0); selector.VerticalAlignment = VerticalAlignment.Center;
@@ -161,11 +162,13 @@ namespace Dayfold
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
                 string choice = values[i], label = labels[i];
-                var button = Btn(Text(label, 13, mode == choice ? Link : Soft, mode == choice), delegate {
+                var button = Btn(Text(label, 13, mode == choice ? Ink : Soft, mode == choice), delegate {
                     if (mode != choice) app.UpdateOptions(o => o.CalendarView = choice);
                 }, label + "视图");
                 button.Width = narrow ? 23 : 47; button.Height = narrow ? 24 : 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;
-                button.Background = B(mode == choice ? White : "#00000000");
+                button.Background = mode == choice ? B(Violet) : Brushes.Transparent;
+                button.BorderBrush = mode == choice ? B(Link) : Brushes.Transparent;
+                button.BorderThickness = new Thickness(1);
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, mode == choice ? "已选择" : "");
                 modes.Children.Add(button);
             }
@@ -189,7 +192,7 @@ namespace Dayfold
             var monthBody = new StackPanel();
             contentScroll = Scroll(monthBody); Put(layout,contentScroll,1,0);
             var calendar = (Grid)MonthGrid(false);
-            var frame = Surface(White, 8, Rule, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
+            var frame = Surface(White, 4, Rule, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
             var table = ShadowBox(frame, 2); AutomationProperties.SetAutomationId(table,"CalendarTable");
             // Reserve the whole viewport for the month; compact day details follow it.
             table.MinHeight = 39 + (calendar.RowDefinitions.Count - 1) * 31;
@@ -244,11 +247,12 @@ namespace Dayfold
                 int step = (i == 0 ? -1 : 1) * (weekly ? 7 : 1);
                 var button = Btn(Glyph(i == 0 ? "left" : "right", Ink, 14), delegate { SelectDate(OffsetDay(selected, step)); },
                     (i == 0 ? "上" : "下") + (weekly ? "一周" : "一天"));
-                button.Height = 30; button.Background = B(White); button.BorderBrush = B(Rule); button.BorderThickness = new Thickness(1);
+                button.Height = 30; button.Background = B(White); button.BorderBrush = B(ControlLine); button.BorderThickness = new Thickness(1);
                 button.IsEnabled = OffsetDay(selected, step) != selected; button.Margin = new Thickness(1, 0, 1, 0); Put(bar, button, 0, i + 1);
             }
             var today = Btn(Text("今天", 12, Ink, true), delegate { SelectDate(DateTime.Today); }, "回到今天");
             today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Background = B(Lavender); today.Height = 29;
+            today.BorderBrush = B(ControlLine); today.BorderThickness = new Thickness(1);
             today.Margin = new Thickness(4, 0, 0, 0); Put(bar, today, 0, 3);
             return bar;
         }

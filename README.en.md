@@ -84,7 +84,9 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 ## Interface design
 
-A plum sidebar holds navigation, and white cards group tasks on a pale lavender workspace. The `#A882FF` accent highlights primary actions. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar. The editors, settings and desktop widget use the same spacing, fine borders and Lemi pixel typeface.
+Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays, the current calendar view and the New Task button. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
+
+A plum sidebar holds navigation, and white cards group tasks and schedules. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
 ![Today’s illustrated lavender progress card shows one of three tasks complete and a bar filled to 33 percent.](docs/screenshots/today.png)
 
@@ -139,6 +141,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 11, 2026 | [v1.9.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.1) | Restored the illustrated Today progress card, large task count and completion percentage on Windows and Mac. |
 | Dec 11, 2026 | [v1.9.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.9.2) | Task and list deletion now uses an in-editor confirmation showing the item’s name and what happens to its contents. Cancel returns to the draft. |
 | Dec 12, 2026 | [v1.10.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.0) | Start a task from a calendar time slot, pick its deadline, and preview custom repeat intervals, weekdays and end conditions. |
+| Dec 12, 2026 | [v1.10.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.10.1) | Squared controls and distinct purple selection and focus states across task editors, settings and calendar views. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

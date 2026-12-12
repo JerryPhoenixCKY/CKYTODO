@@ -184,7 +184,8 @@ namespace Dayfold
             void Input(TextBox input, string label)
             {
                 input.FontFamily = Brand.Font; input.FontSize = 14; input.Padding = new Thickness(7, 5, 7, 5);
-                input.BorderBrush = B(Rule); input.BorderThickness = new Thickness(1);
+                input.Style = DialogTheme.Style("Input");
+                input.BorderBrush = B(ControlLine); input.BorderThickness = new Thickness(1);
                 AutomationProperties.SetName(input, label); body.Children.Add(input);
             }
 
