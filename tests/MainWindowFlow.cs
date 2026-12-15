@@ -459,6 +459,13 @@ namespace Dayfold.Tests
 
         static void CheckTaskFonts(string selected)
         {
+            // At 270° red is halfway between green and blue. Keep that hue
+            // independent of the sidebar's brightness and saturation.
+            foreach (var brush in new[] { ((Border)Field("sideFrame")).Background, ButtonNamed("LAB").Background }) {
+                var color = ((SolidColorBrush)brush).Color;
+                Check(color.B > color.R && color.R > color.G && Math.Abs(2 * color.R - color.G - color.B) <= 2,
+                    "purple sidebar and list rows");
+            }
             foreach (var name in new[] { selected, "LAB" }) {
                 var button = ButtonNamed(name);
                 var label = CheckTitleFits(button, name);

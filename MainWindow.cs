@@ -16,16 +16,16 @@ namespace Dayfold
 {
     public sealed partial class MainWindow : Window
     {
-        const string Ink = Brand.Ink, Soft = "#543C7C", Muted = "#695386", Rule = "#DBCCFA";
-        const string Paper = Brand.Paper, White = "#FFFFFF", Side = Brand.Sidebar, Violet = Brand.Accent, Link = Brand.Link, Lavender = "#E5D5FF", Lime = "#DAFA94", Urgent = "#A12E52";
-        const string Rail = "#F2EBFF", ControlLine = "#9274C7", CardPaper = "#FFFEF9";
+        const string Ink = Brand.Ink, Soft = "#5D3A7B", Muted = "#6D5085", Rule = "#E3CEFB";
+        const string Paper = Brand.Paper, White = "#FFFFFF", Side = Brand.Sidebar, Violet = Brand.Accent, Link = Brand.Link, Lavender = "#EAD7FF", Lime = "#DAFA94", Urgent = "#A12E52";
+        const string Rail = "#F5EBFF", ControlLine = "#A177CB", CardPaper = "#FFFEF9";
         const string TaskGreen = "#B7E875", TaskGreenInk = "#315326";
         static readonly string[] ChineseWeek = { "日", "一", "二", "三", "四", "五", "六" };
         static readonly string[] EnglishWeek = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
         static string[] Week { get { return UiLang.En ? EnglishWeek : ChineseWeek; } }
         static readonly Dictionary<string, Brush> BrushesByColor = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, Geometry> Geometries = new Dictionary<string, Geometry>();
-        static readonly Style PageScroll = ScrollStyle("#AC8DDE"), SideScroll = ScrollStyle("#BDA5FF");
+        static readonly Style PageScroll = ScrollStyle("#AC8DDE"), SideScroll = ScrollStyle("#D2A8FC");
 
         readonly Planner app;
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
@@ -523,7 +523,7 @@ namespace Dayfold
             bottom.Children.Add(Line(new Thickness(3, 2, 3, 8), Brand.SideEdge));
             var widgetNode = Columns(27, -1, 22);
             widgetNode.Children.Add(Glyph("widget", Lavender, 17)); Put(widgetNode, Text(UiLang.En && (compact || navExpanded) ? "Widget" : UiLang.Pick("桌面小组件", "Desktop widget"), 13, White), 0, 1);
-            var indicator = Surface(app.State.WidgetVisible ? Lime : "#BDA5FF", 7); indicator.Width = 21; indicator.Height = 12;
+            var indicator = Surface(app.State.WidgetVisible ? Lime : "#D2A8FC", 7); indicator.Width = 21; indicator.Height = 12;
             var circle = Dot(Ink, 7);
             circle.HorizontalAlignment = app.State.WidgetVisible ? HorizontalAlignment.Right : HorizontalAlignment.Left; circle.Margin = new Thickness(2); indicator.Child = circle;
             Put(widgetNode, indicator, 0, 2);
@@ -569,11 +569,11 @@ namespace Dayfold
         {
             var band = Columns(-2, -1);
             band.Margin = new Thickness(3, 3, 5, 6);
-            var labelFrame = Surface("#714AC3", 0);
+            var labelFrame = Surface("#854DBD", 0);
             labelFrame.Padding = new Thickness(5, 2, 5, 2);
             labelFrame.Child = MonoText(label, 12, White, true);
             band.Children.Add(labelFrame);
-            var rule = Line(new Thickness(0), "#AB8BFF"); rule.VerticalAlignment = VerticalAlignment.Center;
+            var rule = Line(new Thickness(0), "#BF93EB"); rule.VerticalAlignment = VerticalAlignment.Center;
             Put(band, rule, 0, 1);
             return band;
         }
@@ -609,7 +609,7 @@ namespace Dayfold
                 Put(node, caption, 0, 1);
                 if (count.GetValueOrDefault() > 0) {
                     var n = Number(count.Value.ToString(), 11, selectedRow ? Link : White, true);
-                    var badge = Surface(selectedRow ? "#F3EAFF" : "#482896", 2);
+                    var badge = Surface(selectedRow ? "#F3EAFF" : "#552883", 2);
                     int pad = tight ? 4 : 6;
                     badge.Padding = new Thickness(pad, 1, pad, 1); badge.Child = n;
                     badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
@@ -677,7 +677,7 @@ namespace Dayfold
             shadow.IsHitTestVisible = false;
             card.Children.Add(shadow);
 
-            var face = Surface("#C9AAFF", 4, ProgressInk, new Thickness(2));
+            var face = Surface("#D2AEFF", 4, ProgressInk, new Thickness(2));
             face.Height = 155; face.Margin = new Thickness(0, 0, 4, 4); card.Children.Add(face);
             var columns = Columns(-1, -1); face.Child = columns;
             var copy = new StackPanel();

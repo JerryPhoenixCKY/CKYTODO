@@ -1,8 +1,8 @@
 :root {
   font:500 16px/1.48 var(--font-main);
   --radius:4px; --control-radius:2px;
-  --field-surface:#fff; --select-edge:#ebdfff; --header:#ddc9ff; --keyline:#573094;
-  --sheet-paper:#fffdf8; --print-edge:#362055; --rule:#baa0e5;
+  --field-surface:#fff; --select-edge:#ebdfff; --header:#e2ccff; --keyline:#692e9e;
+  --sheet-paper:#fffdf8; --print-edge:#362055; --rule:#c39fea;
   --deadline:#b7e875; --deadline-ink:#315326; --clock:#b32755; --clock-ink:white;
 }
 @media (prefers-color-scheme:dark) {
@@ -60,7 +60,7 @@ h2 { font-size:1.05rem; } h3 { font-size:.88rem; }
   background:var(--side-row); color:var(--side-text); border:1px solid var(--side-line); --cast:var(--side-shadow);
 }
 .nav-section button { padding:0 .4rem; font-size:1.12rem; line-height:1.25; }
-.nav-section button:hover,.sidebar footer button:hover,.sidebar .pager button:enabled:hover,.nav-row:hover { background:var(--side-hover); border-color:#d8c3ff; }
+.nav-section button:hover,.sidebar footer button:hover,.sidebar .pager button:enabled:hover,.nav-row:hover { background:var(--side-hover); border-color:#e1c6ff; }
 .nav-section button:active,.sidebar footer button:active,.sidebar .pager button:enabled:active { background:var(--side-badge); }
 /* Preserve drag insertion geometry and leave room between shadow and next row. */
 .nav-row { position:relative; display:flex; gap:.6rem; align-items:center; width:100%; min-height:2.1rem; margin:.28rem 0; padding:.3rem .55rem; text-align:left; font-size:.9rem; box-shadow:2px 2px 0 var(--cast); }
@@ -139,7 +139,7 @@ main { min-height:0; min-width:0; display:flex; flex-direction:column; }
 .progress-card {
   container-type:inline-size; display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); align-items:center;
   min-height:9.7rem; margin:0 4px 1.3rem 0; border:2px solid #241637; border-radius:4px;
-  background:#c9aaff; color:#241637; box-shadow:4px 4px 0 #241637;
+  background:#d2aeff; color:#241637; box-shadow:4px 4px 0 #241637;
 }
 .progress-copy { min-width:0; padding:.55rem 0 .55rem 1.18rem; }
 .progress-copy h2 { font-size:.88rem; }
@@ -153,7 +153,7 @@ main { min-height:0; min-width:0; display:flex; flex-direction:column; }
 @container (max-width:17.5rem) {
   .progress-art { display:none; } .progress-copy { grid-column:1 / -1; }
 }
-@media (prefers-color-scheme:dark) { .progress-card { background:#b79cd8; } }
+@media (prefers-color-scheme:dark) { .progress-card { background:#c39de6; } }
 .empty { padding:1.35rem 1rem; margin-top:.75rem; text-align:center; color:var(--muted); }
 .empty button { display:block; margin:.65rem auto 0; }
 .calendar-actions,.calendar-modes,.settings-tabs,.quick-dates,.native-actions { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; }

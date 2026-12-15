@@ -16,8 +16,8 @@ namespace Dayfold
     internal static class DialogTheme
     {
         internal static readonly Brush Ink = Paint(Brand.Ink), Purple = Paint(Brand.Accent), Link = Paint(Brand.Link),
-            Canvas = Paint(Brand.Paper), Lavender = Paint("#F2EBFF"), Selected = Paint("#DDCBFF"),
-            Line = Paint("#D0BCF4"), FieldLine = Paint("#9E80CC"), Muted = Paint("#654C84"), Error = Paint("#A32D54");
+            Canvas = Paint(Brand.Paper), Lavender = Paint("#F5EBFF"), Selected = Paint("#E2CCFF"),
+            Line = Paint("#D9C0F5"), FieldLine = Paint("#A980D2"), Muted = Paint("#6A4987"), Error = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Mono;
         private static readonly ResourceDictionary Styles = CreateStyles();
 

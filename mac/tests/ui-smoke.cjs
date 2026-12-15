@@ -140,6 +140,13 @@
         const preLanguage=await main.state();
         await wait('document.querySelector(".row-title")?.textContent.includes("Task")');
         await fontUsed(main,".row-title","Space Grotesk","Bold");
+        const sidebarColors=await main.js(`[".sidebar",".nav-row[data-id='study']"].map(s=>
+            getComputedStyle(document.querySelector(s)).backgroundColor)`);
+        for(const rgb of sidebarColors){
+            const [r,g,b]=rgb.match(/\d+/g).map(Number);
+            // 270° purple, including the darker Mac palette.
+            assert.ok(b>r && r>g && Math.abs(2*r-g-b)<=2,"purple sidebar and list rows: "+rgb);
+        }
         await main.click('[data-action="settings"]');
         failNext=true;
         await main.click('[data-language="en"]');

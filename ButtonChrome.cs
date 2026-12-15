@@ -15,7 +15,7 @@ namespace Dayfold
         internal static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
             "State", typeof(int), typeof(ButtonChrome), new PropertyMetadata(0, StateChanged));
 
-        internal static readonly ControlTemplate Primary = Make(2, 3, "#21112F", "#1C0E2D", "#8956ED");
+        internal static readonly ControlTemplate Primary = Make(2, 3, "#21112F", "#1C0E2D", "#9957DC");
         internal static readonly ControlTemplate Command = Make(1, 3, "#30203F", "#30203F", Brand.Accent);
         internal static readonly ControlTemplate Danger = Make(1, 2, "#70203D", "#571D39", "#681432");
         internal static readonly ControlTemplate Remove = Make(1, 2, "#902748", "#571D39", "#FFBFD1");
@@ -23,7 +23,7 @@ namespace Dayfold
         internal static readonly ControlTemplate Tiny = Make(1, 1, "#44305D", "#352345", Brand.Accent);
         internal static readonly ControlTemplate Check = Make(1, 2, "#412B58", "#352345", Brand.Accent, 21);
         internal static readonly ControlTemplate WidgetCheck = Make(1, 2, "#412B58", "#352345", Brand.Accent, 19);
-        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", "#321D72", "#9668FF");
+        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", "#441E6A", "#A55DE9");
         internal static readonly ControlTemplate Inline = Flat(Brand.Accent);
 
         internal static ControlTemplate Flat(string tint)

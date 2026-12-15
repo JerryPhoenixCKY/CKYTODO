@@ -102,7 +102,7 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
-The sidebar uses white lettering on brighter violet rows. The active row flips to dark lettering on `#A882FF` so you can see which view is open. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
+The sidebar keeps its original purple hue with a brighter `#663399` background and white lettering on `#7841AF` rows. The active row flips to dark lettering on `#A882FF` so you can see which view is open. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
 
 Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
@@ -181,6 +181,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 15, 2026 | [v1.14.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.1) | Bundled Space Grotesk and Space Mono for offline use in the main window and desktop widget on Windows and Mac. |
 | Dec 15, 2026 | [v1.15.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.0) | Added hard shadows and hover and press feedback to buttons in the main window, editors and widget. Motion follows the system preference. |
 | Dec 15, 2026 | [v1.15.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.1) | Brightened the violet sidebar and progress card. Increased the weight of English text, list names and time labels. Adjusted spacing for English navigation and count badges in narrow windows. |
+| Dec 15, 2026 | [v1.15.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.2) | Restored the original purple hue while keeping the brighter sidebar, heavier English text and button motion. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
