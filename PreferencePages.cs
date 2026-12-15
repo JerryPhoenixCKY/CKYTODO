@@ -16,7 +16,9 @@ namespace Dayfold
             Action[] pages = { Workspace, Tasks, Desktop, Data };
             for (int i = 0; i < names.Length; i++) {
                 int page = i;
-                sections.Children.Add(Button(names[i], () => SelectSection(page, pages[page])));
+                var tab = Button(names[i], () => SelectSection(page, pages[page]));
+                tab.FontFamily = Brand.Mono;
+                sections.Children.Add(tab);
             }
             SelectSection(section, pages[section]);
         }

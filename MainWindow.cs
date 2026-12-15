@@ -145,6 +145,7 @@ namespace Dayfold
             search.Foreground = B(Ink);
             search.Padding = new Thickness(0);
             search.FontSize = 13;
+            search.FontFamily = hint.FontFamily = Brand.Mono;
             search.VerticalContentAlignment = VerticalAlignment.Center;
             search.GotKeyboardFocus += delegate { searchFrame.BorderBrush = B(Link); searchFrame.BorderThickness = new Thickness(2); };
             search.LostKeyboardFocus += delegate { searchFrame.BorderBrush = B(Ink); searchFrame.BorderThickness = new Thickness(1, 1, 2, 2); };
@@ -233,7 +234,15 @@ namespace Dayfold
         }
         static TextBlock Number(string value, double size, string color, bool bold = false)
         {
-            return Text(value, size, color, bold);
+            var label = Text(value, size, color, bold);
+            label.FontFamily = Brand.Digits;
+            return label;
+        }
+        static TextBlock MonoText(string value, double size, string color, bool bold = false)
+        {
+            var label = Text(value, size, color, bold);
+            label.FontFamily = Brand.Mono;
+            return label;
         }
         static Path Shape(string geometry, string fill, string stroke = null, double weight = 1)
         {
@@ -288,7 +297,7 @@ namespace Dayfold
 
         ContextMenu OptionsMenu()
         {
-            var menu = new ContextMenu { FontFamily = Brand.Font, Foreground = B(Ink), Background = B(White),
+            var menu = new ContextMenu { FontFamily = Brand.Mono, Foreground = B(Ink), Background = B(White),
                 BorderBrush = B(ControlLine), BorderThickness = new Thickness(1), Padding = new Thickness(3), ItemContainerStyle = MenuOption };
             TextScale.Apply(menu, app.State.Options.FontScalePercent);
             return menu;
@@ -308,7 +317,7 @@ namespace Dayfold
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             var icon = Glyph(glyph, primary ? Violet : Link, 15);
             icon.Margin = new Thickness(0, 0, 7, 0); row.Children.Add(icon);
-            row.Children.Add(Text(label, 13, primary ? White : Link, true));
+            row.Children.Add(glyph == "sort" ? MonoText(label, 12, Link, true) : Text(label, 13, primary ? White : Link, true));
             return row;
         }
         static Button ActionButton(string glyph, string label, Action action, bool primary = false)
@@ -410,7 +419,7 @@ namespace Dayfold
         }
         void UpdateSearchHint()
         {
-            hint.Text = UiLang.En && hint.ActualWidth < 190 ? "Search" : AutomationProperties.GetName(search);
+            hint.Text = UiLang.En && hint.ActualWidth < 218 ? "Search" : AutomationProperties.GetName(search);
         }
 
         void RefreshCommands()
@@ -573,7 +582,7 @@ namespace Dayfold
             band.Margin = new Thickness(3, 3, 5, 6);
             var labelFrame = Surface("#513B67", 0);
             labelFrame.Padding = new Thickness(5, 2, 5, 2);
-            labelFrame.Child = Text(label, 12, "#E6D5FF", true);
+            labelFrame.Child = MonoText(label, 12, "#E6D5FF", true);
             band.Children.Add(labelFrame);
             var rule = Line(new Thickness(0), "#745C8C"); rule.VerticalAlignment = VerticalAlignment.Center;
             Put(band, rule, 0, 1);
@@ -594,7 +603,9 @@ namespace Dayfold
                 var node = Columns(27, -1, -2);
                 if (glyph != null) node.Children.Add(Glyph(glyph, selectedRow ? Ink : "#D8C9EB", 17));
                 else { var swatch = Surface(color ?? "#8877A9", 2, selectedRow ? Ink : "#C8B9D6", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
-                Put(node, Text(title, 13, selectedRow ? Ink : "#F6F2FC", selectedRow), 0, 1);
+                var caption = Text(title, 13, selectedRow ? Ink : "#F6F2FC", selectedRow);
+                if (glyph != null) caption.FontFamily = Brand.Mono;
+                Put(node, caption, 0, 1);
                 if (count.GetValueOrDefault() > 0) {
                     var n = Number(count.Value.ToString(), 11, selectedRow ? Link : "#D7CADD", true);
                     var badge = Surface(selectedRow ? "#EBDCFF" : "#513B67", 2); badge.Padding = new Thickness(6, 1, 6, 1); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
@@ -623,7 +634,7 @@ namespace Dayfold
                 view == "upcoming" ? ShortDate(DateTime.Today) + UiLang.Pick(" 至 ", " – ") + ShortDate(DateTime.Today.AddDays(6)) :
                 view == "list" && list != null && list.Due.HasValue ? UiLang.Pick("清单截止  ·  ", "List due  ·  ") + DueLabel(list.Due, list.Timed) :
                 UiLang.En ? UiLang.Count(records.Count, "task", "tasks") : records.Count + " 项任务";
-            var subtitle = Text(caption, 13, Soft); subtitle.TextWrapping = TextWrapping.Wrap; subtitle.TextTrimming = TextTrimming.None;
+            var subtitle = MonoText(caption, UiLang.En ? 12 : 13, Soft); subtitle.TextWrapping = TextWrapping.Wrap; subtitle.TextTrimming = TextTrimming.None;
             subtitle.Margin = new Thickness(0, 4, 0, 20); body.Children.Add(subtitle);
             if (view == "today" && query.Length == 0) body.Children.Add(DayCard());
 
@@ -739,7 +750,7 @@ namespace Dayfold
             if (group.Count == 0) return;
             if (title != null)
             {
-                var label = Text(title + "   " + group.Count, 12, title == UiLang.Pick("已逾期", "Overdue") ? Urgent : Soft, true);
+                var label = MonoText(title + "   " + group.Count, 12, title == UiLang.Pick("已逾期", "Overdue") ? Urgent : Soft, true);
                 label.Margin = new Thickness(0, 5, 0, 7); parent.Children.Add(label);
             }
             Paged(parent, group.Count, title ?? (view == "calendar" ? UiLang.Pick("当日安排", "Agenda") : UiLang.Pick("任务", "Tasks")), 24, delegate(Panel container, int start, int end) {
@@ -803,14 +814,14 @@ namespace Dayfold
             {
                 var chip = Surface(Rail, 2); chip.Padding = new Thickness(5, 1, 6, 1); chip.Margin = new Thickness(0, 0, 8, 0);
                 var panel = new StackPanel { Orientation = Orientation.Horizontal }; panel.Children.Add(Dot(entry.Color, 6));
-                var tag = Text(entry.Task == null ? (entry.Due.HasValue ? UiLang.Pick("清单截止", "List due") : UiLang.Pick("清单", "List")) : UiLang.ListName(entry.List), 11, Soft);
+                var tag = MonoText(entry.Task == null ? (entry.Due.HasValue ? UiLang.Pick("清单截止", "List due") : UiLang.Pick("清单", "List")) : UiLang.ListName(entry.List), 11, Soft);
                 tag.MaxWidth = 145; tag.TextWrapping = TextWrapping.Wrap; tag.TextTrimming = TextTrimming.None;
                 tag.Margin = new Thickness(4, 0, 0, 0); panel.Children.Add(tag); chip.Child = panel; meta.Children.Add(chip);
             }
-            if (entry.Due.HasValue) { var d = Text((entry.Overdue ? UiLang.Pick("逾期 · ", "Overdue · ") : "") + DueLabel(entry.Due, entry.Timed), 11, entry.Overdue ? Urgent : Soft, entry.Overdue); d.Margin = new Thickness(0, 0, 9, 0); meta.Children.Add(d); }
-            if (entry.Task != null && entry.Task.Priority == 2) { var high = Surface("#FCE2E9", 2); high.Padding = new Thickness(5, 0, 5, 0); high.Child = Text(UiLang.Pick("紧急", "Urgent"), 11, Urgent, true); high.Margin = new Thickness(0, 0, 7, 0); meta.Children.Add(high); }
+            if (entry.Due.HasValue) { var d = Number((entry.Overdue ? UiLang.Pick("逾期 · ", "Overdue · ") : "") + DueLabel(entry.Due, entry.Timed), 11, entry.Overdue ? Urgent : Soft, entry.Overdue); d.Margin = new Thickness(0, 0, 9, 0); meta.Children.Add(d); }
+            if (entry.Task != null && entry.Task.Priority == 2) { var high = Surface("#FCE2E9", 2); high.Padding = new Thickness(5, 0, 5, 0); high.Child = MonoText(UiLang.Pick("紧急", "Urgent"), 11, Urgent, true); high.Margin = new Thickness(0, 0, 7, 0); meta.Children.Add(high); }
             if (entry.Task != null && !String.IsNullOrWhiteSpace(entry.Task.Tags)) {
-                var tags = Text(entry.Task.Tags, 11, Muted); tags.MaxWidth = 155; tags.TextWrapping = TextWrapping.Wrap;
+                var tags = MonoText(entry.Task.Tags, 11, Muted); tags.MaxWidth = 155; tags.TextWrapping = TextWrapping.Wrap;
                 tags.TextTrimming = TextTrimming.None; meta.Children.Add(tags);
             }
             if (meta.Children.Count > 0) details.Children.Add(meta);
@@ -855,7 +866,7 @@ namespace Dayfold
             {
                 var e = entry; var item = Columns(13, -1); var dot = Surface(e.Color, 1, Ink, new Thickness(0.8)); dot.Width = dot.Height = 8; dot.VerticalAlignment = VerticalAlignment.Top; dot.Margin = new Thickness(0, 7, 0, 0); item.Children.Add(dot);
                 var copy = new StackPanel { Margin = new Thickness(3, 0, 0, 0) }; copy.Children.Add(Text(e.Title, 13, Ink, true));
-                var when = Text((e.Task == null ? UiLang.Pick("清单截止  ·  ", "List due  ·  ") : "") + DueLabel(e.Due, e.Timed), 11, Soft); when.Margin = new Thickness(0, 3, 0, 0); copy.Children.Add(when); Put(item, copy, 0, 1);
+                var when = Number((e.Task == null ? UiLang.Pick("清单截止  ·  ", "List due  ·  ") : "") + DueLabel(e.Due, e.Timed), 11, Soft); when.Margin = new Thickness(0, 3, 0, 0); copy.Children.Add(when); Put(item, copy, 0, 1);
                 var button = Btn(item, delegate { OpenEntry(e); }, UiLang.Pick("编辑 ", "Edit ") + e.Title); button.Margin = new Thickness(0, 6, 0, 0); button.Padding = new Thickness(0, 4, 1, 4); contents.Children.Add(button);
             }
             return frame;
@@ -900,7 +911,7 @@ namespace Dayfold
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(mini ? 23 : 27) });
             for (int i = 0; i < 7; i++)
             {
-                var strip = Surface(Lavender, 0, ControlLine, new Thickness(0, 0, 0, 1)); var label = Text(Week[(firstWeekday + i) % 7], mini ? 10 : 12, Ink, true); label.HorizontalAlignment = HorizontalAlignment.Center; strip.Child = label; Put(grid, strip, 0, i);
+                var strip = Surface(Lavender, 0, ControlLine, new Thickness(0, 0, 0, 1)); var label = MonoText(Week[(firstWeekday + i) % 7], mini ? 10 : 12, Ink, true); label.HorizontalAlignment = HorizontalAlignment.Center; strip.Child = label; Put(grid, strip, 0, i);
             }
             int leadingDays = ((int)month.DayOfWeek - firstWeekday + 7) % 7;
             int days = DateTime.DaysInMonth(month.Year, month.Month);

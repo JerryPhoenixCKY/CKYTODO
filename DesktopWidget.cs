@@ -444,6 +444,7 @@ namespace Dayfold
             stack.Children.Add(agendaHeading);
             var section = new DockPanel { Margin = new Thickness(10, 5, 11, 5) };
             var tally = Label(entries.Count.ToString("D2", UiLang.Culture), 12, Ink, FontWeights.Bold);
+            tally.FontFamily = Brand.Digits;
             tally.TextAlignment = TextAlignment.Center;
             var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), Lilac);
             DockPanel.SetDock(counter, Dock.Right);
@@ -545,12 +546,14 @@ namespace Dayfold
             AutomationProperties.SetName(monthPlot, UiLang.Month(now) + UiLang.Pick("截止分布，选择日期查看日程", " · Choose a day to view its agenda"));
             Grid.SetColumn(monthPlot, 1); lower.Children.Add(monthPlot);
             dayNumber = Label(now.ToString("dd", UiLang.Culture), 56, Ink, FontWeights.Bold);
+            dayNumber.FontFamily = Brand.Digits;
             dayNumber.IsHitTestVisible = false;
             dayNumber.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetName(dayNumber, UiLang.Pick("今天 ", "Today ") + UiLang.Date(now));
             identity.Children.Add(dayNumber);
             dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2), IsHitTestVisible = false };
             var ym = Label(now.ToString(UiLang.Pick("yyyy / MM", "MMM yyyy"), UiLang.Culture), 12, Ink, FontWeights.SemiBold);
+            ym.FontFamily = Brand.Digits;
             dateCaption.Children.Add(ym);
             dateCaption.Children.Add(Label(now.ToString(UiLang.Pick("dddd", "ddd"), UiLang.Culture).ToUpper(UiLang.Culture), 18, Ink, FontWeights.Bold));
             identity.Children.Add(dateCaption);
@@ -797,6 +800,7 @@ namespace Dayfold
                     Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     Child = Label(entry.Priority >= 2 ? UiLang.Pick("紧急", "Urgent") : UiLang.Pick("重要", "Important"), 10.5,
                         entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold) };
+                ((TextBlock)badge.Child).FontFamily = Brand.Mono;
                 DockPanel.SetDock(badge, Dock.Right);
                 titleLine.Children.Add(badge);
             }
@@ -813,6 +817,7 @@ namespace Dayfold
             bool dueToday = entry.Due.HasValue && entry.Due.Value.Date == now.Date;
             var when = Label(Deadline(entry, now), 10.8, late ? Overdue : dueToday ? Link : Quiet,
                 late ? FontWeights.Bold : FontWeights.Normal);
+            when.FontFamily = Brand.Digits;
             if (entry.Timed && dueToday)
             {
                 timedLabels.Add(when, entry);
@@ -825,6 +830,7 @@ namespace Dayfold
             DockPanel.SetDock(dot, Dock.Left);
             meta.Children.Add(dot);
             var category = Label(entry.Category, 10.8, Quiet, FontWeights.Normal);
+            category.FontFamily = Brand.Mono;
             category.TextTrimming = TextTrimming.CharacterEllipsis;
             meta.Children.Add(category);
             lines.Children.Add(meta);

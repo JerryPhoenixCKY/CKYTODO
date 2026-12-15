@@ -102,7 +102,7 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
-Date, time and repeat controls pair squared edges with the Lemi pixel typeface. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
+Date, time and repeat controls use squared edges. Monospaced digits align times in English, while the Chinese interface keeps its pixel styling. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
 A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
@@ -172,6 +172,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.12.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.2) | The desktop widget keeps the date and clickable pixel calendar side by side in narrow windows and at larger text sizes. |
 | Dec 12, 2026 | [v1.13.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.13.0) | Create an independent task from an event occurrence. Week and Day views mark the current time, and Today scrolls to it. |
 | Dec 15, 2026 | [v1.14.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.0) | Added instant switching between English and Simplified Chinese on Windows and Mac, including the desktop widget, calendar, editors, menus and reminders. |
+| Dec 15, 2026 | [v1.14.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.1) | Bundled Space Grotesk and Space Mono for offline use in the main window and desktop widget on Windows and Mac. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
@@ -179,7 +180,9 @@ Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample ta
 
 On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
 
-CKYTODO uses the Lemi pixel typeface (乐米像素体) when available and falls back to Windows fonts for missing fonts or glyphs. The installer includes the app and its icons. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data & Font), then quit and reopen the app. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
+English headings and body text use **Space Grotesk**. Search fields, short labels and time displays in English use **Space Mono**. Both fonts are bundled with the Windows and Mac apps and work offline without a system font installation. [Font sources and licenses](third_party/fonts/README.md)
+
+Chinese text uses the Lemi pixel typeface (乐米像素体) when available and falls back to system fonts for missing glyphs. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data & Font). Restart CKYTODO on Windows to apply it. On Mac it takes effect immediately. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
 
 ## Build and test from source
 

@@ -15,9 +15,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 app="$work/CKYTODO.app"
 contents="$app/Contents"
-mkdir -p "$contents/MacOS" "$contents/Resources/web" "$work/CKYTODO.iconset"
+mkdir -p "$contents/MacOS" "$contents/Resources/web/fonts" "$work/CKYTODO.iconset"
 cp "$root/mac/Info.plist" "$contents/Info.plist"
 cp "$root/mac/web/"* "$contents/Resources/web/"
+cp "$root/third_party/fonts/SpaceGrotesk-"{Regular,Medium,SemiBold,Bold}.ttf \
+   "$root/third_party/fonts/SpaceMono-"{Regular,Bold}.ttf "$contents/Resources/web/fonts/"
+cp "$root/third_party/fonts/"{SpaceGrotesk,SpaceMono}-OFL.txt "$contents/Resources/"
 cp "$root/third_party/Unicode-LICENSE.txt" "$contents/Resources/"
 cp "$root/assets/CKYTODO.png" "$contents/Resources/web/icon.png"
 for size in 16 32 128 256 512; do

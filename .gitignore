@@ -4,6 +4,8 @@ release/
 *.pdb
 *.wixobj
 *.ttf
+!third_party/fonts/SpaceGrotesk-*.ttf
+!third_party/fonts/SpaceMono-*.ttf
 *.otf
 *.ckytodo
 *.dayfold

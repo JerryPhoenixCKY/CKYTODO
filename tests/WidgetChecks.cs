@@ -55,6 +55,7 @@ namespace Dayfold.Tests
                     Run("RefreshView");
                     Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("No tasks") && TextIn(empty).Contains("My tasks"),
                         "existing widget switches to English without changing its desktop host");
+                    VerifyRendering(empty, null, true);
                     Check(planner.UpdateOptions(o => o.Language = "zh"), "restore widget language");
                     Run("RefreshView");
                     Check(TextIn(empty).Contains("暂无待办"), "widget returns to Chinese");
@@ -86,7 +87,7 @@ namespace Dayfold.Tests
                     var expected = planner.State.Tasks.Where(t => !t.Done).OrderBy(t => t.Due)
                         .ThenByDescending(t => t.Priority).ThenBy(t => t.Created).ThenBy(t => t.Title).Take(3).Select(t => t.Title);
                     Check(displayed.SequenceEqual(expected), "first four entries match the full ordering");
-                    VerifyRendering(full, args.Length == 0 ? null : args[0]);
+                    VerifyRendering(full, args.Length == 0 ? null : args[0], false);
                     VerifyIdleRefresh(planner);
                     VerifyDeadlineTransitions(planner);
 
@@ -729,7 +730,7 @@ namespace Dayfold.Tests
             }
         }
 
-        static void VerifyRendering(HwndSource source, string previewPath)
+        static void VerifyRendering(HwndSource source, string previewPath, bool english)
         {
             var root = (FrameworkElement)source.RootVisual;
             root.UpdateLayout();
@@ -744,18 +745,28 @@ namespace Dayfold.Tests
                 if (pixels[p] == 255 && pixels[p + 1] == 130 && pixels[p + 2] == 168 && pixels[p + 3] == 255) purple++;
             Check(purple > 40, "rasterized primary purple");
             var title = Visuals(root).OfType<TextBlock>().First(t => t.Text == "CKYTODO");
-            var drawing = VisualTreeHelper.GetDrawing(title);
-            var runs = Glyphs(drawing).ToList();
-            Check(runs.Count != 0 && runs.All(g => g.GlyphIndices.Count > 0 && g.GlyphIndices.All(index => index != 0)),
-                "all CKYTODO letters are rendered with readable glyphs");
-            string localFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CKYTODO", "Fonts", "LemiPixel.ttf");
-            bool lemiAvailable = File.Exists(localFont) ||
-                Fonts.SystemFontFamilies.Any(f => f.FamilyNames.Values.Any(IsLemi));
-            bool lemiRendered = runs.All(g => IsLemi(g.GlyphTypeface.FontUri.ToString()) ||
-                g.GlyphTypeface.FamilyNames.Values.Any(IsLemi));
-            Check(lemiAvailable == lemiRendered, lemiAvailable ? "uses the local pixel typeface" : "uses a readable system fallback");
-            Console.WriteLine("Rendered widget face: " + string.Join(", ", runs.Select(g => g.GlyphTypeface.FamilyNames.Values.First()).Distinct()));
+            Check(RenderedFaces(title).All(f => f.FontUri.Scheme == "pack" &&
+                f.FamilyNames.Values.Any(n => n.StartsWith("Space Grotesk", StringComparison.OrdinalIgnoreCase))),
+                "widget wordmark uses bundled Space Grotesk");
+            var day = Visuals(root).OfType<TextBlock>().Single(t =>
+                AutomationProperties.GetName(t).StartsWith(english ? "Today " : "今天 ", StringComparison.Ordinal));
+            var digits = RenderedFaces(day);
+            if (english)
+                Check(digits.All(f => f.FontUri.Scheme == "pack" &&
+                    f.FamilyNames.Values.Any(n => n.StartsWith("Space Mono", StringComparison.OrdinalIgnoreCase))),
+                    "English widget date uses bundled Space Mono");
+            else
+            {
+                string localFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "CKYTODO", "Fonts", "LemiPixel.ttf");
+                bool lemiAvailable = File.Exists(localFont) ||
+                    Fonts.SystemFontFamilies.Any(f => f.FamilyNames.Values.Any(IsLemi));
+                var weekday = Visuals(root).OfType<TextBlock>().Single(t => t.Text.StartsWith("星期", StringComparison.Ordinal));
+                var dateFaces = digits.Concat(RenderedFaces(weekday));
+                bool lemiRendered = dateFaces.All(f => IsLemi(f.FontUri.ToString()) || f.FamilyNames.Values.Any(IsLemi));
+                Check(lemiAvailable == lemiRendered, lemiAvailable ? "uses the local pixel typeface" : "uses a readable system fallback");
+            }
+            Console.WriteLine("Rendered widget date: " + string.Join(", ", digits.Select(f => f.FamilyNames.Values.First()).Distinct()));
             Check(Visuals(root).OfType<Image>().Any(i => i.Source is BitmapSource && ((BitmapSource)i.Source).PixelWidth > 0), "decoded logo resource");
             if (previewPath != null)
             {
@@ -763,6 +774,14 @@ namespace Dayfold.Tests
                 encoder.Frames.Add(BitmapFrame.Create(image));
                 using (var file = File.Create(previewPath)) encoder.Save(file);
             }
+        }
+
+        static List<GlyphTypeface> RenderedFaces(TextBlock label)
+        {
+            var runs = Glyphs(VisualTreeHelper.GetDrawing(label)).ToList();
+            Check(runs.Count != 0 && runs.All(g => g.GlyphIndices.Count > 0 && g.GlyphIndices.All(index => index != 0)),
+                "all glyphs are readable for " + label.Text);
+            return runs.Select(g => g.GlyphTypeface).ToList();
         }
 
         static bool IsLemi(string name)

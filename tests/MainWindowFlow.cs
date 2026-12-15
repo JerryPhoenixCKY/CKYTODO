@@ -18,7 +18,7 @@ namespace Dayfold.Tests
     internal static class MainWindowFlow
     {
         const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
-        const string LongTitle = "在月度评审开始之前完成全部样机与复核清单的归档，确认第二轮变更记录、附件及截止日期均已核对";
+        const string LongTitle = "在月度 QA 评审开始之前完成全部样机与复核清单的归档，确认第二轮变更记录、附件及截止日期均已核对";
         static MainWindow window;
 
         [STAThread]
@@ -41,12 +41,19 @@ namespace Dayfold.Tests
                         ShowActivated = false, ShowInTaskbar = false
                     };
                     window.Show(); Layout();
+                    CheckTaskFonts();
                     Check(planner.UpdateOptions(o => o.Language = "en"), "enable English");
                     Layout();
                     ButtonNamed("New Task"); ButtonNamed("Settings"); ButtonNamed("Inbox");
                     Check(HasText("Today’s progress") && HasText(LongTitle), "English UI with an unchanged task title");
+                    CheckTaskFonts();
+                    CheckFont(Walk(window).OfType<TextBlock>().Where(t => t.Text == "Today").OrderByDescending(t => t.FontSize).First(),
+                        'T', "Space Grotesk", "page title");
+                    CheckFont(Element("TodayProgressValues"), '0', "Space Mono", "progress count");
+                    CheckFont(Walk(window).OfType<TextBlock>().First(t => t.Text.Contains("12:00")), '2', "Space Mono", "deadline");
                     var queryBox = Walk(window).OfType<TextBox>().Single(x => AutomationProperties.GetName(x) == "Search tasks, lists or tags");
                     queryBox.Text = "study"; Layout();
+                    CheckFont(queryBox, 's', "Space Mono", "typed search query");
                     Check(HasText("Study") && HasText("样例 0"), "localized list name also finds its tasks");
                     Click("Calendar");
                     Check(HasText("Sun") && HasText("Work"), "English calendar and list names");
@@ -54,6 +61,7 @@ namespace Dayfold.Tests
                     Check(planner.UpdateOptions(o => o.Language = "zh"), "return to Chinese");
                     Layout();
                     Check(HasText("今日进度") && HasText("收集箱"), "restore original language in existing window");
+                    CheckTaskFonts();
                     var sidebar = Field("listScroll");
                     var preview = Field("aside");
                     CheckDateStamp(today, true);
@@ -403,6 +411,42 @@ namespace Dayfold.Tests
         {
             return "BEGIN:VEVENT\r\nUID:" + title + "@example.invalid\r\n" + start + "\r\n" + end +
                 "\r\nSUMMARY:" + title + "\r\nEND:VEVENT\r\n";
+        }
+
+        // Read the face WPF actually painted. A FontFamily declaration alone
+        // cannot detect a missing embedded resource or a broken fallback chain.
+        static IEnumerable<GlyphRun> Glyphs(Drawing drawing)
+        {
+            var run = drawing as GlyphRunDrawing;
+            if (run != null) yield return run.GlyphRun;
+            var group = drawing as DrawingGroup;
+            if (group != null)
+                foreach (Drawing child in group.Children)
+                    foreach (var nested in Glyphs(child)) yield return nested;
+        }
+
+        static void CheckFont(Visual element, char sample, string expected, string context)
+        {
+            var faces = Walk(element).OfType<Visual>()
+                .SelectMany(v => Glyphs(VisualTreeHelper.GetDrawing(v)))
+                .Where(run => {
+                    ushort glyph;
+                    return run.GlyphTypeface.CharacterToGlyphMap.TryGetValue(sample, out glyph)
+                        && glyph != 0 && run.GlyphIndices.Contains(glyph);
+                }).Select(run => run.GlyphTypeface).ToList();
+            Check(faces.Count > 0, context + " renders " + sample);
+            if (expected != null)
+                Check(faces.All(f => f.FontUri.Scheme == "pack" &&
+                    f.FamilyNames.Values.Any(name => name.StartsWith(expected, StringComparison.OrdinalIgnoreCase))),
+                    context + " expected bundled " + expected + ", got " +
+                    string.Join(", ", faces.Select(f => f.FamilyNames.Values.First() + " [" + f.FontUri.Scheme + "]")));
+        }
+
+        static void CheckTaskFonts()
+        {
+            var task = Walk(window).OfType<TextBlock>().First(t => t.Text == LongTitle && t.TextWrapping == TextWrapping.Wrap);
+            CheckFont(task, 'Q', "Space Grotesk", "mixed-language task");
+            CheckFont(task, '月', null, "Chinese fallback in the same task");
         }
 
         static void CheckTodayProgress(Planner planner)

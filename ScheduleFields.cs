@@ -117,6 +117,7 @@ namespace Dayfold
                 DateBox = Input(initial.HasValue ? DateString(initial.Value) : "", UiLang.Pick("截止日期", "Due date"));
                 Clock = Input(initial.HasValue && timed ? initial.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : "", UiLang.Pick("截止时间", "Due time"));
                 DateBox.ToolTip = UiLang.Pick("输入日期或打开月历选择", "Enter a date or pick one from the calendar");
+                Clock.FontFamily = DateBox.FontFamily = Brand.Digits;
                 Clock.ToolTip = UiLang.Pick("输入任意 24 小时时间，也可从时间表选择", "Enter a 24-hour time or pick a time slot");
                 var dates = new StackPanel(); var times = new StackPanel();
                 dates.Children.Add(DatePickerRow(DateBox, UiLang.Pick("选日期", "Date"), firstWeekday, fontScalePercent));
@@ -138,6 +139,7 @@ namespace Dayfold
                 var shortcuts = new List<Button>();
                 foreach(string time in new[] { "09:00", "14:00", "18:00" }) {
                     var chip = Chip(time, delegate { SetTime(time); });
+                    chip.FontFamily = Brand.Digits;
                     timeChips.Children.Add(chip); shortcuts.Add(chip);
                 }
                 times.Children.Add(timeChips);
@@ -192,6 +194,7 @@ namespace Dayfold
                         for (int index = 0; index < 48; index++) {
                             string time = (index / 2).ToString("00") + (index % 2 == 0 ? ":00" : ":30");
                             var button = Chip(time, delegate { SetTime(time); popup.IsOpen = false; trigger.Focus(); });
+                            button.FontFamily = Brand.Digits;
                             grid.Children.Add(button);
                         }
                     }
@@ -294,6 +297,7 @@ namespace Dayfold
                     !String.IsNullOrWhiteSpace(draft.RepeatUntil) ? 1 : draft.RepeatCount > 0 ? 2 : 0, UiLang.Pick("结束条件", "End rule"), 109);
                 endRow.Children.Add(end);
                 until = Input(draft.RepeatUntil, UiLang.Pick("重复结束日期", "Repeat end date"));
+                until.FontFamily = Brand.Digits;
                 dateEnd = DatePickerRow(until, UiLang.Pick("选择重复结束日期", "Choose repeat end date"), firstDay, scale);
                 dateEnd.Width = 176;
                 endRow.Children.Add(dateEnd);
@@ -337,6 +341,7 @@ namespace Dayfold
             private static TextBox Numeric(int value, string name, int digits)
             {
                 var field = Input(value.ToString(CultureInfo.InvariantCulture), name);
+                field.FontFamily = Brand.Digits;
                 field.MaxLength = digits; field.Width = digits == 3 ? 55 : 66; field.MinHeight = 30;
                 field.TextAlignment = TextAlignment.Center; field.Margin = new Thickness(0, 1, 6, 1);
                 return field;
@@ -380,7 +385,7 @@ namespace Dayfold
                     string label = UiLang.En ? entry.ToString(sameYear ? "ddd, MMM d" : "ddd, MMM d, yyyy", UiLang.Culture) :
                         entry.ToString(sameYear ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) + " 周" + Days[(int)entry.DayOfWeek];
                     if (due.HasTime) label += entry.ToString(" HH:mm", CultureInfo.InvariantCulture);
-                    var chipText = new TextBlock { Text = label, Foreground = Ink, FontSize = 12 };
+                    var chipText = new TextBlock { Text = label, FontFamily = Brand.Digits, Foreground = Ink, FontSize = 12 };
                     preview.Children.Add(new Border { Background = Brushes.White, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
                         CornerRadius = new CornerRadius(2), Padding = new Thickness(6,3,6,3), Margin = new Thickness(0,0,4,3), Child = chipText });
                 }

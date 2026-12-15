@@ -21,6 +21,13 @@ async function save() {
     await CKHost.flush();
 }
 const day = CKModel.localISO().slice(0,10);
+// Exercise all bundled weights in the signed app without relying on system fonts.
+for (const [family,weights] of [["Space Grotesk",[400,500,600,700]],["Space Mono",[400,700]]]) {
+    for (const weight of weights) {
+        const faces=await document.fonts.load(weight+' 16px "' +family+ '"',"CKYTODO 12:30");
+        expect(faces.length === 1 && faces[0].status === "loaded", family+" "+weight+" not loaded");
+    }
+}
 $('[data-group="view"][data-id="today"]').click();
 await until(() => $(".progress-art")?.naturalWidth>0, "bundled Today notebook artwork");
 expect($(".progress-count strong").textContent==="0" && $(".progress-count b").textContent==="0" &&

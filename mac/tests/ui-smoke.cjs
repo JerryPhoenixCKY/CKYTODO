@@ -10,8 +10,10 @@
     const repo=path.resolve(__dirname,"../.."),dir=fs.mkdtempSync(path.join(os.tmpdir(),"cky-mac-view-"));
     const web=path.join(dir,"web"),profile=path.join(dir,"profile");
     fs.cpSync(path.join(repo,"mac/web"),web,{recursive:true});fs.copyFileSync(path.join(repo,"assets/CKYTODO.png"),path.join(web,"icon.png"));
-    const child=spawn(browser,["--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check",
-        "--disable-background-timer-throttling","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{stdio:"ignore",windowsHide:true});
+    fs.cpSync(path.join(repo,"third_party/fonts"),path.join(web,"fonts"),{recursive:true});
+    const child=spawn(browser,["--headless=new","--disable-gpu","--no-first-run","--no-default-browser-check","--disable-component-update","--disable-background-networking",
+        "--disable-background-timer-throttling","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
+        {stdio:"ignore",windowsHide:true,env:{...process.env,TMP:dir,TEMP:dir,TMPDIR:dir}});
     let xml=null,revision=0,failNext=false, timetable="", failFeed=false;
     const pages=[],exception=[],commands=[];
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -63,12 +65,27 @@
         await until(()=>js("Boolean(window.CKHost?.state)"),"window state "+file);
         return view;
     }
+    async function fontUsed(view,selector,family) {
+        await view.js("document.fonts.ready.then(()=>true)");
+        await view.send("DOM.enable");await view.send("CSS.enable");
+        const {root}=await view.send("DOM.getDocument");
+        const {nodeId}=await view.send("DOM.querySelector",{nodeId:root.nodeId,selector});
+        const {fonts}=await view.send("CSS.getPlatformFontsForNode",{nodeId});
+        assert.ok(fonts.some(f=>f.postScriptName.startsWith(family.replace(" ","")+"-") && f.isCustomFont && f.glyphCount),
+            selector+" should render in the bundled "+family+", got "+JSON.stringify(fonts));
+    }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
         const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
         const act=(name,payload={})=>main.receive({type:"action",name,payload});
         const wait=async fn=>until(()=>main.js(fn),fn);
         const today=await main.js("CKModel.localISO().slice(0,10)");
+        await main.js(`Promise.all(["400","500","600","700"].map(w=>document.fonts.load(w+' 16px "Space Grotesk"',"CKYTODO"))
+            .concat(["400","700"].map(w=>document.fonts.load(w+' 16px "Space Mono"',"12:00")))).then(faces=> {
+                if(faces.some(group=>group.length!==1 || group[0].status!=="loaded"))throw Error("Missing local font");
+                return true;
+            })`);
+        assert.match(await widget.js('getComputedStyle(document.querySelector("#date")).fontFamily'),/^CKYLemi/);
         // Start in Chinese, switch in the open settings panel, then restore the
         // original language. None of this changes a task, list or imported event.
         assert.equal((await main.state()).options.language,"zh");
@@ -77,6 +94,8 @@
             s.lists.push({id:"lang-list",title:"工作",color:"#a882ff"});
         })`);
         const preLanguage=await main.state();
+        await wait('document.querySelector(".row-title")?.textContent.includes("Task")');
+        await fontUsed(main,".row-title","Space Grotesk");
         await main.click('[data-action="settings"]');
         failNext=true;
         await main.click('[data-language="en"]');
@@ -89,6 +108,10 @@
         assert.equal(await main.read(".editor-actions [data-close]"),"Done");
         assert.equal(await main.read("#page h1"),"Today");
         assert.ok((await widget.read("#rows")).includes("今天 <Task>"));
+        await fontUsed(main,"#sheet-title","Space Grotesk");
+        await fontUsed(main,"[data-tab='0']","Space Mono");
+        await fontUsed(widget,".edit b","Space Grotesk");
+        await fontUsed(widget,"#date","Space Mono");
         assert.equal(await main.read('[data-id="lang-list"] .cut'),"工作");
         assert.equal(await main.read('[data-id="study"] .cut'),"Study");
         assert.ok(xml.includes("<Language>en</Language>"));
@@ -114,6 +137,7 @@
         await main.click('.nav-row[data-id="calendar"]');
         await main.click('[data-calendar-view="week"]');
         await wait('document.querySelector(".week-days")?.getAttribute("aria-label")==="Week schedule"');
+        await fontUsed(main,".hour-axis span","Space Mono");
         assert.equal(await main.read(".calendar-actions [data-action=importSchedule]"),"Import");
         await main.click('[data-action="scheduleSources"]');
         assert.equal(await main.read("#sources-title"),"Calendar Sources");
@@ -122,6 +146,7 @@
         await main.click('[data-language="zh"]');
         await wait('document.documentElement.lang==="zh-Hans" && document.querySelector("#sheet-title").textContent==="设置"');
         await until(()=>widget.js('document.querySelector("#hide").textContent==="收起"'),"widget language restored");
+        assert.match(await widget.js('getComputedStyle(document.querySelector("#date")).fontFamily'),/^CKYLemi/);
         await main.click(".editor-actions [data-close]");
         await main.js('CKHost.change(s=>{s.lists=s.lists.filter(l=>l.id!=="lang-list"); s.tasks=[];s.options.calendarView="month";})');
         await act("today");
@@ -479,7 +504,10 @@
             const box=last.getBoundingClientRect(), y=(Math.max(box.top,agenda.getBoundingClientRect().top)+Math.min(box.bottom,footer.top))/2;
             return agenda.clientHeight>44 && footer.bottom<=innerHeight && last.contains(document.elementFromPoint(box.left+4,y));
         })()`),"a task remains reachable above the pinned footer at minimum size");
-        for(const fallback of [false,true]){
+        for(const [language,fallback] of [["zh",false],["en",false],["zh",true]]){
+            await main.js(`CKHost.change(s=>{s.options.language=${JSON.stringify(language)};})`);
+            await until(()=>widget.js(`CKHost.state.options.language==="${language}"`),"widget language for layout");
+            await widget.js("document.fonts.ready.then(()=>true)");
             if(fallback)await widget.js(`(()=>{
                 const style=document.createElement("style");style.id="widget-font-probe";
                 style.textContent=":root, #date { font-family: Arial, sans-serif !important; }";
@@ -544,14 +572,24 @@
         await wait('document.documentElement.lang==="zh-Hans"');
         await main.click(".editor-actions [data-close]");
         assert.equal(exception.join("\n"),"");
-        console.log("PASS: language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
+        console.log("PASS: bundled fonts, language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
     }
     run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
+        // Edge may relaunch under a different PID. Quit this test profile's
+        // browser before removing its temporary font files and user data.
+        const live=pages.filter(p=>p.ws.readyState===WebSocket.OPEN);
+        if(live.length){
+            const closed=Promise.all(live.map(p=>new Promise(resolve=>p.ws.addEventListener("close",resolve,{once:true}))));
+            live[0].send("Browser.close").catch(()=>{});
+            await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
+        }
         for(const p of pages)p.ws.close();
-        child.kill();await delay(450);
+        await delay(450);
+        if(child.exitCode===null && child.signalCode===null)child.kill();
         const target=path.resolve(dir),tempRoot=path.resolve(os.tmpdir());
         if(path.dirname(target)===tempRoot && /^cky-mac-view-[a-zA-Z0-9]+$/.test(path.basename(target))){
-            try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}catch{}
+            try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}
+            catch(e){console.error("Could not remove test profile:",e.message);process.exitCode=1;}
         }
     });
 })();

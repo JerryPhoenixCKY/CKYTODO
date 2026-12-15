@@ -1,2 +1,5 @@
 # Keep the downloadable iCalendar example in its RFC 5545 wire format (CRLF).
 docs/examples/*.ics -text -diff
+third_party/fonts/*.ttf binary
+# Preserve upstream copyright notices and licenses byte for byte.
+third_party/fonts/*-OFL.txt -text -whitespace

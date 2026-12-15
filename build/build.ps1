@@ -14,6 +14,16 @@ try {
     $writer = [Resources.ResourceWriter]::new($resource)
     try {
         $writer.AddResource('brand/icon.png', [IO.File]::OpenRead("$project\assets\CKYTODO.png"), $true)
+        # WPF resolves font families from lowercase resource paths. Include
+        # only the redistributable Latin faces, never the local CJK font.
+        foreach ($family in 'SpaceGrotesk','SpaceMono') {
+            $styles = if ($family -eq 'SpaceGrotesk') { 'Regular','Medium','SemiBold','Bold' } else { 'Regular','Bold' }
+            foreach ($style in $styles) {
+                $file = "$family-$style.ttf"
+                $writer.AddResource('fonts/' + $file.ToLowerInvariant(), [IO.File]::OpenRead("$project\third_party\fonts\$file"), $true)
+            }
+            $writer.AddResource('licenses/' + $family.ToLowerInvariant() + '-ofl.txt', [IO.File]::ReadAllText("$project\third_party\fonts\$family-OFL.txt"))
+        }
         $writer.AddResource('licenses/unicode.txt', [IO.File]::ReadAllText("$project\third_party\Unicode-LICENSE.txt"))
         $writer.Generate()
     } finally { $writer.Dispose() }

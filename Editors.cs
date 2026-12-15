@@ -18,7 +18,7 @@ namespace Dayfold
         internal static readonly Brush Ink = Paint("#30204C"), Purple = Paint(Brand.Accent), Link = Paint("#553383"),
             Canvas = Paint("#F8F5FF"), Lavender = Paint("#F1EAFF"), Selected = Paint("#DCCBFF"),
             Line = Paint("#CFC0E6"), FieldLine = Paint("#A28DBA"), Muted = Paint("#665575"), Error = Paint("#A32D54");
-        internal static readonly FontFamily Mono = Brand.Font;
+        internal static readonly FontFamily Mono = Brand.Mono;
         private static readonly ResourceDictionary Styles = CreateStyles();
 
         internal static Brush Paint(string color)
@@ -612,7 +612,7 @@ namespace Dayfold
                 StackPanel group = new StackPanel { Margin = new Thickness(0, 0, 0, 15) };
                 group.Children.Add(new TextBlock
                 {
-                    Text = label, FontWeight = FontWeights.Bold, FontSize = 13,
+                    Text = label, FontFamily = Brand.Mono, FontWeight = FontWeights.Bold, FontSize = 13,
                     Foreground = Ink, Margin = new Thickness(0, 0, 0, 5)
                 });
                 group.Children.Add(field);

@@ -1,5 +1,5 @@
 :root {
-  font:15px/1.4 CKYLemi,LemiXiangSuTi,-apple-system,"PingFang SC",sans-serif;
+  font:15px/1.4 var(--font-main);
   color:var(--ink); background:transparent;
   --ink:#231c2a; --muted:#625b68; --keyline:#2b2233; --control-line:#63586b;
   --sheet:#fffdf6; --rule:#cfc6cb; --foot:#f5efe8;
@@ -33,12 +33,12 @@ button { appearance:none; cursor:pointer; font:inherit; color:inherit; }
   gap:min(.8rem,3vw); padding:.36rem min(.86rem,4vw) .56rem min(.71rem,3.5vw);
 }
 #date {
-  flex:none; border:0; border-radius:0; padding:0; background:transparent; font:800 min(21vw,clamp(2.9rem,17vw,4.2rem))/1 CKYLemi,LemiXiangSuTi,-apple-system,sans-serif;
+  flex:none; border:0; border-radius:0; padding:0; background:transparent; font:700 min(21vw,clamp(2.9rem,17vw,4.2rem))/1 var(--font-digits);
   font-variant-numeric:tabular-nums; letter-spacing:-.065em;
 }
 #date:hover { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:2px; }
 #date:focus-visible,#dots:focus-visible { outline:2px solid var(--hero-ink); outline-offset:2px; }
-.date-caption { justify-self:start; white-space:nowrap; }
+.date-caption { justify-self:start; white-space:nowrap; font-family:var(--font-digits); }
 .date-caption small,.date-caption b { display:block; }
 #month { font-size:min(.77rem,6.5vw); font-weight:700; line-height:1.35; letter-spacing:.025em; }
 #weekday { font-size:min(1.19rem,9vw); line-height:1.23; }
@@ -56,7 +56,7 @@ section { flex:1 1 auto; min-height:0; overflow-y:auto; }
 .heading { gap:.47rem; min-height:1.4rem; margin:0 .13rem .43rem; }
 h1 { margin:0; font-size:.95rem; line-height:1.25; }
 .heading::after { content:""; flex:1; border-bottom:1px solid var(--control-line); }
-#count { flex:none; order:1; min-width:1.65rem; margin-right:2px; padding:.01rem .22rem; text-align:center; background:var(--sheet); color:var(--ink); border:1.5px solid var(--keyline); box-shadow:2px 2px 0 var(--keyline); font:700 .83rem/1.2 CKYLemi,-apple-system,sans-serif; font-variant-numeric:tabular-nums; }
+#count { flex:none; order:1; min-width:1.65rem; margin-right:2px; padding:.01rem .22rem; text-align:center; background:var(--sheet); color:var(--ink); border:1.5px solid var(--keyline); box-shadow:2px 2px 0 var(--keyline); font:700 .83rem/1.2 var(--font-digits); font-variant-numeric:tabular-nums; }
 .row { position:relative; padding:.36rem .3rem .36rem .78rem; border:1px solid transparent; }
 .row+.row { border-top-color:var(--rule); }
 .row.selected { border-color:var(--control-line); background:var(--selected); }
@@ -76,6 +76,8 @@ h1 { margin:0; font-size:.95rem; line-height:1.25; }
 .edit b,.edit small { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
 .edit b { font-size:.88rem; }
 .edit small { color:var(--muted); font-size:.71rem; }
+.edit small,.priority { font-family:var(--font-mono); }
+.edit small span { font-family:var(--font-digits); }
 .edit .today { color:var(--link); font-weight:700; }
 .edit .late,#error { color:var(--urgent); }
 .edit i { display:inline-block; width:.43rem; height:.43rem; margin:0 .18rem; background:var(--dot); }

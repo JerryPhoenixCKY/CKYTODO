@@ -14,18 +14,25 @@ namespace Dayfold
         static readonly Uri Assets = new Uri("pack://application:,,,/CKYTODO;component/");
         internal static readonly string FontDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CKYTODO", "Fonts");
         static readonly string LocalFont = Path.Combine(FontDirectory, "LemiPixel.ttf");
-        internal static readonly FontFamily Font = LoadFont();
+        // Pack the Latin faces with the executable. A mixed-language line can
+        // then fall back glyph by glyph to the user's optional Chinese font.
+        static readonly string Fallback = LoadFallback();
+        internal static readonly FontFamily Font = new FontFamily(Assets, "./fonts/#Space Grotesk, " + Fallback);
+        internal static readonly FontFamily Mono = new FontFamily(Assets, "./fonts/#Space Mono, ./fonts/#Space Grotesk, " + Fallback);
+        static readonly FontFamily Pixel = new FontFamily(Fallback);
+        internal static FontFamily Digits { get { return UiLang.En ? Mono : Pixel; } }
         static readonly ImageSource AppIcon = LoadIcon();
 
-        static FontFamily LoadFont()
+        static string LoadFallback()
         {
+            const string system = "LemiXiangSuTi, Microsoft YaHei UI, Segoe UI Symbol";
             try {
                 if (File.Exists(LocalFont)) {
                     var directory = new Uri(FontDirectory + Path.DirectorySeparatorChar);
-                    return new FontFamily(directory, "./#LemiXiangSuTi, Microsoft YaHei UI, Segoe UI Symbol");
+                    return directory.AbsoluteUri.Replace(",", "%2C") + "#LemiXiangSuTi, " + system;
                 }
             } catch (Exception error) { Diagnostics.Record("font-load", error); }
-            return new FontFamily("LemiXiangSuTi, Microsoft YaHei UI, Segoe UI Symbol");
+            return system;
         }
 
         internal static void ImportFont(string filename)

@@ -259,7 +259,9 @@
             `<div class="native-actions"><button type="button" data-reset-size>${tr("恢复自动大小","Reset to auto size")}</button></div>`+setting("widgetRows",nums(1,10).map(v=>[v,tr(v+" 项",plural(v,"item"))]))+
             setting("widgetScope",[["all",tr("全部日期","All dates")],["today",tr("仅今天","Today")],["week",tr("接下来 7 天","Next 7 days")]])+setting("widgetImportantOnly")+setting("widgetListDeadlines")+setting("login");
         default:return `<h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events.")}</p><div class="native-actions">`+
-            nativeButton("exportBackup",tr("导出备份","Export Backup"))+nativeButton("exportOffline",tr("导出离线副本","Export Offline Copy"))+nativeButton("importBackup",tr("恢复备份","Restore Backup"))+nativeButton("openData",tr("打开数据目录","Open Data Folder"))+`</div><h3>${tr("本机字体","Local font")}</h3><p class="setting-note">${tr("选择本机已有的乐米像素体 TTF 字体文件。","Choose the Lemi Pixel TTF file on your Mac.")}</p><div class="native-actions">`+nativeButton("importFont",tr("导入乐米像素体","Import Lemi Pixel"))+"</div>";
+            nativeButton("exportBackup",tr("导出备份","Export Backup"))+nativeButton("exportOffline",tr("导出离线副本","Export Offline Copy"))+nativeButton("importBackup",tr("恢复备份","Restore Backup"))+nativeButton("openData",tr("打开数据目录","Open Data Folder"))+
+            `</div><h3>${tr("本机字体","Local fonts")}</h3><p class="setting-note">${tr("英文使用内置的 Space Grotesk 和 Space Mono。中文优先使用乐米像素体。","English uses the bundled Space Grotesk and Space Mono fonts. Chinese uses Lemi Pixel if available.")}</p>
+            <p class="setting-note">${tr("选择本机已有的乐米像素体 TTF 字体文件。","Choose the Lemi Pixel TTF file on your Mac.")}</p><div class="native-actions">`+nativeButton("importFont",tr("导入乐米像素体","Import Lemi Pixel"))+"</div>";
         }
     }
     function drawSettings() {

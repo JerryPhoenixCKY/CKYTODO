@@ -173,7 +173,7 @@ namespace Dayfold
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
                 string choice = values[i], label = labels[i];
-                var button = Btn(Text(label, 13, mode == choice ? Ink : Soft, mode == choice), delegate {
+                var button = Btn(MonoText(label, 13, mode == choice ? Ink : Soft, mode == choice), delegate {
                     if (mode != choice) app.UpdateOptions(o => o.CalendarView = choice);
                 }, label + UiLang.Pick("视图", " view"));
                 button.Width = narrow ? (UiLang.En ? 52 : 23) : (UiLang.En ? 66 : 47); button.Height = narrow ? 24 : 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;
@@ -327,7 +327,9 @@ namespace Dayfold
             var stripe = Surface(row.Color, 2); stripe.Margin = new Thickness(0, 4, 1, 4); grid.Children.Add(stripe);
             var copy = new StackPanel { Margin = new Thickness(8, 5, 3, 5) }; Put(grid, copy, 0, 1);
             string when = row.Event != null ? MeetingTime(row.Event) : row.AllDay ? UiLang.Pick("全天", "All day") : row.Start.ToString("HH:mm");
-            copy.Children.Add(Wrapped(when + "  ·  " + row.Kind, 11, Link, true));
+            var stamp = Wrapped(when + "  ·  " + row.Kind, 11, Link, true);
+            stamp.FontFamily = Brand.Digits;
+            copy.Children.Add(stamp);
             var title = Wrapped(row.Title, 14, row.Done ? Muted : Ink, true); copy.Children.Add(title);
             if (row.Done) title.TextDecorations = TextDecorations.Strikethrough;
             string location = row.Event == null ? (row.Deadline.Task != null && row.Deadline.List != null ? UiLang.ListName(row.Deadline.List) : null) : row.Event.Location;

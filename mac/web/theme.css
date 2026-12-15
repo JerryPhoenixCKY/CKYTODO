@@ -1,4 +1,16 @@
+/* Local faces keep English text consistent offline, including in mixed-language tasks.
+   CJK characters fall through to the imported pixel face or the system CJK font. */
+@font-face { font-family:"Space Grotesk"; font-weight:400; font-display:swap; src:url("fonts/SpaceGrotesk-Regular.ttf") format("truetype"); }
+@font-face { font-family:"Space Grotesk"; font-weight:500; font-display:swap; src:url("fonts/SpaceGrotesk-Medium.ttf") format("truetype"); }
+@font-face { font-family:"Space Grotesk"; font-weight:600; font-display:swap; src:url("fonts/SpaceGrotesk-SemiBold.ttf") format("truetype"); }
+@font-face { font-family:"Space Grotesk"; font-weight:700; font-display:swap; src:url("fonts/SpaceGrotesk-Bold.ttf") format("truetype"); }
+@font-face { font-family:"Space Mono"; font-weight:400; font-display:swap; src:url("fonts/SpaceMono-Regular.ttf") format("truetype"); }
+@font-face { font-family:"Space Mono"; font-weight:700; font-display:swap; src:url("fonts/SpaceMono-Bold.ttf") format("truetype"); }
 :root {
+  --font-pixel:CKYLemi,LemiXiangSuTi,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --font-main:"Space Grotesk",var(--font-pixel);
+  --font-mono:"Space Mono",var(--font-main);
+  --font-digits:var(--font-mono);
   color-scheme:light;
   --ink:#302739; --muted:#655b70; --line:#ddd6e8; --line-soft:#eee9f2; --control-line:#c6bcd2;
   --paper:#f8f6fc; --surface:#fff; --tint:#f1edf6; --hover:#f3eff9;
@@ -8,6 +20,7 @@
   --today:#e0ecd7; --today-ink:#375437; --urgent:#9d3056; --urgent-fill:#fae8ef;
   --radius:8px; --shadow:0 2px 7px #39214e09;
 }
+:root:lang(zh) { --font-digits:var(--font-pixel); }
 @media (prefers-color-scheme:dark) {
   :root {
     color-scheme:dark;

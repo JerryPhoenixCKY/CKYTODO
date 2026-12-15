@@ -124,7 +124,10 @@ namespace Dayfold
             actions.Children.Add(Button(UiLang.Pick("数据文件夹", "Data folder"), Folder));
             group.Children.Add(actions);
             Heading(UiLang.Pick("界面字体", "Interface font"));
-            Detail(UiLang.Pick("可选择本机的乐米像素体 TTF 文件。导入后，从托盘退出并重新打开 CKYTODO 即可使用。未安装乐米像素体时会使用系统字体。", "Choose a local Lemi Pixel TTF file, then quit from the system tray and reopen CKYTODO. The app uses the system font if Lemi Pixel is unavailable."));
+            Detail(UiLang.Pick("英文使用内置的 Space Grotesk 和 Space Mono。中文优先使用乐米像素体，未安装时使用系统字体。",
+                "English uses the bundled Space Grotesk and Space Mono fonts. Chinese uses Lemi Pixel if available, or a system font."));
+            Detail(UiLang.Pick("导入本机的乐米像素体 TTF 文件后，从托盘退出并重新打开 CKYTODO 即可使用。",
+                "After importing a local Lemi Pixel TTF file, quit from the system tray and reopen CKYTODO."));
             var fonts = new WrapPanel();
             fonts.Children.Add(Button(UiLang.Pick("导入乐米像素体", "Import Lemi Pixel"), ImportFont));
             group.Children.Add(fonts);

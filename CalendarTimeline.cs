@@ -212,7 +212,7 @@ namespace Dayfold
 
         static TextBlock CenterText(string value,double font,string color,bool bold = false)
         {
-            var label = Text(value,font,color,bold);
+            var label = Number(value,font,color,bold);
             label.HorizontalAlignment = HorizontalAlignment.Center;
             return label;
         }
@@ -351,7 +351,7 @@ namespace Dayfold
                 string compactTime = TimeSpan.FromMinutes(block.Start).ToString(@"hh\:mm");
                 if (row.Event!=null && row.Event.End>row.Event.Start) compactTime += "–"+(block.End==1440 ? "24:00" : TimeSpan.FromMinutes(block.End).ToString(@"hh\:mm"));
                 if (row.Deadline!=null) compactTime += " · "+row.Kind;
-                copy.Children.Add(Text(weekly ? compactTime : when+"  ·  "+row.Kind,10,Link));
+            copy.Children.Add(Number(weekly ? compactTime : when+"  ·  "+row.Kind,10,Link));
                 if (!String.IsNullOrWhiteSpace(location)) copy.Children.Add(Text(location,11,Soft));
             }
             var grid = Columns(3,-1); grid.ClipToBounds = true;
