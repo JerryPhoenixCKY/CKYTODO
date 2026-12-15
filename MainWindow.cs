@@ -26,25 +26,6 @@ namespace Dayfold
         static readonly Dictionary<string, Brush> BrushesByColor = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, Geometry> Geometries = new Dictionary<string, Geometry>();
         static readonly Style PageScroll = ScrollStyle("#B3A0C1"), SideScroll = ScrollStyle("#826D94");
-        static readonly ControlTemplate ButtonSkin = (ControlTemplate)XamlReader.Parse(
-            @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
-                <Grid>
-                  <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='2'>
-                    <ContentPresenter Margin='{TemplateBinding Padding}' HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}' VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/>
-                  </Border>
-                  <Border x:Name='tint' CornerRadius='2' IsHitTestVisible='False'/>
-                  <Grid x:Name='focus' Visibility='Hidden' IsHitTestVisible='False'>
-                    <Border BorderBrush='White' BorderThickness='1' CornerRadius='2'/>
-                    <Border Margin='1' BorderBrush='#553383' BorderThickness='2' CornerRadius='1'/>
-                  </Grid>
-                </Grid>
-                <ControlTemplate.Triggers>
-                  <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='tint' Property='Background' Value='#21A882FF'/></Trigger>
-                  <Trigger Property='IsPressed' Value='True'><Setter TargetName='tint' Property='Background' Value='#35553383'/></Trigger>
-                  <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='focus' Property='Visibility' Value='Visible'/></Trigger>
-                  <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.58'/></Trigger>
-                </ControlTemplate.Triggers>
-              </ControlTemplate>");
 
         readonly Planner app;
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
@@ -305,7 +286,7 @@ namespace Dayfold
 
         static Button Btn(object content, Action action, string name)
         {
-            var button = new Button { Content = content, Template = ButtonSkin, Background = Brushes.Transparent,
+            var button = new Button { Content = content, Template = ButtonChrome.Inline, Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0), Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = name };
             AutomationProperties.SetName(button, name);
@@ -323,9 +304,9 @@ namespace Dayfold
         static Button ActionButton(string glyph, string label, Action action, bool primary = false)
         {
             var button = Btn(ActionLabel(glyph, label, primary), action, label);
+            button.Template = primary ? ButtonChrome.Primary : ButtonChrome.Command;
             button.Background = B(primary ? Ink : Rail);
-            button.BorderBrush = B(primary ? Ink : ControlLine);
-            button.BorderThickness = new Thickness(1, 1, 1, primary ? 2 : 1); button.Padding = new Thickness(12, 7, 12, 7);
+            button.Padding = new Thickness(11, 6, 11, 6);
             return button;
         }
         static Viewbox Glyph(string key, string color, double size)
@@ -513,10 +494,12 @@ namespace Dayfold
                 var actions = new StackPanel { Margin = new Thickness(3, 9, 3, 0) };
                 actions.Children.Add(Brand.Mark(30));
                 var reveal = Btn(Glyph("all", Lavender, 21), delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("打开导航与清单", "Open navigation and lists"));
+                SideButton(reveal);
                 reveal.Height = 34; reveal.Margin = new Thickness(0, 7, 0, 0); actions.Children.Add(reveal);
                 var label = Text(UiLang.Pick("导航", "Menu"), 11, Lavender, true); label.HorizontalAlignment = HorizontalAlignment.Center;
                 actions.Children.Add(Btn(label, delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("导航", "Menu")));
                 var settings = Btn(Glyph("settings", Lavender, 20), delegate { app.OpenSettings(); }, UiLang.Pick("设置", "Settings")); settings.Height = 40;
+                SideButton(settings);
                 DockPanel.SetDock(settings, Dock.Bottom); sidebar.Children.Add(settings); sidebar.Children.Add(actions); listScroll = null;
                 return;
             }
@@ -540,7 +523,7 @@ namespace Dayfold
             var circle = Dot(Ink, 7);
             circle.HorizontalAlignment = app.State.WidgetVisible ? HorizontalAlignment.Right : HorizontalAlignment.Left; circle.Margin = new Thickness(2); indicator.Child = circle;
             Put(widgetNode, indicator, 0, 2);
-            var toggle = Btn(widgetNode, delegate { app.SetWidget(!app.State.WidgetVisible); }, app.State.WidgetVisible ? UiLang.Pick("隐藏桌面小组件", "Hide desktop widget") : UiLang.Pick("显示桌面小组件", "Show desktop widget")); toggle.Padding = new Thickness(5, 9, 5, 9); bottom.Children.Add(toggle);
+            var toggle = Btn(widgetNode, delegate { app.SetWidget(!app.State.WidgetVisible); }, app.State.WidgetVisible ? UiLang.Pick("隐藏桌面小组件", "Hide desktop widget") : UiLang.Pick("显示桌面小组件", "Show desktop widget")); SideButton(toggle); toggle.Padding = new Thickness(6, 8, 6, 8); bottom.Children.Add(toggle);
             bottom.Children.Add(Nav("settings", UiLang.Pick("设置", "Settings"), false, null, delegate { app.OpenSettings(); }));
             DockPanel.SetDock(bottom, Dock.Bottom); sidebar.Children.Add(bottom);
 
@@ -565,7 +548,9 @@ namespace Dayfold
             menu.Children.Add(Line(new Thickness(6, 16, 6, 13), "#604D72"));
             var listTitle = Columns(-1, 28); listTitle.Margin = new Thickness(0, 0, 0, 5);
             listTitle.Children.Add(SideLabel(UiLang.Pick("我的清单", "My Lists")));
-            Put(listTitle, Btn(Glyph("plus", Lavender, 14), delegate { app.EditList(); }, UiLang.Pick("新建清单  Ctrl+Shift+N", "New List  Ctrl+Shift+N")), 0, 1); menu.Children.Add(listTitle);
+            var addList = Btn(Glyph("plus", Lavender, 14), delegate { app.EditList(); }, UiLang.Pick("新建清单  Ctrl+Shift+N", "New List  Ctrl+Shift+N"));
+            SideButton(addList);
+            Put(listTitle, addList, 0, 1); menu.Children.Add(listTitle);
             Paged(menu, app.State.Lists.Count, UiLang.Pick("清单导航", "My Lists"), 30, delegate(Panel parent, int start, int end) {
                 listSelection.Clear();
                 for (int i = start; i < end; i++) {
@@ -592,9 +577,16 @@ namespace Dayfold
         {
             var line = Surface(color, 0); line.Height = 1; line.Margin = margin; return line;
         }
+        static void SideButton(Button button)
+        {
+            button.Template = ButtonChrome.Navigation;
+            button.Background = B("#402B54");
+            button.BorderBrush = B("#674E80");
+        }
         Button Nav(string glyph, string title, bool current, int? count, Action action, string color = null, Action<Action<bool>> register = null)
         {
-            var btn = Btn(null, action, title); btn.Padding = new Thickness(7, 0, 7, 0); btn.Height = 36;
+            var btn = Btn(null, action, title); btn.Padding = new Thickness(8, 0, 6, 0); btn.Height = 36;
+            SideButton(btn);
             btn.Margin = new Thickness(0, 1, 0, 1);
             bool? painted = null;
             Action<bool> paint = delegate(bool selectedRow) {
@@ -610,9 +602,8 @@ namespace Dayfold
                     var n = Number(count.Value.ToString(), 11, selectedRow ? Link : "#D7CADD", true);
                     var badge = Surface(selectedRow ? "#EBDCFF" : "#513B67", 2); badge.Padding = new Thickness(6, 1, 6, 1); badge.Child = n; badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
                 }
-                btn.Content = node; btn.Background = selectedRow ? B(Violet) : Brushes.Transparent;
-                btn.BorderBrush = selectedRow ? B("#EDDFFF") : Brushes.Transparent;
-                btn.BorderThickness = new Thickness(3, 1, 1, 1);
+                btn.Content = node; btn.Background = selectedRow ? B(Violet) : B("#402B54");
+                btn.BorderBrush = B(selectedRow ? "#E5D5FF" : "#674E80");
             };
             paint(current); if (register != null) register(paint); return btn;
         }
@@ -774,8 +765,12 @@ namespace Dayfold
             Action update = null;
             var prev = Btn(Glyph("left", navigation ? White : Ink, 14), delegate { current--; update(); }, key + UiLang.Pick("上一页", " · Previous page"));
             var next = Btn(Glyph("right", navigation ? White : Ink, 14), delegate { current++; update(); }, key + UiLang.Pick("下一页", " · Next page"));
+            foreach (var b in new[] { prev, next }) {
+                if (navigation) SideButton(b);
+                else { b.Template = ButtonChrome.Small; b.Background = B(White); }
+                b.Height = 26;
+            }
             bar.Children.Add(prev); Put(bar, next, 0, 2);
-            foreach (var b in new[] { prev, next }) { b.Background = B(navigation ? "#513866" : White); b.BorderBrush = B(navigation ? "#A893B7" : Rule); b.BorderThickness = new Thickness(1); b.Height = 26; }
             update = delegate {
                 current = Math.Max(0, Math.Min(current, pages - 1));
                 if (navigation) listPage = current; else pageNumbers[key] = current;
@@ -800,10 +795,12 @@ namespace Dayfold
             var row = Columns(28, -1, 30); row.Margin = new Thickness(9, dense ? 1 : 4, 7, dense ? 1 : 4);
             if (entry.Task != null)
             {
-                var check = Surface(entry.Done ? Violet : White, 2, entry.Done ? Link : ControlLine, new Thickness(1.5));
-                check.Width = check.Height = 18; check.HorizontalAlignment = HorizontalAlignment.Center;
-                if (entry.Done) check.Child = Glyph("check", Ink, 14);
-                row.Children.Add(Btn(check, delegate { app.ToggleTask(entry.Task.Id); }, entry.Done ? UiLang.Pick("重新打开 ", "Reopen ") + entry.Title : UiLang.Pick("完成 ", "Complete ") + entry.Title));
+                var check = Btn(entry.Done ? Glyph("check", Ink, 14) : null, delegate { app.ToggleTask(entry.Task.Id); },
+                    entry.Done ? UiLang.Pick("重新打开 ", "Reopen ") + entry.Title : UiLang.Pick("完成 ", "Complete ") + entry.Title);
+                check.Template = ButtonChrome.Check;
+                check.Background = B(entry.Done ? Violet : White);
+                check.HorizontalContentAlignment = HorizontalAlignment.Center;
+                row.Children.Add(check);
             }
             else row.Children.Add(Glyph("list", entry.Color, 18));
             var details = new StackPanel { Margin = new Thickness(4, dense ? 2 : 5, 2, dense ? 2 : 5) };
@@ -829,7 +826,7 @@ namespace Dayfold
             if (entry.Task != null)
             {
                 var star = Btn(Glyph("important", entry.Task.Priority == 0 ? "#83758D" : Link, 16), delegate { app.ToggleImportant(entry.Task.Id); }, entry.Task.Priority == 0 ? UiLang.Pick("标为重要", "Mark as important") : UiLang.Pick("取消重要标记", "Remove importance"));
-                star.Width = star.Height = 27; if (entry.Task.Priority > 0) { star.Background = B(Lavender); star.BorderBrush = B(Violet); star.BorderThickness = new Thickness(1); } Put(row, star, 0, 2);
+                star.Width = star.Height = 27; star.Template = ButtonChrome.Tiny; star.Background = B(entry.Task.Priority > 0 ? Lavender : CardPaper); Put(row, star, 0, 2);
             }
             return row;
         }
@@ -858,7 +855,7 @@ namespace Dayfold
             var dates = new StackPanel(); card.Child = dates; contents.Children.Add(ShadowBox(card, 2));
             var monthBar = MonthBar(true); monthBar.Margin = new Thickness(3, 0, 1, 6); dates.Children.Add(monthBar);
             dates.Children.Add(MonthGrid(true));
-            var open = Btn(Text(UiLang.Pick("查看完整日历  →", "Open calendar  →"), 12, Link, true), delegate { Go("calendar"); }, UiLang.Pick("查看完整日历", "Open calendar")); open.Margin = new Thickness(0, 8, 0, 0); open.Padding = new Thickness(4, 5, 4, 5); open.HorizontalAlignment = HorizontalAlignment.Left; contents.Children.Add(open);
+            var open = Btn(Text(UiLang.Pick("查看完整日历  →", "Open calendar  →"), 12, Link, true), delegate { Go("calendar"); }, UiLang.Pick("查看完整日历", "Open calendar")); open.Template = ButtonChrome.Small; open.Background = B(Lavender); open.Margin = new Thickness(0, 8, 0, 0); open.Padding = new Thickness(8, 5, 8, 5); open.HorizontalAlignment = HorizontalAlignment.Left; contents.Children.Add(open);
             var nextHeading = SectionHeading(UiLang.Pick("即将截止", "Upcoming")); nextHeading.Margin = new Thickness(0, 18, 0, 4); contents.Children.Add(nextHeading);
             var next = upcomingPreview;
             if (next.Count == 0) { var note = Text(UiLang.Pick("暂无即将截止的事项", "No upcoming deadlines"), 12, Soft); note.Margin = new Thickness(0, 12, 0, 4); contents.Children.Add(note); }
@@ -878,10 +875,10 @@ namespace Dayfold
             if (mini) bar.Children.Add(Text(period, 13, Ink, true)); else bar.Children.Add(JumpDateHeading(period, 20));
             var prev = Btn(Glyph("left", Soft, 14), delegate { ChangeMonth(-1); }, UiLang.Pick("上个月", "Previous month")); prev.Height = mini ? 25 : 30; Put(bar, prev, 0, 1);
             var next = Btn(Glyph("right", Soft, 14), delegate { ChangeMonth(1); }, UiLang.Pick("下个月", "Next month")); Put(bar, next, 0, 2);
-            foreach (var b in new[] { prev, next }) { b.BorderBrush = B(ControlLine); b.BorderThickness = new Thickness(1); b.Background = B(White); b.Margin = new Thickness(1, 1, 1, 1); }
+            foreach (var b in new[] { prev, next }) { b.Template = ButtonChrome.Tiny; b.Background = B(White); b.Margin = new Thickness(1, 1, 1, 1); }
             if (!mini)
             {
-                var today = Btn(Text(UiLang.Pick("今天", "Today"), 12, Link, true), delegate { SelectDate(DateTime.Today); }, UiLang.Pick("回到今天", "Go to today")); today.Background = B(Lavender); today.BorderBrush = B(ControlLine); today.BorderThickness = new Thickness(1); today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Margin = new Thickness(5, 1, 0, 1); Put(bar, today, 0, 3);
+                var today = Btn(Text(UiLang.Pick("今天", "Today"), 12, Link, true), delegate { SelectDate(DateTime.Today); }, UiLang.Pick("回到今天", "Go to today")); today.Background = B(Lavender); today.Template = ButtonChrome.Small; today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Margin = new Thickness(5, 1, 0, 1); Put(bar, today, 0, 3);
             }
             return bar;
         }

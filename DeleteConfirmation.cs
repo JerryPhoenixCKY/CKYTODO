@@ -4,7 +4,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 
 namespace Dayfold
 {
@@ -24,13 +23,11 @@ namespace Dayfold
             var panel = new Grid { MaxWidth = 394, Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Center };
             Children.Add(panel);
             var shadow = new Border {
-                Background = Brushes.White, CornerRadius = new CornerRadius(4), IsHitTestVisible = false,
-                Effect = new DropShadowEffect { BlurRadius = 5, ShadowDepth = 4, Opacity = .32,
-                    Color = Color.FromRgb(52, 38, 70) }
+                Background = DialogTheme.Ink, Margin = new Thickness(5,5,0,0), IsHitTestVisible = false
             };
             panel.Children.Add(shadow);
-            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Link,
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Ink,
+                BorderThickness = new Thickness(2), Margin = new Thickness(0,0,5,5) };
             AutomationProperties.SetAutomationId(surface, "EditorDeletePrompt");
             panel.Children.Add(surface);
             var layout = new Grid();
@@ -92,7 +89,7 @@ namespace Dayfold
             cancel.Click += delegate { finish(false); };
             confirm.Click += delegate { finish(true); };
             actions.Children.Add(cancel); actions.Children.Add(confirm);
-            var footer = new Border { Background = DialogTheme.Lavender, CornerRadius = new CornerRadius(0,0,3,3),
+            var footer = new Border { Background = DialogTheme.Lavender,
                 BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
             Grid.SetRow(footer, 2); layout.Children.Add(footer);
 

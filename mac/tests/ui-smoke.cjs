@@ -74,6 +74,47 @@
         assert.ok(fonts.some(f=>f.postScriptName.startsWith(family.replace(" ","")+"-") && f.isCustomFont && f.glyphCount),
             selector+" should render in the bundled "+family+", got "+JSON.stringify(fonts));
     }
+    async function pressFeedback(view,selector,scheme) {
+        await view.send("Page.bringToFront");
+        const media=value=>view.send("Emulation.setEmulatedMedia",{features:[
+            {name:"prefers-color-scheme",value:scheme},{name:"prefers-reduced-motion",value}
+        ]});
+        const mouse=(type,point={x:1,y:1})=>view.send("Input.dispatchMouseEvent",{
+            type,...point,...(type==="mouseMoved"?{}:{button:"left",clickCount:1})
+        });
+        const button="document.querySelector("+JSON.stringify(selector)+")";
+        async function sample(){
+            await until(()=>view.js(button+".getAnimations({subtree:true}).length===0"),"button settles "+selector);
+            return view.js(`(el=>{
+                const css=getComputedStyle(el),r=el.getBoundingClientRect();
+                return {x:r.left,y:r.top,right:r.right,bottom:r.bottom,bg:css.backgroundColor,shadow:css.boxShadow,
+                    duration:parseFloat(css.transitionDuration),hover:el.matches(":hover"),pressed:el.matches(":active"),
+                    layout:[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight,el.parentElement.offsetHeight]};
+            })(${button})`);
+        }
+        await mouse("mouseMoved");await media("no-preference");
+        await view.js("document.fonts.ready.then(()=>true)");
+        const rest=await sample();
+        // The right/bottom edges retreat during lift. The opposite corner
+        // retreats when pressed. Neither movement may unseat the pointer.
+        const end={x:Math.floor(rest.right)-.5,y:Math.floor(rest.bottom)-.5};
+        const start={x:Math.ceil(rest.x)+.5,y:Math.ceil(rest.y)+.5};
+        await mouse("mouseMoved",end);
+        const up=await sample();
+        assert.ok(up.hover && up.x<rest.x && up.y<rest.y && up.duration>0,selector+" lifts");
+        assert.notEqual(up.bg,rest.bg);assert.notEqual(up.shadow,rest.shadow);assert.deepEqual(up.layout,rest.layout);
+        await mouse("mouseMoved",start);await mouse("mousePressed",start);
+        const down=await sample();
+        assert.ok(down.hover && down.pressed && down.x>rest.x && down.y>rest.y,selector+" presses");
+        assert.notEqual(down.shadow,up.shadow);assert.deepEqual(down.layout,rest.layout);
+        await mouse("mouseMoved");await mouse("mouseReleased");
+        assert.deepEqual(await sample(),rest);
+        await media("reduce");await mouse("mouseMoved",end);
+        const reduced=await sample();
+        assert.ok(reduced.hover && !reduced.duration && reduced.x===rest.x && reduced.y===rest.y);
+        assert.notEqual(reduced.bg,rest.bg);
+        await mouse("mouseMoved");await view.send("Emulation.setEmulatedMedia",{features:[]});
+    }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
         const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
@@ -86,6 +127,8 @@
                 return true;
             })`);
         assert.match(await widget.js('getComputedStyle(document.querySelector("#date")).fontFamily'),/^CKYLemi/);
+        await pressFeedback(main,".toolbar .primary","light");
+        await pressFeedback(widget,"#add","dark");
         // Start in Chinese, switch in the open settings panel, then restore the
         // original language. None of this changes a task, list or imported event.
         assert.equal((await main.state()).options.language,"zh");
@@ -572,7 +615,7 @@
         await wait('document.documentElement.lang==="zh-Hans"');
         await main.click(".editor-actions [data-close]");
         assert.equal(exception.join("\n"),"");
-        console.log("PASS: bundled fonts, language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
+        console.log("PASS: pointer edges, press feedback, reduced motion, bundled fonts, language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
     }
     run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
         // Edge may relaunch under a different PID. Quit this test profile's

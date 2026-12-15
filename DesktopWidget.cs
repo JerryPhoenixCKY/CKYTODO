@@ -512,7 +512,8 @@ namespace Dayfold
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
             }, Ink, true);
-            add.FontSize = 18;
+            add.Template = ButtonChrome.Tiny;
+            add.FontSize = 16;
             add.FontWeight = FontWeights.Bold;
             add.Background = Paper;
             add.BorderBrush = Ink; add.BorderThickness = new Thickness(1.5);
@@ -659,18 +660,12 @@ namespace Dayfold
 
         static ControlTemplate MakeCalendarLinkTemplate()
         {
-            var face = new FrameworkElementFactory(typeof(Border), "DateSurface");
-            face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-            face.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-            var template = new ControlTemplate(typeof(Button)) { VisualTree = face };
-            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, Paint("#25211A29"), "DateSurface"));
-            template.Triggers.Add(hover);
+            var template = ButtonChrome.Flat("#211A29");
             var cellHover = new MultiTrigger();
             cellHover.Conditions.Add(new Condition(UIElement.IsMouseOverProperty, true));
             cellHover.Conditions.Add(new Condition(ContentControl.ContentProperty, null));
-            cellHover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "DateSurface"));
-            cellHover.Setters.Add(new Setter(Border.BorderBrushProperty, Link, "DateSurface"));
+            cellHover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Face"));
+            cellHover.Setters.Add(new Setter(Border.BorderBrushProperty, Link, "Face"));
             template.Triggers.Add(cellHover);
             return template;
         }
@@ -678,6 +673,8 @@ namespace Dayfold
         Button CalendarLink(string id, string tip, DateTime? day)
         {
             var link = new Button { Template = CalendarLinkTemplate, Cursor = Cursors.Hand,
+                Background = Brushes.Transparent, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
                 ToolTip = tip, Focusable = false, IsTabStop = false };
             AutomationProperties.SetAutomationId(link, id);
             AutomationProperties.SetName(link, tip);
@@ -710,8 +707,9 @@ namespace Dayfold
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
-            }, Link);
-            add.Padding = new Thickness(0, 2, 4, 2);
+            }, Link, true);
+            add.Background = Lavender;
+            add.Padding = new Thickness(6, 3, 6, 3);
             add.FontSize = 11;
             add.FontWeight = FontWeights.SemiBold;
             add.HorizontalAlignment = HorizontalAlignment.Left;
@@ -760,16 +758,14 @@ namespace Dayfold
                 Margin = new Thickness(0, 1, 0, 1) };
             AutomationProperties.SetAutomationId(face, "WidgetAgendaRow");
             AutomationProperties.SetName(face, entry.Title);
-            var mark = new Border { Width = 16, Height = 16, BorderThickness = new Thickness(1.5),
-                Background = entry.IsList ? Lilac : White, BorderBrush = entry.IsList ? Link : FieldLine };
-            if (entry.IsList)
-                mark.Child = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
             var toggle = ActionButton("", entry.IsList ? UiLang.Pick("编辑清单", "Edit list") : UiLang.Pick("完成任务", "Complete task"), delegate
             {
                 if (entry.IsList) OpenEntry(entry, face);
                 else app.ToggleTask(entry.Id);
             }, Ink);
-            toggle.Content = mark;
+            toggle.Template = ButtonChrome.WidgetCheck;
+            toggle.Background = entry.IsList ? Lilac : White;
+            if (entry.IsList) toggle.Content = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
             AutomationProperties.SetName(toggle, (entry.IsList ? UiLang.Pick("编辑清单 ", "Edit list ") : UiLang.Pick("完成任务 ", "Complete task ")) + entry.Title);
             toggle.Width = 25;
             toggle.Padding = new Thickness(0);
@@ -893,42 +889,7 @@ namespace Dayfold
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(7, 2, 7, 2),
                 Cursor = Cursors.Hand, Focusable = false, IsTabStop = false };
             AutomationProperties.SetName(button, tip);
-            var chrome = new FrameworkElementFactory(typeof(Border));
-            chrome.Name = "ButtonSurface";
-            chrome.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            chrome.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding("BorderThickness")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            chrome.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetBinding(FrameworkElement.MarginProperty, new System.Windows.Data.Binding("Padding")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            presenter.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new System.Windows.Data.Binding("HorizontalContentAlignment")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            chrome.AppendChild(presenter);
-            var template = new ControlTemplate(typeof(Button));
-            if (raised)
-            {
-                var layers = new FrameworkElementFactory(typeof(Grid));
-                var shadow = new FrameworkElementFactory(typeof(Border));
-                shadow.SetValue(Border.BackgroundProperty, Ink);
-                shadow.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 2, 0, 0));
-                layers.AppendChild(shadow);
-                chrome.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 2, 2));
-                layers.AppendChild(chrome);
-                template.VisualTree = layers;
-            }
-            else template.VisualTree = chrome;
-            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, SelectedFill, "ButtonSurface"));
-            template.Triggers.Add(hover);
-            var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
-            pressed.Setters.Add(new Setter(Border.BackgroundProperty, Purple, "ButtonSurface"));
-            if (raised) pressed.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(2, 2, 0, 0), "ButtonSurface"));
-            template.Triggers.Add(pressed);
-            button.Template = template;
+            button.Template = raised ? ButtonChrome.Small : ButtonChrome.Inline;
             button.Click += delegate { action(); };
             return button;
         }

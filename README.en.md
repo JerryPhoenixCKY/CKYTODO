@@ -104,6 +104,10 @@ The main window and desktop widget pair violet headers with ink outlines and off
 
 Date, time and repeat controls use squared edges. Monospaced digits align times in English, while the Chinese interface keeps its pixel styling. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
+A solid shadow sits below and to the right of each raised button. Hover to lift the face, press to push it down and release to let it rise again. The original click target stays in place. Calendar cells respond with color so you can scan across dates without moving the grid. Buttons still change color when your system reduces motion.
+
+![The pointer hovers over Import, moves to Sources, presses it and moves away.](docs/screenshots/buttons.gif)
+
 A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
 ![The Today view shows one of four tasks complete and a progress bar at 25 percent.](docs/screenshots/today-en.png)
@@ -173,6 +177,7 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.13.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.13.0) | Create an independent task from an event occurrence. Week and Day views mark the current time, and Today scrolls to it. |
 | Dec 15, 2026 | [v1.14.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.0) | Added instant switching between English and Simplified Chinese on Windows and Mac, including the desktop widget, calendar, editors, menus and reminders. |
 | Dec 15, 2026 | [v1.14.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.1) | Bundled Space Grotesk and Space Mono for offline use in the main window and desktop widget on Windows and Mac. |
+| Dec 15, 2026 | [v1.15.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.0) | Added hard shadows and hover and press feedback to buttons in the main window, editors and widget. Motion follows the system preference. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 

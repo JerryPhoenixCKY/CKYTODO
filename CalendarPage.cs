@@ -162,13 +162,12 @@ namespace Dayfold
             Put(title, actions, 0, 1);
             var tools = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 14, 0, compact ? 7 : 15) };
             if (!narrow) panel.Children.Add(tools);
-            var selector = Surface(CardPaper, 1, Ink, new Thickness(1)); selector.Padding = new Thickness(2);
-            var modes = new StackPanel { Orientation = Orientation.Horizontal }; selector.Child = modes;
+            var modes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (narrow) {
-                selector.Margin = new Thickness(6,0,0,0); selector.VerticalAlignment = VerticalAlignment.Center;
-                headline.Children.Add(selector); title.Margin = new Thickness(0,0,0,5);
+                modes.Margin = new Thickness(6,0,0,0);
+                headline.Children.Add(modes); title.Margin = new Thickness(0,0,0,5);
                 foreach (Button action in actions.Children) action.Padding = new Thickness(5,5,5,5);
-            } else tools.Children.Add(selector);
+            } else tools.Children.Add(modes);
             var labels = UiLang.En ? new[] { "Month", "Week", "Day" } : new[] { "月", "周", "日" };
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
@@ -177,9 +176,9 @@ namespace Dayfold
                     if (mode != choice) app.UpdateOptions(o => o.CalendarView = choice);
                 }, label + UiLang.Pick("视图", " view"));
                 button.Width = narrow ? (UiLang.En ? 52 : 23) : (UiLang.En ? 66 : 47); button.Height = narrow ? 24 : 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;
-                button.Background = mode == choice ? B(Violet) : Brushes.Transparent;
-                button.BorderBrush = mode == choice ? B(Link) : Brushes.Transparent;
-                button.BorderThickness = new Thickness(1);
+                button.Template = narrow ? ButtonChrome.Tiny : ButtonChrome.Small;
+                if (i > 0) button.Margin = new Thickness(narrow ? 3 : 5, 0, 0, 0);
+                button.Background = mode == choice ? B(Violet) : B(CardPaper);
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, mode == choice ? UiLang.Pick("已选择", "Selected") : "");
                 modes.Children.Add(button);
             }
@@ -268,7 +267,7 @@ namespace Dayfold
                 var button = Btn(Glyph(i == 0 ? "left" : "right", Ink, 14), delegate { SelectDate(OffsetDay(selected, step)); },
                     UiLang.En ? (i == 0 ? "Previous " : "Next ") + (weekly ? "week" : "day") :
                         (i == 0 ? "上" : "下") + (weekly ? "一周" : "一天"));
-                button.Height = 30; button.Background = B(White); button.BorderBrush = B(ControlLine); button.BorderThickness = new Thickness(1);
+                button.Height = 30; button.Background = B(White); button.Template = ButtonChrome.Small;
                 button.IsEnabled = OffsetDay(selected, step) != selected; button.Margin = new Thickness(1, 0, 1, 0); Put(bar, button, 0, i + 1);
             }
             var today = Btn(Text(UiLang.Pick("今天", "Today"), 12, Ink, true), delegate {
@@ -277,7 +276,7 @@ namespace Dayfold
             }, UiLang.Pick("回到今天", "Go to today"));
             today.ToolTip = UiLang.Pick("回到今天并定位到当前时间", "Go to today and scroll to the current time");
             today.HorizontalContentAlignment = HorizontalAlignment.Center; today.Background = B(Lavender); today.Height = 29;
-            today.BorderBrush = B(ControlLine); today.BorderThickness = new Thickness(1);
+            today.Template = ButtonChrome.Small;
             today.Margin = new Thickness(4, 0, 0, 0); Put(bar, today, 0, 3);
             return bar;
         }
@@ -291,7 +290,7 @@ namespace Dayfold
             title.Children.Add(Text(Weekday(day), 13, Soft));
             var add = compact ? ActionButton("plus", UiLang.Pick("当天任务", "Add Task"), delegate { app.EditTask(null, null, day); }) :
                 Btn(Glyph("plus", Link, 15), delegate { app.EditTask(null, null, day); }, UiLang.Pick("在这一天添加任务", "Add a task for this day"));
-            if (!compact) { add.Width = add.Height = 30; add.Background = B(Lavender); }
+            if (!compact) { add.Width = add.Height = 30; add.Background = B(Lavender); add.Template = ButtonChrome.Small; }
             Put(heading, add, 0, 1); agendaHeading = heading;
             if (rows.Count == 0) {
                 var empty = Text(UiLang.Pick("当天没有安排", "Nothing scheduled for this day"), 13, Soft); empty.Margin = new Thickness(0, 2, 0, 8); parent.Children.Add(empty);
@@ -336,7 +335,7 @@ namespace Dayfold
             if (!String.IsNullOrWhiteSpace(location)) copy.Children.Add(Wrapped(location, 12, Soft));
             var button = Btn(grid, delegate { if (select != null) select(row); else OpenCalendarItem(row); },
                 (row.Event == null ? UiLang.Pick("编辑 ", "Edit ") : UiLang.Pick("查看日程 ", "View event ")) + row.Title);
-            button.Background = B(CardPaper); button.BorderBrush = B(ControlLine); button.BorderThickness = new Thickness(1, 1, 2, 2);
+            button.Background = B(CardPaper); button.Template = ButtonChrome.Small;
             button.Padding = new Thickness(8, 3, 7, 3); button.Margin = new Thickness(0, 1, 1, 6);
             if (select == null) AddCompleteAction(button,row); return button;
         }

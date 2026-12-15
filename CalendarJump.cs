@@ -33,7 +33,9 @@ namespace Dayfold
             Button anchor = null;
             anchor = Btn(face, delegate { OpenDateJump(anchor); }, UiLang.Pick("跳转到日期", "Jump to date"));
             anchor.HorizontalAlignment = HorizontalAlignment.Left;
-            anchor.Padding = new Thickness(4, 3, 4, 3);
+            anchor.Template = ButtonChrome.Small;
+            anchor.Background = B(CardPaper);
+            anchor.Padding = new Thickness(7, 3, 4, 3);
             anchor.ToolTip = UiLang.Pick("跳转到日期", "Jump to date");
             dateJumpHeading = anchor;
             return anchor;
@@ -78,7 +80,7 @@ namespace Dayfold
             };
             var go = Btn(Text(UiLang.Pick("前往", "Go"), 13, Ink, true), submit, UiLang.Pick("前往目标日期", "Go to date"));
             go.Margin = new Thickness(6, 0, 0, 0); go.Padding = new Thickness(10, 4, 10, 4); go.Background = B(Violet);
-            go.BorderBrush = B(Link); go.BorderThickness = new Thickness(1);
+            go.Template = ButtonChrome.Small;
             Put(row, go, 0, 1);
 
             var calendar = new System.Windows.Controls.Calendar { DisplayDate = selected, SelectedDate = selected,

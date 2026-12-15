@@ -32,7 +32,6 @@ namespace Dayfold
                 var tab = (Button)sections.Children[i];
                 tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
                 tab.Foreground = i == selected ? DialogTheme.Ink : DialogTheme.Link;
-                tab.BorderBrush = i == selected ? DialogTheme.Link : DialogTheme.Line;
                 tab.FontWeight = i == selected ? FontWeights.Bold : FontWeights.Normal;
                 AutomationProperties.SetItemStatus(tab, i == selected ? UiLang.Pick("当前页", "Current page") : "");
             }
