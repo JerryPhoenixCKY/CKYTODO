@@ -39,6 +39,7 @@ namespace Dayfold
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
             Background = DialogTheme.Canvas; Foreground = DialogTheme.Ink; UseLayoutRounding = true;
             FontFamily = Brand.Font;
+            FontWeight = Brand.BodyWeight;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             FontSize = 14;
             var layout = new DockPanel { Background = DialogTheme.Canvas };

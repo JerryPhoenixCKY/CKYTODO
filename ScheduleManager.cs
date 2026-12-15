@@ -65,7 +65,7 @@ namespace Dayfold
         {
             var dialog = new Window {
                 Owner = this, Title = title + " · CKYTODO", WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                FontFamily = Brand.Font, Background = B(Paper), ShowInTaskbar = false, UseLayoutRounding = true,
+                FontFamily = Brand.Font, FontWeight = Brand.BodyWeight, Background = B(Paper), ShowInTaskbar = false, UseLayoutRounding = true,
                 Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name)
             };
             var area = WindowWorkArea.For(dialog);

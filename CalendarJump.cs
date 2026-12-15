@@ -59,7 +59,7 @@ namespace Dayfold
             var input = new TextBox { Text = selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 4, 6, 4),
                 Style = DialogTheme.Style("Input"),
-                FontFamily = Brand.Font, Foreground = B(Ink), Background = B(White), BorderBrush = B(ControlLine) };
+                FontFamily = Brand.Font, FontWeight = Brand.BodyWeight, Foreground = B(Ink), Background = B(White), BorderBrush = B(ControlLine) };
             AutomationProperties.SetName(input, UiLang.Pick("目标日期，年-月-日", "Go to date, YYYY-MM-DD"));
             input.ToolTip = UiLang.Pick("年-月-日", "YYYY-MM-DD");
             row.Children.Add(input);

@@ -23,8 +23,8 @@ namespace Dayfold
                     if (args.OriginalSource != window || SystemParameters.HighContrast) return;
                     var handle = new WindowInteropHelper(window).Handle;
                     if (handle == IntPtr.Zero) return;
-                    int background = ColorTranslator.ToWin32(Color.FromArgb(52, 39, 71));
-                    int foreground = ColorTranslator.ToWin32(Color.FromArgb(248, 246, 252));
+                    int background = ColorTranslator.ToWin32(ColorTranslator.FromHtml(Brand.Sidebar));
+                    int foreground = ColorTranslator.ToWin32(Color.White);
                     DwmSetWindowAttribute(handle, CaptionColor, ref background, sizeof(int));
                     DwmSetWindowAttribute(handle, CaptionTextColor, ref foreground, sizeof(int));
                 }));

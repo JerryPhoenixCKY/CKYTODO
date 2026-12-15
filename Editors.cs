@@ -15,9 +15,9 @@ namespace Dayfold
 {
     internal static class DialogTheme
     {
-        internal static readonly Brush Ink = Paint("#30204C"), Purple = Paint(Brand.Accent), Link = Paint("#553383"),
-            Canvas = Paint("#F8F5FF"), Lavender = Paint("#F1EAFF"), Selected = Paint("#DCCBFF"),
-            Line = Paint("#CFC0E6"), FieldLine = Paint("#A28DBA"), Muted = Paint("#665575"), Error = Paint("#A32D54");
+        internal static readonly Brush Ink = Paint(Brand.Ink), Purple = Paint(Brand.Accent), Link = Paint(Brand.Link),
+            Canvas = Paint(Brand.Paper), Lavender = Paint("#F2EBFF"), Selected = Paint("#DDCBFF"),
+            Line = Paint("#D0BCF4"), FieldLine = Paint("#9E80CC"), Muted = Paint("#654C84"), Error = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Mono;
         private static readonly ResourceDictionary Styles = CreateStyles();
 
@@ -39,6 +39,7 @@ namespace Dayfold
                 var basis = (Style)parsed[key];
                 var themed = new Style(basis.TargetType, basis);
                 themed.Setters.Add(new Setter(Control.FontFamilyProperty, Brand.Font));
+                themed.Setters.Add(new Setter(Control.FontWeightProperty, Brand.BodyWeight));
                 if (key == "Choice" || key == "StepCheck" || key == "Setting" || key == "Swatch")
                     ButtonChrome.StyleField(themed, key == "Choice");
                 result.Add(key, themed);
@@ -486,7 +487,7 @@ namespace Dayfold
                     MinWidth = Math.Min(370, maxWidth), MinHeight = Math.Min(330, maxHeight),
                     WindowStartupLocation = useOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                     ShowInTaskbar = !useOwner, ResizeMode = ResizeMode.CanResize, Background = Paper, Foreground = Ink,
-                    FontFamily = Brand.Font, FontSize = 13,
+                    FontFamily = Brand.Font, FontWeight = Brand.BodyWeight, FontSize = 13,
                     Language = XmlLanguage.GetLanguage(UiLang.Culture.Name), UseLayoutRounding = true
                 };
                 TextOptions.SetTextFormattingMode(Window, TextFormattingMode.Display);

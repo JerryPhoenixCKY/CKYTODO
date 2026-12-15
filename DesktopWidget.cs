@@ -23,9 +23,9 @@ namespace Dayfold
     {
         const int CardWidth = 326;
         const int FrameCorner = 1;
-        static readonly Brush Ink = Paint("#211A29"), Quiet = Paint("#615869"), Paper = Paint("#FFFCF5"),
-            Purple = Paint(Brand.Accent), Link = Paint("#493068"), Lavender = Paint("#EEE5FF"), SelectedFill = Paint("#E9DCFF"),
-            White = Brushes.White, Rule = Paint("#CBC3CA"), FieldLine = Paint("#6F6379"), Lilac = Paint("#D6BFFF"),
+        static readonly Brush Ink = Paint("#241539"), Quiet = Paint("#624985"), Paper = Paint("#FFFEF9"),
+            Purple = Paint(Brand.Accent), Link = Paint(Brand.Link), Lavender = Paint("#EFE6FF"), SelectedFill = Paint("#E7D7FF"),
+            White = Brushes.White, Rule = Paint("#D6C6F4"), FieldLine = Paint("#73589A"), Lilac = Paint("#D2B8FF"),
             DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         readonly Planner app;
@@ -412,7 +412,7 @@ namespace Dayfold
                     {
                         pair.Key.Text = Deadline(entry, now);
                         pair.Key.Foreground = late ? Overdue : Link;
-                        pair.Key.FontWeight = late ? FontWeights.Bold : FontWeights.Normal;
+                        pair.Key.FontWeight = late ? FontWeights.Bold : Brand.MonoWeight;
                     }
                     if (!late && entry.Due.Value < nextDeadline) nextDeadline = entry.Due.Value;
                 }
@@ -778,7 +778,7 @@ namespace Dayfold
                 : UiLang.Pick("无截止日期", "No due date");
             string detail = fullDate + " · " + entry.Category;
             double textScale = TextScale.Factor(app.State.Options.FontScalePercent);
-            var tooltipText = Label(entry.Title + "\n" + detail, 13 * textScale, Ink, FontWeights.Normal);
+            var tooltipText = Label(entry.Title + "\n" + detail, 13 * textScale, Ink, Brand.BodyWeight);
             tooltipText.TextWrapping = TextWrapping.Wrap;
             edit.ToolTip = new ToolTip { Content = tooltipText, MaxWidth = 360, Padding = new Thickness(8, 5, 8, 5),
                 FontFamily = Brand.Font, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(1) };
@@ -812,7 +812,7 @@ namespace Dayfold
             bool late = entry.IsOverdue(now);
             bool dueToday = entry.Due.HasValue && entry.Due.Value.Date == now.Date;
             var when = Label(Deadline(entry, now), 10.8, late ? Overdue : dueToday ? Link : Quiet,
-                late ? FontWeights.Bold : FontWeights.Normal);
+                late ? FontWeights.Bold : Brand.MonoWeight);
             when.FontFamily = Brand.Digits;
             if (entry.Timed && dueToday)
             {
@@ -825,7 +825,7 @@ namespace Dayfold
                 Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(dot, Dock.Left);
             meta.Children.Add(dot);
-            var category = Label(entry.Category, 10.8, Quiet, FontWeights.Normal);
+            var category = Label(entry.Category, 10.8, Quiet, Brand.HasEnglish(entry.Category) ? FontWeights.Bold : Brand.MonoWeight);
             category.FontFamily = Brand.Mono;
             category.TextTrimming = TextTrimming.CharacterEllipsis;
             meta.Children.Add(category);
@@ -886,6 +886,7 @@ namespace Dayfold
         static Button ActionButton(string value, string tip, Action action, Brush fg, bool raised = false)
         {
             var button = new Button { Content = value, ToolTip = tip, Foreground = fg, FontSize = 11, FontFamily = Brand.Font,
+                FontWeight = Brand.BodyWeight,
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(7, 2, 7, 2),
                 Cursor = Cursors.Hand, Focusable = false, IsTabStop = false };
             AutomationProperties.SetName(button, tip);

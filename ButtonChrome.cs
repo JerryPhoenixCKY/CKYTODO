@@ -23,7 +23,7 @@ namespace Dayfold
         internal static readonly ControlTemplate Tiny = Make(1, 1, "#44305D", "#352345", Brand.Accent);
         internal static readonly ControlTemplate Check = Make(1, 2, "#412B58", "#352345", Brand.Accent, 21);
         internal static readonly ControlTemplate WidgetCheck = Make(1, 2, "#412B58", "#352345", Brand.Accent, 19);
-        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", "#1A0E26", Brand.Accent);
+        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", "#321D72", "#9668FF");
         internal static readonly ControlTemplate Inline = Flat(Brand.Accent);
 
         internal static ControlTemplate Flat(string tint)

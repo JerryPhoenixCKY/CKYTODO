@@ -65,14 +65,15 @@
         await until(()=>js("Boolean(window.CKHost?.state)"),"window state "+file);
         return view;
     }
-    async function fontUsed(view,selector,family) {
+    async function fontUsed(view,selector,family,style="") {
         await view.js("document.fonts.ready.then(()=>true)");
         await view.send("DOM.enable");await view.send("CSS.enable");
         const {root}=await view.send("DOM.getDocument");
         const {nodeId}=await view.send("DOM.querySelector",{nodeId:root.nodeId,selector});
         const {fonts}=await view.send("CSS.getPlatformFontsForNode",{nodeId});
-        assert.ok(fonts.some(f=>f.postScriptName.startsWith(family.replace(" ","")+"-") && f.isCustomFont && f.glyphCount),
-            selector+" should render in the bundled "+family+", got "+JSON.stringify(fonts));
+        const face=family.replace(" ","")+"-"+style;
+        assert.ok(fonts.some(f=>f.postScriptName.startsWith(face) && f.isCustomFont && f.glyphCount),
+            selector+" should render in the bundled "+face+", got "+JSON.stringify(fonts));
     }
     async function pressFeedback(view,selector,scheme) {
         await view.send("Page.bringToFront");
@@ -138,7 +139,7 @@
         })`);
         const preLanguage=await main.state();
         await wait('document.querySelector(".row-title")?.textContent.includes("Task")');
-        await fontUsed(main,".row-title","Space Grotesk");
+        await fontUsed(main,".row-title","Space Grotesk","Bold");
         await main.click('[data-action="settings"]');
         failNext=true;
         await main.click('[data-language="en"]');
@@ -152,8 +153,10 @@
         assert.equal(await main.read("#page h1"),"Today");
         assert.ok((await widget.read("#rows")).includes("今天 <Task>"));
         await fontUsed(main,"#sheet-title","Space Grotesk");
-        await fontUsed(main,"[data-tab='0']","Space Mono");
-        await fontUsed(widget,".edit b","Space Grotesk");
+        await fontUsed(main,"[data-tab='0']","Space Mono","Bold");
+        await fontUsed(main,'[data-id="study"] .cut',"Space Grotesk","SemiBold");
+        await fontUsed(widget,".edit b","Space Grotesk","Bold");
+        await fontUsed(widget,".edit small","Space Mono","Bold");
         await fontUsed(widget,"#date","Space Mono");
         assert.equal(await main.read('[data-id="lang-list"] .cut'),"工作");
         assert.equal(await main.read('[data-id="study"] .cut'),"Study");

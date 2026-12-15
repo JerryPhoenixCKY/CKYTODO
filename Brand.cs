@@ -11,6 +11,8 @@ namespace Dayfold
     internal static class Brand
     {
         internal const string Accent = "#A882FF";
+        internal const string Ink = "#2C184D", Link = "#572CA0", Paper = "#FAF8FF";
+        internal const string Sidebar = "#50339C", SideKey = "#6243B3", SideEdge = "#9576EB";
         static readonly Uri Assets = new Uri("pack://application:,,,/CKYTODO;component/");
         internal static readonly string FontDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CKYTODO", "Fonts");
         static readonly string LocalFont = Path.Combine(FontDirectory, "LemiPixel.ttf");
@@ -21,6 +23,18 @@ namespace Dayfold
         internal static readonly FontFamily Mono = new FontFamily(Assets, "./fonts/#Space Mono, ./fonts/#Space Grotesk, " + Fallback);
         static readonly FontFamily Pixel = new FontFamily(Fallback);
         internal static FontFamily Digits { get { return UiLang.En ? Mono : Pixel; } }
+        // Grotesk includes a real medium face. Space Mono ships in two
+        // weights, so use its bold face for small English labels and times.
+        internal static readonly FontWeight BodyWeight = FontWeights.Medium;
+        internal static FontWeight MonoWeight { get { return UiLang.En ? FontWeights.Bold : FontWeights.Normal; } }
+        // User-defined list names and tags may be in English in either UI.
+        internal static bool HasEnglish(string value)
+        {
+            if (value != null)
+                foreach (char c in value)
+                    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return true;
+            return false;
+        }
         static readonly ImageSource AppIcon = LoadIcon();
 
         static string LoadFallback()

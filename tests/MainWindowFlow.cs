@@ -31,6 +31,8 @@ namespace Dayfold.Tests
                 var today = DateTime.Today;
                 var deadline = today.AddHours(12);
                 seed.Lists.First(l => l.Id == "work").Due = today;
+                seed.Lists.First(l => l.Id == "life").Title = "LAB";
+                seed.Tasks.Add(new TodoItem { ListId = "life", Title = "TOEFL", Due = today.AddDays(1) });
                 seed.Tasks.Add(new TodoItem { Id = "long", ListId = "inbox", Title = LongTitle, Notes = "working-needle", Due = deadline, HasDueTime = true, Priority = 2 });
                 for (int i = 0; i < 380; i++) seed.Tasks.Add(new TodoItem { Title = "样例 " + i, ListId = "study", Tags = "#sample" });
                 store.Save(seed);
@@ -41,12 +43,16 @@ namespace Dayfold.Tests
                         ShowActivated = false, ShowInTaskbar = false
                     };
                     window.Show(); Layout();
-                    CheckTaskFonts();
+                    CheckTaskFonts("今日待办");
                     Check(planner.UpdateOptions(o => o.Language = "en"), "enable English");
                     Layout();
                     ButtonNamed("New Task"); ButtonNamed("Settings"); ButtonNamed("Inbox");
                     Check(HasText("Today’s progress") && HasText(LongTitle), "English UI with an unchanged task title");
-                    CheckTaskFonts();
+                    CheckTaskFonts("Today");
+                    window.Width = 790; window.Height = 580; Layout();
+                    foreach (var caption in new[] { "Next 7 Days", "Important", "All Tasks", "Completed" })
+                        CheckTitleFits(ButtonNamed(caption), caption);
+                    window.Width = 1180; window.Height = 760; Layout();
                     CheckFont(Walk(window).OfType<TextBlock>().Where(t => t.Text == "Today").OrderByDescending(t => t.FontSize).First(),
                         'T', "Space Grotesk", "page title");
                     CheckFont(Element("TodayProgressValues"), '0', "Space Mono", "progress count");
@@ -61,7 +67,7 @@ namespace Dayfold.Tests
                     Check(planner.UpdateOptions(o => o.Language = "zh"), "return to Chinese");
                     Layout();
                     Check(HasText("今日进度") && HasText("收集箱"), "restore original language in existing window");
-                    CheckTaskFonts();
+                    CheckTaskFonts("今日待办");
                     var sidebar = Field("listScroll");
                     var preview = Field("aside");
                     CheckDateStamp(today, true);
@@ -435,15 +441,33 @@ namespace Dayfold.Tests
                         && glyph != 0 && run.GlyphIndices.Contains(glyph);
                 }).Select(run => run.GlyphTypeface).ToList();
             Check(faces.Count > 0, context + " renders " + sample);
-            if (expected != null)
-                Check(faces.All(f => f.FontUri.Scheme == "pack" &&
-                    f.FamilyNames.Values.Any(name => name.StartsWith(expected, StringComparison.OrdinalIgnoreCase))),
-                    context + " expected bundled " + expected + ", got " +
-                    string.Join(", ", faces.Select(f => f.FamilyNames.Values.First() + " [" + f.FontUri.Scheme + "]")));
+            if (expected == null) return;
+            Check(faces.All(f => f.FontUri.Scheme == "pack" &&
+                f.FamilyNames.Values.Any(name => name.StartsWith(expected, StringComparison.OrdinalIgnoreCase))),
+                context + " expected bundled " + expected + ", got " +
+                string.Join(", ", faces.Select(f => f.FamilyNames.Values.First() + " [" + f.FontUri.Scheme + "]")));
+            int minimum = expected == "Space Mono" ? 700 : 500;
+            Check(faces.All(f => f.Weight.ToOpenTypeWeight() >= minimum),
+                context + " expected weight >= " + minimum + ", got " + string.Join(", ", faces.Select(f => f.Weight)));
         }
 
-        static void CheckTaskFonts()
+        static double Luminance(Brush brush)
         {
+            var c = ((SolidColorBrush)brush).Color;
+            return .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
+        }
+
+        static void CheckTaskFonts(string selected)
+        {
+            foreach (var name in new[] { selected, "LAB" }) {
+                var button = ButtonNamed(name);
+                var label = CheckTitleFits(button, name);
+                if (name == "LAB") CheckFont(label, 'L', "Space Grotesk", "custom list name");
+                double a = Luminance(label.Foreground), b = Luminance(button.Background);
+                Check((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, "sidebar text contrast for " + name);
+            }
+            var upcoming = Walk((DependencyObject)Field("aside")).OfType<TextBlock>().Single(t => t.Text == "TOEFL");
+            CheckFont(upcoming, 'T', "Space Grotesk", "upcoming task");
             var task = Walk(window).OfType<TextBlock>().First(t => t.Text == LongTitle && t.TextWrapping == TextWrapping.Wrap);
             CheckFont(task, 'Q', "Space Grotesk", "mixed-language task");
             CheckFont(task, '月', null, "Chinese fallback in the same task");
@@ -510,13 +534,14 @@ namespace Dayfold.Tests
             return element.TransformToVisual(relativeTo).TransformBounds(new Rect(element.RenderSize));
         }
 
-        static void CheckTitleFits(Button button, string title)
+        static TextBlock CheckTitleFits(Button button, string title)
         {
             var label = Walk(button).OfType<TextBlock>().Single(t => t.Text == title);
             var natural = new TextBlock { Text = title, FontFamily = label.FontFamily, FontWeight = label.FontWeight, FontSize = label.FontSize };
             natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Check(label.ActualWidth + 2 >= natural.DesiredSize.Width && label.ActualHeight + 2 >= natural.DesiredSize.Height,
-                "time card has room to render its short title: " + title);
+                "button has room to render its short title: " + title);
+            return label;
         }
 
         static void WaitForCalendar()
