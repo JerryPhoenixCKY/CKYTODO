@@ -48,7 +48,7 @@ namespace Dayfold
                     HorizontalAlignment = HorizontalAlignment.Center } };
             DockPanel.SetDock(icon, Dock.Left);
             heading.Children.Add(icon);
-            heading.Children.Add(new TextBlock { Text = action + "？", Foreground = DialogTheme.Ink,
+            heading.Children.Add(new TextBlock { Text = action + UiLang.Pick("？", "?"), TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink,
                 FontSize = 21, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
             layout.Children.Add(heading);
 
@@ -59,7 +59,7 @@ namespace Dayfold
             var message = new TextBlock { Text = impact, Foreground = DialogTheme.Muted,
                 FontSize = 13, TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetAutomationId(message, "DeleteImpact");
-            impactScroll = TextViewport(message, "删除影响", 3);
+            impactScroll = TextViewport(message, UiLang.Pick("删除影响", "What will be deleted"), 3);
             impactScroll.MaxHeight = 82;
             impactScroll.Margin = new Thickness(0, 8, 0, 0);
             DockPanel.SetDock(impactScroll, Dock.Bottom); body.Children.Add(impactScroll);
@@ -67,7 +67,7 @@ namespace Dayfold
             var name = new TextBlock { Text = itemName, TextWrapping = TextWrapping.Wrap, FontSize = 15,
                 Foreground = DialogTheme.Ink, FontWeight = FontWeights.SemiBold };
             AutomationProperties.SetAutomationId(name, "DeleteItemName");
-            nameScroll = TextViewport(name, "待删除的名称", 2);
+            nameScroll = TextViewport(name, UiLang.Pick("待删除的名称", "Item to delete"), 2);
             nameScroll.MaxHeight = 72; nameScroll.Margin = new Thickness(0, 5, 7, 5);
             var nameRow = new DockPanel();
             var stripe = new Border { Width = 3, Background = DialogTheme.Purple, CornerRadius = new CornerRadius(2),
@@ -78,7 +78,7 @@ namespace Dayfold
 
             var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(12, 9, 16, 10) };
-            cancel = DialogTheme.Button("取消", Brushes.White, DialogTheme.Ink);
+            cancel = DialogTheme.Button(UiLang.Pick("取消", "Cancel"), Brushes.White, DialogTheme.Ink);
             cancel.MinWidth = 68; cancel.MinHeight = 34;
             cancel.Margin = new Thickness(0, 0, 7, 0);
             confirm = DialogTheme.Button(action, DialogTheme.Error, Brushes.White);
@@ -87,8 +87,8 @@ namespace Dayfold
             KeyboardNavigation.SetTabIndex(confirm, 1);
             AutomationProperties.SetAutomationId(cancel, "DeleteCancel");
             AutomationProperties.SetAutomationId(confirm, "DeleteConfirm");
-            AutomationProperties.SetHelpText(cancel, action + "？" + itemName + "。" + impact);
-            AutomationProperties.SetHelpText(confirm, itemName + "。" + impact);
+            AutomationProperties.SetHelpText(cancel, action + UiLang.Pick("？ ", "? ") + itemName + UiLang.Pick("。", ". ") + impact);
+            AutomationProperties.SetHelpText(confirm, itemName + UiLang.Pick("。", ". ") + impact);
             cancel.Click += delegate { finish(false); };
             confirm.Click += delegate { finish(true); };
             actions.Children.Add(cancel); actions.Children.Add(confirm);

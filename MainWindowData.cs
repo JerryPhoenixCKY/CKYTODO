@@ -121,24 +121,24 @@ namespace Dayfold
                         (l.Timed ? l.Due.Value <= indexedAt : l.Due.Value.Date < indexedAt.Date) });
                     searchOrder = SortRows(entries.Where(e => e.Task != null).Concat(listRows));
                 }
-                var matchingIds = new HashSet<string>(app.State.Lists.Where(l => Has(l.Title, query)).Select(l => l.Id));
+                var matchingIds = new HashSet<string>(app.State.Lists.Where(l => Has(UiLang.ListName(l), query) || Has(l.Title, query)).Select(l => l.Id));
                 sorted = searchOrder.Where(e => e.Task == null ? matchingIds.Contains(e.List.Id) :
                     matchingIds.Contains(e.Task.ListId) || Has(e.Title, query) || Has(e.Task.Notes, query) || Has(e.Task.Tags, query)).ToList();
             }
             result = new TaskPage();
             if (query.Length > 0) {
-                result.Add("清单", sorted.Where(e => e.Task == null));
-                result.Add("待办任务", sorted.Where(e => e.Task != null && !e.Done));
-                result.Add("已完成", sorted.Where(e => e.Done));
+                result.Add(UiLang.Pick("清单", "Lists"), sorted.Where(e => e.Task == null));
+                result.Add(UiLang.Pick("待办任务", "Open tasks"), sorted.Where(e => e.Task != null && !e.Done));
+                result.Add(UiLang.Pick("已完成", "Completed"), sorted.Where(e => e.Done));
                 lastQuery = query; lastResults = result;
             } else {
                 if (view == "today") {
-                    result.Add("已逾期", sorted.Where(e => e.Overdue));
-                    result.Add("今天截止", sorted.Where(e => !e.Done && !e.Overdue));
-                    result.Add("已完成", sorted.Where(e => e.Done));
+                    result.Add(UiLang.Pick("已逾期", "Overdue"), sorted.Where(e => e.Overdue));
+                    result.Add(UiLang.Pick("今天截止", "Due today"), sorted.Where(e => !e.Done && !e.Overdue));
+                    result.Add(UiLang.Pick("已完成", "Completed"), sorted.Where(e => e.Done));
                 } else if (view == "list" || view == "all") {
-                    result.Add("待完成", sorted.Where(e => !e.Done));
-                    result.Add("已完成", sorted.Where(e => e.Done));
+                    result.Add(UiLang.Pick("待完成", "Open"), sorted.Where(e => !e.Done));
+                    result.Add(UiLang.Pick("已完成", "Completed"), sorted.Where(e => e.Done));
                 } else result.Add(null, sorted);
                 taskPages[key] = result;
             }

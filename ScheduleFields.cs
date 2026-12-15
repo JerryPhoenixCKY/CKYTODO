@@ -33,11 +33,11 @@ namespace Dayfold
             return wrapper;
         }
 
-        private static DockPanel PickerRow(TextBox field, string placeholder, Button trigger)
+        private static DockPanel PickerRow(TextBox field, string placeholder, Button trigger, bool date)
         {
             var row = new DockPanel();
             var title = new TextBlock { Text = (string)trigger.Content, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            var symbol = new TextBlock { Text = title.Text == "选日期" ? "\uE787" : "\uE823", FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            var symbol = new TextBlock { Text = date ? "\uE787" : "\uE823", FontFamily = new FontFamily("Segoe MDL2 Assets"),
                 FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             label.Children.Add(symbol); label.Children.Add(title);
@@ -47,16 +47,16 @@ namespace Dayfold
             trigger.Margin = new Thickness(4, 0, 0, 0);
             DockPanel.SetDock(trigger, Dock.Right);
             row.Children.Add(trigger); row.Children.Add(WithHint(field, placeholder));
-            row.SizeChanged += delegate { title.Visibility = row.ActualWidth < 190 ? Visibility.Collapsed : Visibility.Visible; };
+            row.SizeChanged += delegate { title.Visibility = row.ActualWidth < (UiLang.En ? 206 : 190) ? Visibility.Collapsed : Visibility.Visible; };
             return row;
         }
 
         private static FrameworkElement DatePickerRow(TextBox box, string label, DayOfWeek first, int scale)
         {
-            var trigger = Action("选日期", Tint, DialogTheme.Link);
+            var trigger = Action(UiLang.Pick("选日期", "Date"), Tint, DialogTheme.Link);
             AutomationProperties.SetName(trigger, label);
             var calendar = new System.Windows.Controls.Calendar { FirstDayOfWeek = first, Background = Brushes.White, Foreground = Ink, FontFamily = Brand.Font,
-                BorderThickness = new Thickness(0), CalendarDayButtonStyle = DialogTheme.Style("Day"), Language = XmlLanguage.GetLanguage("zh-CN") };
+                BorderThickness = new Thickness(0), CalendarDayButtonStyle = DialogTheme.Style("Day"), Language = XmlLanguage.GetLanguage(UiLang.Culture.Name) };
             var frame = new Border { Background = Tint, BorderBrush = DialogTheme.Link, BorderThickness = new Thickness(1,1,1,2),
                 Padding = new Thickness(3), CornerRadius = new CornerRadius(3), Child = calendar };
             TextScale.Apply(frame, scale);
@@ -83,7 +83,7 @@ namespace Dayfold
                 if (e.Key == Key.Escape) { e.Handled = true; popup.IsOpen = false; trigger.Focus(); }
             };
             trigger.Unloaded += delegate { popup.IsOpen = false; };
-            return PickerRow(box, "年-月-日", trigger);
+            return PickerRow(box, UiLang.Pick("年-月-日", "YYYY-MM-DD"), trigger, true);
         }
 
         private static Button Chip(string name, Action callback)
@@ -102,7 +102,7 @@ namespace Dayfold
             button.BorderBrush = selected ? DialogTheme.Link : DialogTheme.FieldLine;
             button.Foreground = selected ? Ink : DialogTheme.Link;
             button.FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold;
-            AutomationProperties.SetItemStatus(button, selected ? "已选" : "");
+            AutomationProperties.SetItemStatus(button, selected ? UiLang.Pick("已选", "Selected") : "");
         }
 
         private sealed class DueField
@@ -114,23 +114,26 @@ namespace Dayfold
 
             internal DueField(DateTime? initial, bool timed, DayOfWeek firstWeekday, int fontScalePercent)
             {
-                DateBox = Input(initial.HasValue ? DateString(initial.Value) : "", "截止日期");
-                Clock = Input(initial.HasValue && timed ? initial.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : "", "截止时间");
-                DateBox.ToolTip = "输入日期或打开月历选择";
-                Clock.ToolTip = "输入任意 24 小时时间，也可从时间表选择";
+                DateBox = Input(initial.HasValue ? DateString(initial.Value) : "", UiLang.Pick("截止日期", "Due date"));
+                Clock = Input(initial.HasValue && timed ? initial.Value.ToString("HH:mm", CultureInfo.InvariantCulture) : "", UiLang.Pick("截止时间", "Due time"));
+                DateBox.ToolTip = UiLang.Pick("输入日期或打开月历选择", "Enter a date or pick one from the calendar");
+                Clock.ToolTip = UiLang.Pick("输入任意 24 小时时间，也可从时间表选择", "Enter a 24-hour time or pick a time slot");
                 var dates = new StackPanel(); var times = new StackPanel();
-                dates.Children.Add(DatePickerRow(DateBox, "选日期", firstWeekday, fontScalePercent));
-                times.Children.Add(PickerRow(Clock, "全天", TimePicker(fontScalePercent)));
+                dates.Children.Add(DatePickerRow(DateBox, UiLang.Pick("选日期", "Date"), firstWeekday, fontScalePercent));
+                times.Children.Add(PickerRow(Clock, UiLang.Pick("全天", "All day"), TimePicker(fontScalePercent), false));
                 var dateChips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-                var today = Chip("今天", delegate { DateBox.Text = DateString(DateTime.Today); });
-                var tomorrow = Chip("明天", delegate { DateBox.Text = DateString(DateTime.Today.AddDays(1)); });
-                var week = Chip("一周后", delegate { DateBox.Text = DateString(DateTime.Today.AddDays(7)); });
-                var clear = Chip("清除", delegate { DateBox.Clear(); Clock.Clear(); });
-                clear.ToolTip = "清除截止日期和时间";
-                foreach(var chip in new[] { today, tomorrow, week, clear }) dateChips.Children.Add(chip);
+                var today = Chip(UiLang.Pick("今天", "Today"), delegate { DateBox.Text = DateString(DateTime.Today); });
+                var tomorrow = Chip(UiLang.Pick("明天", "Tomorrow"), delegate { DateBox.Text = DateString(DateTime.Today.AddDays(1)); });
+                var week = Chip(UiLang.Pick("一周后", "In a week"), delegate { DateBox.Text = DateString(DateTime.Today.AddDays(7)); });
+                var clear = Chip(UiLang.Pick("清除", "Clear"), delegate { DateBox.Clear(); Clock.Clear(); });
+                clear.ToolTip = UiLang.Pick("清除截止日期和时间", "Clear the due date and time");
+                foreach(var chip in new[] { today, tomorrow, week, clear }) {
+                    if (UiLang.En) chip.Padding = new Thickness(4, 2, 4, 2);
+                    dateChips.Children.Add(chip);
+                }
                 dates.Children.Add(dateChips);
                 var timeChips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-                var allDay = Chip("全天", delegate { Clock.Clear(); });
+                var allDay = Chip(UiLang.Pick("全天", "All day"), delegate { Clock.Clear(); });
                 timeChips.Children.Add(allDay);
                 var shortcuts = new List<Button>();
                 foreach(string time in new[] { "09:00", "14:00", "18:00" }) {
@@ -172,8 +175,8 @@ namespace Dayfold
 
             private Button TimePicker(int scale)
             {
-                var trigger = Action("选时间", Tint, DialogTheme.Link);
-                AutomationProperties.SetName(trigger, "选时间");
+                var trigger = Action(UiLang.Pick("选时间", "Time"), Tint, DialogTheme.Link);
+                AutomationProperties.SetName(trigger, UiLang.Pick("选时间", "Time"));
                 var grid = new UniformGrid { Columns = 4 };
                 var scroll = new ScrollViewer { Content = grid, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -216,13 +219,13 @@ namespace Dayfold
             {
                 due = null;
                 if (String.IsNullOrWhiteSpace(DateBox.Text))
-                    return !HasTime || (dialog != null && dialog.Fail("请先填写截止日期，再设置时间。", DateBox));
+                    return !HasTime || (dialog != null && dialog.Fail(UiLang.Pick("请先填写截止日期，再设置时间。", "Set a due date before entering a time."), DateBox));
                 DateTime date, time;
                 if (!ParseDate(DateBox, out date))
-                    return dialog != null && dialog.Fail("请输入有效日期，或点击「选日期」打开月历。", DateBox);
+                    return dialog != null && dialog.Fail(UiLang.Pick("请输入有效日期，或点击「选日期」打开月历。", "Enter a date in YYYY-MM-DD format or choose one from the calendar."), DateBox);
                 if (HasTime) {
                     if (!ParseClock(out time))
-                        return dialog != null && dialog.Fail("请按 24 小时制填写时间，例如 09:30 或 18:00。", Clock);
+                        return dialog != null && dialog.Fail(UiLang.Pick("请按 24 小时制填写时间，例如 09:30 或 18:00。", "Enter a 24-hour time, such as 09:30 or 18:00."), Clock);
                     date = date.Add(time.TimeOfDay);
                 }
                 due = date; return true;
@@ -248,21 +251,22 @@ namespace Dayfold
             internal RecurrenceField(TodoItem draft, DueField due, DayOfWeek firstDay, int scale)
             {
                 original = draft; this.due = due; weekMask = draft.RepeatWeekdays;
-                Frequency = Choices(new[] { "不重复", "每天", "每周", "每月", "每年" },
-                    Math.Max(0, Array.IndexOf(Keys, draft.Repeat)), "重复周期");
+                Frequency = Choices(UiLang.En ? new[] { "Never", "Daily", "Weekly", "Monthly", "Yearly" } :
+                    new[] { "不重复", "每天", "每周", "每月", "每年" },
+                    Math.Max(0, Array.IndexOf(Keys, draft.Repeat)), UiLang.Pick("重复周期", "Repeat"));
                 var body = new StackPanel();
                 Panel = new Border { Background = Tint, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(4), Margin = new Thickness(0, -5, 0, 15), Child = body };
                 var form = new StackPanel { Margin = new Thickness(12, 8, 9, 8) }; body.Children.Add(form);
                 var intervalRow = Row(form);
-                intervalRow.Children.Add(Label("每隔"));
-                interval = Numeric(Math.Max(1, draft.RepeatInterval), "重复间隔", 3); intervalRow.Children.Add(interval);
+                intervalRow.Children.Add(Label(UiLang.Pick("每隔", "Every")));
+                interval = Numeric(Math.Max(1, draft.RepeatInterval), UiLang.Pick("重复间隔", "Repeat interval"), 3); intervalRow.Children.Add(interval);
                 unit = Label(""); intervalRow.Children.Add(unit);
 
                 weekRow = Row(form);
                 for (int i = 0; i < 7; i++) {
                     int day = ((int)firstDay + i) % 7;
-                    var button = Chip("周" + Days[day], delegate {
+                    var button = Chip(UiLang.En ? UiLang.Culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)day) : "周" + Days[day], delegate {
                         int proposed = EffectiveWeekMask() ^ (1 << day);
                         if (proposed != 0) weekMask = proposed;
                         Refresh();
@@ -271,35 +275,37 @@ namespace Dayfold
                     weekButtons[day] = button; weekRow.Children.Add(button);
                 }
                 monthRow = Row(form);
-                monthMode = InlineChoice(new[] { "按日期", "按星期" }, draft.RepeatOrdinal == 0 ? 0 : 1, "月份规则", 92);
+                monthMode = InlineChoice(UiLang.En ? new[] { "By date", "By weekday" } : new[] { "按日期", "按星期" },
+                    draft.RepeatOrdinal == 0 ? 0 : 1, UiLang.Pick("月份规则", "Monthly rule"), UiLang.En ? 131 : 92);
                 monthRow.Children.Add(monthMode);
-                monthDay = InlineChoice(new[] { "同截止日" }.Concat(Enumerable.Range(1,31).Select(d => d + " 日")),
-                    draft.RepeatMonthDay, "每月日期", 111);
+                monthDay = InlineChoice(new[] { UiLang.Pick("同截止日", "Due day") }.Concat(Enumerable.Range(1,31).Select(d => UiLang.En ? "Day " + d : d + " 日")),
+                    draft.RepeatMonthDay, UiLang.Pick("每月日期", "Day of month"), 111);
                 monthRow.Children.Add(monthDay);
-                ordinal = InlineChoice(new[] { "第一个", "第二个", "第三个", "第四个", "最后一个" },
-                    draft.RepeatOrdinal == -1 ? 4 : Math.Max(0, draft.RepeatOrdinal-1), "周次", 90);
-                weekday = InlineChoice(Enumerable.Range(0,7).Select(i => "星期" + Days[i]),
-                    draft.RepeatOrdinal != 0 ? draft.RepeatWeekday : (int)(draft.Due ?? DateTime.Today).DayOfWeek, "月份星期", 87);
+                ordinal = InlineChoice(UiLang.En ? new[] { "First", "Second", "Third", "Fourth", "Last" } :
+                    new[] { "第一个", "第二个", "第三个", "第四个", "最后一个" },
+                    draft.RepeatOrdinal == -1 ? 4 : Math.Max(0, draft.RepeatOrdinal-1), UiLang.Pick("周次", "Week of month"), UiLang.En ? 105 : 90);
+                weekday = InlineChoice(Enumerable.Range(0,7).Select(i => UiLang.En ? UiLang.Culture.DateTimeFormat.GetDayName((DayOfWeek)i) : "星期" + Days[i]),
+                    draft.RepeatOrdinal != 0 ? draft.RepeatWeekday : (int)(draft.Due ?? DateTime.Today).DayOfWeek, UiLang.Pick("月份星期", "Day of week"), UiLang.En ? 123 : 87);
                 monthRow.Children.Add(ordinal); monthRow.Children.Add(weekday);
 
                 endRow = Row(form);
-                endRow.Children.Add(Label("结束"));
-                end = InlineChoice(new[] { "永不结束", "截至日期", "指定次数" },
-                    !String.IsNullOrWhiteSpace(draft.RepeatUntil) ? 1 : draft.RepeatCount > 0 ? 2 : 0, "结束条件", 109);
+                endRow.Children.Add(Label(UiLang.Pick("结束", "Ends")));
+                end = InlineChoice(UiLang.En ? new[] { "Never", "On date", "After" } : new[] { "永不结束", "截至日期", "指定次数" },
+                    !String.IsNullOrWhiteSpace(draft.RepeatUntil) ? 1 : draft.RepeatCount > 0 ? 2 : 0, UiLang.Pick("结束条件", "End rule"), 109);
                 endRow.Children.Add(end);
-                until = Input(draft.RepeatUntil, "重复结束日期");
-                dateEnd = DatePickerRow(until, "选择重复结束日期", firstDay, scale);
+                until = Input(draft.RepeatUntil, UiLang.Pick("重复结束日期", "Repeat end date"));
+                dateEnd = DatePickerRow(until, UiLang.Pick("选择重复结束日期", "Choose repeat end date"), firstDay, scale);
                 dateEnd.Width = 176;
                 endRow.Children.Add(dateEnd);
                 endRow.SizeChanged += delegate { dateEnd.Width = Math.Min(176, Math.Max(1, endRow.ActualWidth)); };
-                count = Numeric(draft.RepeatCount > 0 ? draft.RepeatCount : 5, "重复次数", 4);
-                var countRow = new WrapPanel(); countRow.Children.Add(count); countRow.Children.Add(Label("次（含首期）")); endRow.Children.Add(countRow);
+                count = Numeric(draft.RepeatCount > 0 ? draft.RepeatCount : 5, UiLang.Pick("重复次数", "Occurrence count"), 4);
+                var countRow = new WrapPanel(); countRow.Children.Add(count); countRow.Children.Add(Label(UiLang.Pick("次（含首期）", "times (including the first)"))); endRow.Children.Add(countRow);
 
                 var result = new StackPanel { Margin = new Thickness(11, 7, 10, 8) };
                 var previewBand = new Border { Background = DialogTheme.Selected, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(0,1,0,0),
                     CornerRadius = new CornerRadius(0, 0, 3, 3), Child = result };
                 body.Children.Add(previewBand);
-                result.Children.Add(new TextBlock { Text = "近期安排", FontSize = 12, FontWeight = FontWeights.Bold, Foreground = DialogTheme.Link });
+                result.Children.Add(new TextBlock { Text = UiLang.Pick("近期安排", "Upcoming dates"), FontSize = 12, FontWeight = FontWeights.Bold, Foreground = DialogTheme.Link });
                 preview = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
                 AutomationProperties.SetAutomationId(preview, "RecurrencePreview"); result.Children.Add(preview);
                 previewNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Muted, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
@@ -318,7 +324,7 @@ namespace Dayfold
 
             private static TextBlock Label(string text)
             {
-                return new TextBlock { Text = text, Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                return new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 8, 0) };
             }
 
@@ -356,26 +362,29 @@ namespace Dayfold
                 ((FrameworkElement)count.Parent).Visibility = end.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
                 int mask = EffectiveWeekMask();
                 for(int i = 0; i < weekButtons.Length; i++) SelectChip(weekButtons[i], (mask & (1 << i)) != 0);
-                unit.Text = new[] { "", "天", "周", "个月", "年" }[frequency];
+                unit.Text = UiLang.En ? new[] { "", "day", "week", "month", "year" }[frequency] + (interval.Text.Trim() == "1" ? "" : "s") :
+                    new[] { "", "天", "周", "个月", "年" }[frequency];
                 DateTime date;
-                if (frequency == 4 && ParseDate(due.DateBox, out date)) unit.Text += " · " + date.Month + " 月";
+                if (frequency == 4 && ParseDate(due.DateBox, out date)) unit.Text += " · " + (UiLang.En ? date.ToString("MMM", UiLang.Culture) : date.Month + " 月");
                 preview.Children.Clear();
                 DateTime? anchor;
                 if (!due.Read(null, out anchor) || !anchor.HasValue) {
-                    previewNote.Text = "填写有效的截止日期与时间后，可预览重复安排。"; return;
+                    previewNote.Text = UiLang.Pick("填写有效的截止日期与时间后，可预览重复安排。", "Enter a valid due date and time to preview upcoming dates."); return;
                 }
                 var rule = new TodoItem { Due = anchor, HasDueTime = due.HasTime };
                 if (!Read(rule, anchor, null)) return;
                 TaskRecurrence.Reconcile(rule, original, original);
                 var dates = TaskRecurrence.Preview(rule, 3);
                 foreach(DateTime entry in dates) {
-                    var label = entry.ToString(entry.Year == anchor.Value.Year ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) +
-                        " 周" + Days[(int)entry.DayOfWeek] + (due.HasTime ? entry.ToString(" HH:mm", CultureInfo.InvariantCulture) : "");
+                    bool sameYear = entry.Year == anchor.Value.Year;
+                    string label = UiLang.En ? entry.ToString(sameYear ? "ddd, MMM d" : "ddd, MMM d, yyyy", UiLang.Culture) :
+                        entry.ToString(sameYear ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) + " 周" + Days[(int)entry.DayOfWeek];
+                    if (due.HasTime) label += entry.ToString(" HH:mm", CultureInfo.InvariantCulture);
                     var chipText = new TextBlock { Text = label, Foreground = Ink, FontSize = 12 };
                     preview.Children.Add(new Border { Background = Brushes.White, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
                         CornerRadius = new CornerRadius(2), Padding = new Thickness(6,3,6,3), Margin = new Thickness(0,0,4,3), Child = chipText });
                 }
-                previewNote.Text = dates.Count == 1 ? "本次是这一周期的最后一期。" : "含本次截止日期，完成任务后生成下一期。";
+                previewNote.Text = dates.Count == 1 ? UiLang.Pick("本次是这一周期的最后一期。", "This is the last occurrence.") : UiLang.Pick("含本次截止日期，完成任务后生成下一期。", "Includes this due date. Completing the task creates the next one.");
             }
 
             private bool Invalid(string message, Control field, EditorDialog dialog)
@@ -387,21 +396,21 @@ namespace Dayfold
             internal bool Read(TodoItem target, DateTime? anchor, EditorDialog dialog)
             {
                 int frequency = Frequency.SelectedIndex;
-                if (frequency < 0) return Invalid("请选择重复周期。", Frequency, dialog);
+                if (frequency < 0) return Invalid(UiLang.Pick("请选择重复周期。", "Choose a repeat frequency."), Frequency, dialog);
                 int every = 1, limit = 0;
                 string endDate = null;
                 if (frequency > 0) {
                     if (!Int32.TryParse(interval.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out every) || every < 1 || every > 999)
-                        return Invalid("重复间隔须为 1 至 999 的整数。", interval, dialog);
+                        return Invalid(UiLang.Pick("重复间隔须为 1 至 999 的整数。", "Enter an interval from 1 to 999."), interval, dialog);
                     if (end.SelectedIndex == 1) {
                         DateTime last;
-                        if (!ParseDate(until, out last)) return Invalid("请选择有效的重复结束日期。", until, dialog);
-                        if (anchor.HasValue && last < anchor.Value.Date) return Invalid("结束日期须在本次截止日期当天或之后。", until, dialog);
+                        if (!ParseDate(until, out last)) return Invalid(UiLang.Pick("请选择有效的重复结束日期。", "Choose a valid repeat end date."), until, dialog);
+                        if (anchor.HasValue && last < anchor.Value.Date) return Invalid(UiLang.Pick("结束日期须在本次截止日期当天或之后。", "The end date must be on or after the due date."), until, dialog);
                         endDate = DateString(last);
                     }
                     if (end.SelectedIndex == 2 &&
                         (!Int32.TryParse(count.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit < 1 || limit > 9999))
-                        return Invalid("重复总次数须为 1 至 9999 的整数，包含首期。", count, dialog);
+                        return Invalid(UiLang.Pick("重复总次数须为 1 至 9999 的整数，包含首期。", "Enter 1 to 9,999 occurrences, including the first."), count, dialog);
                 }
                 bool byWeekday = frequency >= 3 && monthMode.SelectedIndex == 1;
                 target.Repeat = Keys[frequency]; target.RepeatInterval = every;

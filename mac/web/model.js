@@ -16,9 +16,10 @@
         ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28)
         : [4, 6, 9, 11].includes(month) ? 30 : 31;
 
-    function fail(reason) { throw new Error(reason); }
-    function unsupported(reason) {
-        const error = new Error(reason);
+    const message = (zh, en) => globalThis.CKHost?.language === "en" ? en : zh;
+    function fail(zh, en) { throw new Error(message(zh, en)); }
+    function unsupported(zh, en) {
+        const error = new Error(message(zh, en));
         error.code = "unsupported";
         throw error;
     }
@@ -37,7 +38,7 @@
             widgetRows: 4, widgetWidthDip: 0, widgetHeightDip: 0, widgetScope: "all",
             widgetImportantOnly: false, widgetListDeadlines: true, defaultPriority: 0,
             defaultDue: "none", defaultReminder: -1, defaultListId: "inbox", remindersEnabled: true,
-            allDayReminderHour: 9
+            allDayReminderHour: 9, language: "zh"
         };
     }
 
@@ -51,7 +52,7 @@
     function localISO(date = new Date()) {
         if (!(date instanceof Date)) return dateField(date);
         if (!Number.isFinite(date.getTime()) || date.getFullYear() < 1 || date.getFullYear() > 9999)
-            fail("日期超过支持的年份范围。");
+            fail("日期超过支持的年份范围。", "That year is outside the supported range.");
         const day = pad(date.getFullYear(), 4) + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
         const time = pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
         return day + "T" + time + (date.getMilliseconds() ? "." + pad(date.getMilliseconds(), 3) : "");
@@ -67,7 +68,7 @@
         if (!m || +m[1] < 1 || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 ||
             +m[3] > daysInMonth(+m[1], +m[2]) || +m[4] > 23 || +m[5] > 59 || +m[6] > 59 ||
             +m[9] > 14 || +m[10] > 59 || (+m[9] === 14 && +m[10] !== 0))
-            fail("备份中的日期或时间无效。");
+            fail("备份中的日期或时间无效。", "The backup contains an invalid date or time.");
         return m[1] + "-" + m[2] + "-" + m[3] + "T" + (m[4] || "00") + ":" +
             (m[5] || "00") + ":" + (m[6] || "00") + (m[7] || "");
     }
@@ -77,23 +78,23 @@
     }
 
     function text(value) { return value == null ? "" : String(value); }
-    function required(value, name) {
-        if (typeof value !== "string" || !value.trim()) fail("缺少有效的" + name + "。");
+    function required(value, name, field) {
+        if (typeof value !== "string" || !value.trim()) fail("缺少有效的" + name + "。", `Missing or invalid ${field}.`);
         return value;
     }
 
     function integer(value) {
-        if (!/^[+-]?\d+$/.test(String(value).trim())) fail("备份中的数值无效。");
+        if (!/^[+-]?\d+$/.test(String(value).trim())) fail("备份中的数值无效。", "The backup contains an invalid number.");
         const number = Number(value);
         if (!Number.isInteger(number) || number < -2147483648 || number > 2147483647)
-            fail("备份中的数值超出范围。");
+            fail("备份中的数值超出范围。", "A number in the backup is outside the supported range.");
         return number;
     }
 
     function bool(value) {
         if (value === true || value === "true" || value === 1 || value === "1") return true;
         if (value === false || value === "false" || value === 0 || value === "0") return false;
-        fail("备份中的开关值无效。");
+        fail("备份中的开关值无效。", "The backup contains an invalid on/off setting.");
     }
 
     const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -111,7 +112,7 @@
     function normalizeRule(task) {
         const bounded = (key, low, high) => clamp(integer(task[key] ?? ruleDefaults[key]), low, high);
         const until = task.repeatUntil || null;
-        if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || !dateField(until))) fail("任务的重复结束日期无效。");
+        if (until && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || !dateField(until))) fail("任务的重复结束日期无效。", "The task has an invalid end date for its repeat schedule.");
         return { repeatInterval: bounded("repeatInterval", 1, 999), repeatWeekdays: bounded("repeatWeekdays", 0, 127),
             repeatMonthDay: bounded("repeatMonthDay", 0, 31), repeatOrdinal: bounded("repeatOrdinal", -1, 4),
             repeatWeekday: bounded("repeatWeekday", 0, 6), repeatUntil: until,
@@ -125,11 +126,12 @@
             const raw = input[key];
             switch (key) {
             case "workspaceOrder": {
-                if (!Array.isArray(raw)) fail("工作空间顺序无效。");
+                if (!Array.isArray(raw)) fail("工作空间顺序无效。", "The workspace order is invalid.");
                 const valid = raw.map(v => text(v).trim().toLowerCase()).filter(v => views.includes(v));
                 options[key] = [...new Set(valid.concat(views))];
                 break;
             }
+            case "language": options[key] = raw === "en" ? "en" : "zh"; break;
             case "startView": options[key] = choice(raw, views); break;
             case "calendarView": options[key] = choice(raw, ["month", "week", "day"]); break;
             case "taskSort": options[key] = choice(raw, ["due", "priority", "created"]); break;
@@ -150,23 +152,23 @@
     }
 
     function normalize(input) {
-        if (!input || !Array.isArray(input.lists) || !Array.isArray(input.tasks)) fail("数据缺少清单或任务。");
-        if (integer(input.version ?? 1) !== 1) unsupported("当前版本无法读取此备份。");
+        if (!input || !Array.isArray(input.lists) || !Array.isArray(input.tasks)) fail("数据缺少清单或任务。", "The lists or tasks are missing.");
+        if (integer(input.version ?? 1) !== 1) unsupported("当前版本无法读取此备份。", "This version of CKYTODO cannot read the backup.");
         const listIds = new Set(), taskIds = new Set();
         const lists = input.lists.map(list => {
-            const id = required(list && list.id, "清单编号");
-            if (listIds.has(id)) fail("清单编号重复。");
+            const id = required(list && list.id, "清单编号", "list ID");
+            if (listIds.has(id)) fail("清单编号重复。", "Two lists have the same ID.");
             listIds.add(id);
-            return { id, title: required(list.title, "清单名称"), color: validColor(list.color) ? list.color : "#788374",
+            return { id, title: required(list.title, "清单名称", "list name"), color: validColor(list.color) ? list.color : "#788374",
                 due: dateField(list.due), hasDueTime: bool(list.hasDueTime ?? false) };
         });
-        if (!listIds.has("inbox")) fail("备份缺少收集箱。");
+        if (!listIds.has("inbox")) fail("备份缺少收集箱。", "The backup is missing the Inbox.");
         const tasks = input.tasks.map(task => {
-            const id = required(task && task.id, "任务编号");
-            if (!listIds.has(task.listId) || taskIds.has(id)) fail("备份中的任务编号或所属清单无效。");
+            const id = required(task && task.id, "任务编号", "task ID");
+            if (!listIds.has(task.listId) || taskIds.has(id)) fail("备份中的任务编号或所属清单无效。", "The backup contains an invalid task ID or list reference.");
             taskIds.add(id);
-            if (!Array.isArray(task.steps ?? [])) fail("子步骤格式无效。");
-            return { id, listId: task.listId, title: required(task.title, "任务名称"),
+            if (!Array.isArray(task.steps ?? [])) fail("子步骤格式无效。", "The task has an invalid step format.");
+            return { id, listId: task.listId, title: required(task.title, "任务名称", "task title"),
                 notes: text(task.notes), tags: text(task.tags), repeat: choice(task.repeat, ["none", "daily", "weekly", "monthly", "yearly"]),
                 ...normalizeRule(task),
                 priority: clamp(integer(task.priority ?? 0), 0, 2), done: bool(task.done ?? false),
@@ -177,17 +179,17 @@
                 steps: (task.steps || []).filter(s => s && text(s.title).trim()).map(s => ({ title: text(s.title), done: bool(s.done ?? false) })) };
         });
         const sources = input.scheduleSources ?? [];
-        if (!Array.isArray(sources) || sources.length > 32) fail("最多可保存 32 个日程来源。");
+        if (!Array.isArray(sources) || sources.length > 32) fail("最多可保存 32 个日程来源。", "You can save up to 32 calendar sources.");
         const sourceIds = new Set();
         let sourceLength = 0;
         const scheduleSources = sources.map(s => {
-            const id = required(s && s.id, "日程来源编号"), name = required(s.name, "日程来源名称");
-            if (sourceIds.has(id)) fail("日程来源编号重复。");
+            const id = required(s && s.id, "日程来源编号", "calendar source ID"), name = required(s.name, "日程来源名称", "calendar source name");
+            if (sourceIds.has(id)) fail("日程来源编号重复。", "Two calendar sources have the same ID.");
             sourceIds.add(id);
             const content = text(s.content);
-            if (!content) fail("日程来源缺少内容。");
+            if (!content) fail("日程来源缺少内容。", "A calendar source has no content.");
             sourceLength += content.length;
-            if (content.length > 2 * 1024 * 1024 || sourceLength > 16 * 1024 * 1024) fail("日程来源内容超出大小限制。");
+            if (content.length > 2 * 1024 * 1024 || sourceLength > 16 * 1024 * 1024) fail("日程来源内容超出大小限制。", "The calendar data exceeds the size limit.");
             return { id, name, url: text(s.url), content, updatedUtc: text(s.updatedUtc) };
         });
         const coords = [input.widgetX, input.widgetY];
@@ -382,7 +384,7 @@
             if (key === "workspaceOrder") {
                 result[key] = direct(el, "string").map(v => v.textContent);
             } else {
-                if (el.childElementCount) fail("备份字段包含意外的子元素。");
+                if (el.childElementCount) fail("备份字段包含意外的子元素。", "The backup contains an unexpected nested field.");
                 const nil = el.getAttributeNS(nilNamespace, "nil");
                 result[key] = nil === "true" || nil === "1" ? null : el.textContent;
             }
@@ -392,32 +394,32 @@
 
     function checkSize(source) {
         if (source.length > maxBytes || new TextEncoder().encode(source).length > maxBytes)
-            unsupported("数据文件超出 64 MiB 限制。");
+            unsupported("数据文件超出 64 MiB 限制。", "The data file exceeds the 64 MiB limit.");
     }
 
     function parseXML(source) {
-        if (typeof source !== "string") fail("备份必须是 XML 文本。");
+        if (typeof source !== "string") fail("备份必须是 XML 文本。", "The backup must be an XML document.");
         checkSize(source);
-        if (/<!DOCTYPE\b/i.test(source)) fail("备份包含不支持的文档类型声明。");
+        if (/<!DOCTYPE\b/i.test(source)) fail("备份包含不支持的文档类型声明。", "The backup contains an unsupported document type declaration.");
         const doc = new DOMParser().parseFromString(source.replace(/^\uFEFF/, ""), "application/xml");
         const root = doc.documentElement;
-        if (!root || doc.getElementsByTagName("parsererror").length) fail("备份中的 XML 不完整或无效。");
-        if (root.localName !== "Dayfold" || root.namespaceURI) unsupported("不是受支持的 CKYTODO 或拾日备份。");
-        if (integer(root.getAttribute("Version") ?? 1) !== 1) unsupported("当前版本无法读取此备份。");
+        if (!root || doc.getElementsByTagName("parsererror").length) fail("备份中的 XML 不完整或无效。", "The backup contains incomplete or invalid XML.");
+        if (root.localName !== "Dayfold" || root.namespaceURI) unsupported("不是受支持的 CKYTODO 或拾日备份。", "This file is not a supported CKYTODO or Dayfold backup.");
+        if (integer(root.getAttribute("Version") ?? 1) !== 1) unsupported("当前版本无法读取此备份。", "This version of CKYTODO cannot read the backup.");
         // Walk all elements, including unknown ones, before extracting records.
         let count = 0;
         function check(node, depth) {
-            if (++count > maxElements || depth > 32) unsupported("备份项目数量或嵌套层数超过限制。");
+            if (++count > maxElements || depth > 32) unsupported("备份项目数量或嵌套层数超过限制。", "The backup contains too many items or nesting levels.");
             for (const sub of node.children) check(sub, depth + 1);
         }
         check(root, 0);
         const sections = new Map();
         for (const el of root.children) {
             if (el.namespaceURI || !["Lists", "Tasks", "Options", "ScheduleSources"].includes(el.tagName)) continue;
-            if (sections.has(el.tagName)) fail("备份含有重复的数据分区：" + el.tagName + "。");
+            if (sections.has(el.tagName)) fail("备份含有重复的数据分区：" + el.tagName + "。", `The backup has a duplicate ${el.tagName} section.`);
             sections.set(el.tagName, el);
         }
-        if (!sections.has("Lists") || !sections.has("Tasks")) fail("备份缺少清单或任务分区。");
+        if (!sections.has("Lists") || !sections.has("Tasks")) fail("备份缺少清单或任务分区。", "The backup is missing the lists or tasks section.");
         const options = sections.get("Options");
         const lists = direct(sections.get("Lists"), "TodoList").map(el => readFields(el, listKeys));
         const tasks = direct(sections.get("Tasks"), "TodoItem").map(el => {
@@ -436,14 +438,14 @@
     function xmlText(value) {
         const s = String(value);
         if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(s) || /[\uD800-\uDFFF]/u.test(s))
-            fail("文字包含 XML 无法保存的字符。");
+            fail("文字包含 XML 无法保存的字符。", "Some characters cannot be saved in XML.");
         return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#13;");
     }
     function toXML(input) {
         const state = normalize(input);
         let count = 0;
         function element(name, content, attribute = "") {
-            if (++count > maxElements) fail("备份项目数量超过限制。");
+            if (++count > maxElements) fail("备份项目数量超过限制。", "The backup contains too many items.");
             return "<" + name + attribute + ">" + content + "</" + name + ">";
         }
         function fields(object, keys) {

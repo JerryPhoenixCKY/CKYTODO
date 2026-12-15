@@ -18,7 +18,7 @@ namespace Dayfold
         static void CheckAddressText(string value)
         {
             if (value.Length > 8192 || value.IndexOf('\\') >= 0 || value.Any(Char.IsControl))
-                throw new InvalidDataException("订阅链接过长或含有无效字符，请重新复制完整链接。");
+                throw new InvalidDataException(UiLang.Pick("订阅链接过长或含有无效字符，请重新复制完整链接。", "The subscription URL is too long or contains invalid characters. Copy the full URL again."));
         }
 
         internal static Uri Address(string value)
@@ -30,9 +30,9 @@ namespace Dayfold
             Uri uri;
             if (!value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(value, UriKind.Absolute, out uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || String.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0)
-                throw new InvalidDataException("请输入完整的 HTTPS 或 webcal 日历订阅链接。");
+                throw new InvalidDataException(UiLang.Pick("请输入完整的 HTTPS 或 webcal 日历订阅链接。", "Enter a complete HTTPS or webcal subscription URL."));
             if (uri.Fragment.Length != 0) uri = new UriBuilder(uri) { Fragment = "" }.Uri;
-            if (uri.AbsoluteUri.Length > 8192) throw new InvalidDataException("日历订阅链接过长。");
+            if (uri.AbsoluteUri.Length > 8192) throw new InvalidDataException(UiLang.Pick("日历订阅链接过长。", "The calendar subscription URL is too long."));
             return uri;
         }
 
@@ -41,7 +41,7 @@ namespace Dayfold
             Uri next;
             CheckAddressText(location ?? "");
             if (String.IsNullOrWhiteSpace(location) || !Uri.TryCreate(current, location, out next) || next.Scheme != Uri.UriSchemeHttps)
-                throw new InvalidDataException("订阅服务返回了无效的 HTTPS 跳转。");
+                throw new InvalidDataException(UiLang.Pick("订阅服务返回了无效的 HTTPS 跳转。", "The server returned an invalid HTTPS redirect."));
             return Address(next.AbsoluteUri);
         }
 
@@ -87,26 +87,26 @@ namespace Dayfold
                                 uri = RedirectAddress(uri, response.Headers[HttpResponseHeader.Location]);
                                 continue;
                             }
-                            if (status != 200) throw new InvalidDataException("订阅服务未返回日历数据。");
+                            if (status != 200) throw new InvalidDataException(UiLang.Pick("订阅服务未返回日历数据。", "The server did not return calendar data."));
                             if (response.ContentLength > MaxBytes) throw TooLarge();
                             using (var stream = response.GetResponseStream()) return ReadContent(stream, timeout.Token);
                         }
                     }
-                    throw new InvalidDataException("订阅链接的跳转次数过多。");
+                    throw new InvalidDataException(UiLang.Pick("订阅链接的跳转次数过多。", "The subscription URL redirected too many times."));
                 }
                 catch (WebException e) {
                     if (e.Response != null) e.Response.Close();
                     token.ThrowIfCancellationRequested();
-                    throw new InvalidDataException(timeout.IsCancellationRequested ? "订阅请求超时，请稍后重试。" : "无法读取订阅，请检查网络以及链接是否仍然有效。");
+                    throw new InvalidDataException(timeout.IsCancellationRequested ? UiLang.Pick("订阅请求超时，请稍后重试。", "The subscription request timed out. Try again later.") : UiLang.Pick("无法读取订阅，请检查网络以及链接是否仍然有效。", "Could not load this subscription. Check your connection and the subscription URL."));
                 }
                 catch (OperationCanceledException) {
                     token.ThrowIfCancellationRequested();
-                    throw new InvalidDataException("订阅请求超时，请稍后重试。");
+                    throw new InvalidDataException(UiLang.Pick("订阅请求超时，请稍后重试。", "The subscription request timed out. Try again later."));
                 }
             }
         }
 
-        static InvalidDataException TooLarge() { return new InvalidDataException("单个日历最多可导入 2 MiB。"); }
+        static InvalidDataException TooLarge() { return new InvalidDataException(UiLang.Pick("单个日历最多可导入 2 MiB。", "Each calendar can be up to 2 MiB.")); }
 
         static string ReadContent(Stream stream, CancellationToken token)
         {
@@ -126,9 +126,9 @@ namespace Dayfold
         {
             string content;
             try { content = new UTF8Encoding(false, true).GetString(bytes, 0, length).TrimStart('\uFEFF'); }
-            catch (DecoderFallbackException) { throw new InvalidDataException("请使用 UTF-8 编码的 iCalendar 文件。"); }
+            catch (DecoderFallbackException) { throw new InvalidDataException(UiLang.Pick("请使用 UTF-8 编码的 iCalendar 文件。", "Choose an iCalendar file encoded in UTF-8.")); }
             try { XmlConvert.VerifyXmlChars(content); }
-            catch (XmlException) { throw new InvalidDataException("日历中含有无法保存的控制字符。"); }
+            catch (XmlException) { throw new InvalidDataException(UiLang.Pick("日历中含有无法保存的控制字符。", "The calendar contains control characters that cannot be saved.")); }
             CalendarEngine.Validate(content);
             return content;
         }

@@ -597,6 +597,7 @@ namespace Dayfold.Tests
             legacy.Save(store.DataFile);
             state = store.Load();
             AppOptions options = state.Options;
+            Require(options.Language == "zh", "older backups default to Chinese");
             Require(options.FontScalePercent == 100 && options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
                 && options.CalendarCompleted && options.CalendarListDeadlines && !options.CompactRows
                 && options.WidgetRows == 4 && options.WidgetWidthDip == 0 && options.WidgetHeightDip == 0
@@ -608,6 +609,7 @@ namespace Dayfold.Tests
             var configured = state.Copy();
             var custom = configured.Options;
             custom.FontScalePercent = 130;
+            custom.Language = "en";
             custom.WidgetWidthDip = 397; custom.WidgetHeightDip = 335;
             custom.StartView = "calendar"; custom.TaskSort = "priority"; custom.SundayFirst = true;
             custom.CalendarCompleted = custom.CalendarListDeadlines = false; custom.CompactRows = true;
@@ -628,6 +630,7 @@ namespace Dayfold.Tests
             string exported = Path.Combine(store.DirectoryPath, "options.ckytodo");
             Store.Write(exported, configured, false);
             AppOptions exportedOptions = Store.Read(exported).Options;
+            Require(options.Language == "en" && exportedOptions.Language == "en", "English survives restart and backup");
             Require(exportedOptions.FontScalePercent == 130 && exportedOptions.WidgetWidthDip == 397 && exportedOptions.WidgetHeightDip == 335
                 && exportedOptions.WidgetRows == 8 && exportedOptions.DefaultReminder == 15,
                 "exported backups contain preferences");
@@ -635,8 +638,14 @@ namespace Dayfold.Tests
             var font = legacy.SelectSingleNode("/Dayfold/Options/FontScalePercent");
             font.ParentNode.RemoveChild(font);
             string oldSettings = Path.Combine(store.DirectoryPath, "older-options.ckytodo");
+            var language = legacy.SelectSingleNode("/Dayfold/Options/Language");
+            language.InnerText = "unsupported";
+            legacy.Save(oldSettings);
+            Require(Store.Read(oldSettings).Options.Language == "zh", "unknown language falls back to Chinese");
+            language.ParentNode.RemoveChild(language);
             legacy.Save(oldSettings);
             AppOptions migrated = Store.Read(oldSettings).Options;
+            Require(migrated.Language == "zh", "old preferences without a language default to Chinese");
             Require(migrated.FontScalePercent == 100 && migrated.StartView == "calendar" && migrated.WidgetRows == 8,
                 "older backups with other settings receive standard font size without discarding preferences");
             legacy.Load(exported);

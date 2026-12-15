@@ -6,11 +6,13 @@ CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings
 
 **[Download for Windows](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-![The monthly calendar with February 22 selected. The agenda shows a Signals and Systems class at 09:00, a task due at 17:00, and a list due at 18:00.](docs/screenshots/timetable.png)
+![The English calendar and daily agenda show classes, tasks and deadlines together.](docs/screenshots/calendar-en.png)
 
 [View the Mac calendar in dark appearance](docs/screenshots/calendar-dark.png)
 
 ## Getting started
+
+**Switch to English** on Windows or Mac. Open **设置** (Settings), stay on the first tab **工作区** (Workspace), and choose **English** at the top. The window and widget update immediately. [See the language switch](docs/screenshots/settings.png)
 
 ### macOS
 
@@ -18,11 +20,11 @@ Requires **macOS 13 Ventura or later**. The same DMG runs on Apple silicon and I
 
 Use the CKYTODO menu bar icon to open the main window or show the desktop card. The card sits beneath ordinary windows. Drag it to move or resize it, or check off a task directly. Use `⌘ N` for a new task, `⌘ ⇧ N` for a new list, `⌘ F` to search, `⌘ ,` for Settings, and `⌘ Return` to save. Closing the main window keeps reminders running. Use `⌘ Q` to quit. Notifications and launch at login follow the permissions set on your Mac.
 
-**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data and Fonts) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Each Mac manages its own login permissions. Restored widget positions are fitted to the available display area.
+**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data & Font) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Each Mac manages its own login permissions. Restored widget positions are fitted to the available display area.
 
 ### Windows
 
-The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. The app interface is in Simplified Chinese. This guide includes the on-screen labels for key controls. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
+The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
 
 1. Download and run `CKYTODO-Setup.msi`. It creates two desktop shortcuts, **CKYTODO** for the main window and **CKYTODO 小组件** for the widget. The MSI is the only file you need to share with someone else.
 2. Open **CKYTODO**. Click the plus sign beside **我的清单** (My Lists) to create a list, or press `Ctrl + N` to add your first task to the inbox. Give it a due date to see it on the calendar.
@@ -58,7 +60,7 @@ Open a class in the calendar and click **创建待办** (Create Task). The draft
 
 [Current time in Week view](docs/screenshots/calendar-now.png) · [Create a task from event details](docs/screenshots/event-task.png) · [Mac Day view in dark mode](docs/screenshots/calendar-now-dark.png)
 
-Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. To keep subscriptions active on another computer, use **导出备份** (Export Backup) under Data and Font. To take only the downloaded timetable, choose **导出离线副本** (Export Offline Copy), which removes CKYTODO’s saved subscription addresses. Both files contain task notes and event text, which may include personal information and meeting links. Use version 1.7 or later on both computers when moving calendars between them.
+Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. To keep subscriptions active on another computer, use **导出备份** (Export Backup) under Data & Font. To take only the downloaded timetable, choose **导出离线副本** (Export Offline Copy), which removes CKYTODO’s saved subscription addresses. Both files contain task notes and event text, which may include personal information and meeting links. Use version 1.7 or later on both computers when moving calendars between them.
 
 Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
 
@@ -104,7 +106,7 @@ Date, time and repeat controls pair squared edges with the Lemi pixel typeface. 
 
 A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
-![Today’s illustrated lavender progress card shows one of three tasks complete and a bar filled to 33 percent.](docs/screenshots/today.png)
+![The Today view shows one of four tasks complete and a progress bar at 25 percent.](docs/screenshots/today-en.png)
 
 Switch between Month, Week and Day with the calendar's segmented control. Click the period heading to jump to a date without leaving that view. In task and list editors, Today and Tomorrow indicate the current selection. Changing the date preserves any time you entered.
 
@@ -127,16 +129,18 @@ The title field takes focus when you create a task. With a Chinese input method,
 
 ## Settings
 
+Choose **简体中文** or **English** under **Workspace → Language**. CKYTODO starts in Simplified Chinese on a fresh installation and remembers your choice between sessions. A backup carries the setting across computers. Task text, renamed lists, notes and imported events stay in their original language. System file pickers and permission prompts may follow your operating system’s language. [View Mac settings](docs/screenshots/settings-mac-en.png)
+
 | Settings page | What you can change |
 | --- | --- |
-| 工作区 · Workspace | App text size (85%, 100%, 115%, 130%, or 150%), startup view, default sort order, compact task rows, first day of the week, and calendar contents |
-| 任务与提醒 · Tasks and Reminders | Default list, priority, due date, and reminder for new tasks, plus the reminders switch and the reference hour for date-only tasks |
-| 桌面与启动 · Desktop and Startup | Widget visibility, fixed or automatic width and height, item count, date range, priority filter, list deadlines, and launch at sign-in |
-| 数据与字体 · Data and Fonts | Export or restore a backup, open the local data folder, or import the Lemi pixel font |
+| 工作区 · Workspace | Language, text size (85%, 100%, 115%, 130%, or 150%), startup view, default sort order, compact task rows, first day of the week, and calendar contents |
+| 任务与提醒 · Tasks & alerts (Mac: Tasks) | Default list, priority, due date, and reminder for new tasks, plus the reminders switch and the reference hour for date-only tasks |
+| 桌面与启动 · Desktop | Widget visibility, fixed or automatic width and height, item count, date range, priority filter, list deadlines, and launch at sign-in |
+| 数据与字体 · Data & Font | Export or restore a backup, open the local data folder, or import the Lemi pixel font |
 
-Text size defaults to 100% and applies to the main window, editors, Settings, and widget. Widget dimensions use Windows device-independent pixels (DIPs). In **桌面与启动** (Desktop and Startup), choose **恢复自动大小** (Restore Automatic Size) to let the card fit its contents again.
+Text size defaults to 100% and applies to the main window, editors, Settings, and widget. Widget dimensions use Windows device-independent pixels (DIPs). In **桌面与启动** (Desktop), choose **恢复自动大小** (Reset widget size) to let the card fit its contents again.
 
-<img src="docs/screenshots/settings.png" alt="Workspace settings grouped by main window and calendar, including text size, startup view and task sorting." width="560">
+<img src="docs/screenshots/settings-en.png" alt="Choose Simplified Chinese or English at the top of Workspace settings." width="560">
 
 ## Development history
 
@@ -167,14 +171,15 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 12, 2026 | [v1.12.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.1) | Added offline backups without saved subscription addresses, tightened timetable, download and backup checks, and restricted the Mac widget’s access to system actions. |
 | Dec 12, 2026 | [v1.12.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.12.2) | The desktop widget keeps the date and clickable pixel calendar side by side in narrow windows and at larger text sizes. |
 | Dec 12, 2026 | [v1.13.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.13.0) | Create an independent task from an event occurrence. Week and Day views mark the current time, and Today scrolls to it. |
+| Dec 15, 2026 | [v1.14.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.14.0) | Added instant switching between English and Simplified Chinese on Windows and Mac, including the desktop widget, calendar, editors, menus and reminders. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
 ## Local data and fonts
 
-On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data and Fonts), export a backup to move your data to another computer. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
+On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
 
-CKYTODO uses the Lemi pixel typeface (乐米像素体) when available and falls back to Windows fonts for missing fonts or glyphs. The installer includes the app and its icons. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data and Fonts), then quit and reopen the app. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
+CKYTODO uses the Lemi pixel typeface (乐米像素体) when available and falls back to Windows fonts for missing fonts or glyphs. The installer includes the app and its icons. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data & Font), then quit and reopen the app. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
 
 ## Build and test from source
 

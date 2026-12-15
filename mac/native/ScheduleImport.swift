@@ -57,7 +57,7 @@ final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Senda
                     completionHandler: @escaping (URLRequest?) -> Void) {
         redirects += 1
         guard redirects <= 5, let next = Self.redirectedRequest(request) else {
-            failure = .message("订阅地址的重定向无效。")
+            failure = .message("订阅地址的重定向无效。", "The calendar subscription redirected to an invalid address.")
             completionHandler(nil)
             return
         }
@@ -67,12 +67,12 @@ final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Senda
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
                     didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            if failure == nil { failure = .message("日历服务没有返回可读取的日程，请检查订阅链接。") }
+            if failure == nil { failure = .message("日历服务没有返回可读取的日程，请检查订阅链接。", "The calendar service did not return a readable calendar. Check the subscription link.") }
             completionHandler(.cancel)
             return
         }
         guard response.expectedContentLength <= Int64(scheduleByteLimit) else {
-            failure = .message("单个日历最多可导入 2 MiB。")
+            failure = .message("单个日历最多可导入 2 MiB。", "A calendar file cannot exceed 2 MiB.")
             completionHandler(.cancel)
             return
         }
@@ -82,7 +82,7 @@ final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Senda
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard failure == nil else { return }
         guard bytes.count + data.count <= scheduleByteLimit else {
-            failure = .message("单个日历最多可导入 2 MiB。")
+            failure = .message("单个日历最多可导入 2 MiB。", "A calendar file cannot exceed 2 MiB.")
             dataTask.cancel()
             return
         }
@@ -91,7 +91,7 @@ final class ScheduleDownload: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let failure = failure { complete(.failure(failure)) }
-        else if error != nil { complete(.failure(MacError.message("暂时无法读取日历，请检查网络及订阅链接后重试。"))) }
+        else if error != nil { complete(.failure(MacError.message("暂时无法读取日历，请检查网络及订阅链接后重试。", "The calendar is unavailable. Check your connection and subscription link, then try again."))) }
         else { complete(Result { try PlannerFiles.decodeXML(bytes) }) }
     }
 }
@@ -107,7 +107,7 @@ extension MacHost {
         #endif
         showMain()
         let panel = NSOpenPanel()
-        panel.title = "导入课程表或日历"
+        panel.title = language("导入课程表或日历", "Import a Timetable or Calendar")
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .data, .zip]
@@ -134,11 +134,11 @@ extension MacHost {
 
     func fetchSchedule(id: String, address: String) {
         guard let url = ScheduleDownload.subscriptionURL(address) else {
-            scheduleResult(id, name: "", result: .failure(MacError.message("请粘贴 HTTPS 或 webcal 日历订阅链接。")))
+            scheduleResult(id, name: "", result: .failure(MacError.message("请粘贴 HTTPS 或 webcal 日历订阅链接。", "Paste an HTTPS or webcal subscription link.")))
             return
         }
         let download = ScheduleDownload { result in
-            DispatchQueue.main.async { self.scheduleResult(id, name: url.host ?? "日历", result: result) }
+            DispatchQueue.main.async { self.scheduleResult(id, name: url.host ?? self.language("日历", "Calendar"), result: result) }
         }
         let config = URLSessionConfiguration.ephemeral
         #if CKY_SELF_TEST
@@ -154,7 +154,8 @@ extension MacHost {
         case let .failure(error):
             // File system and transport errors may include full paths or private
             // calendar tokens. Only display our own messages.
-            value["message"] = (error as? MacError)?.errorDescription ?? "无法读取所选日历。"
+            value["message"] = (error as? MacError)?.description(in: language)
+                ?? language("无法读取所选日历。", "The selected calendar could not be read.")
         }
         send(mainView, value)
     }

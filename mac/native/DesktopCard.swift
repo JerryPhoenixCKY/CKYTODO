@@ -53,7 +53,6 @@ private final class CardContainer: NSView {
         addSubview(web)
         addSubview(grip)
         addSubview(corner)
-        grip.toolTip = "拖动以移动小组件"
     }
     required init?(coder: NSCoder) { fatalError("Unsupported initializer") }
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -98,7 +97,6 @@ final class DesktopCard: NSPanel {
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         animationBehavior = .none
-        title = "CKYTODO 小组件"
         let container = CardContainer(web)
         container.corner.beginGesture = { [weak self] in self?.inGesture = true }
         container.grip.beginGesture = container.corner.beginGesture
@@ -121,6 +119,13 @@ final class DesktopCard: NSPanel {
         if let saved = defaults?.dictionary(forKey: "widgetTopLeft"), let x = saved["x"] as? Double,
            let y = saved["y"] as? Double, x.isFinite, y.isFinite { top = NSPoint(x: x, y: y) }
         setFrameTopLeftPoint(top)
+    }
+
+    func localize(_ language: MacLanguage) {
+        title = language("CKYTODO 小组件", "CKYTODO Widget")
+        let container = contentView as? CardContainer
+        container?.grip.toolTip = language("拖动以移动小组件", "Drag to move the widget")
+        container?.corner.toolTip = language("拖动以调整小组件大小", "Drag to resize the widget")
     }
 
     private func rememberPosition() {

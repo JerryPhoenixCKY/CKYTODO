@@ -38,6 +38,7 @@ class ModelWindowsFixture
         options.DefaultReminder = 15;
         options.RemindersEnabled = false;
         options.AllDayReminderHour = 11;
+        options.Language = "en";
         var date = new DateTime(2028, 1, 31);
         state.Lists.First(x => x.Id == "study").Due = date.AddHours(18);
         state.Lists.Reverse();

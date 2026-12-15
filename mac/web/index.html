@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="main.css">
   <script defer src="model.js"></script>
+  <script defer src="locale.js"></script>
   <script defer src="bridge.js"></script>
   <script defer src="calendar-zones.js"></script>
   <script defer src="calendar-engine.js"></script>
@@ -18,22 +19,22 @@
 </head>
 <body>
   <div class="shell">
-    <aside class="sidebar" aria-label="导航" id="sidebar">
+    <aside class="sidebar" aria-label="导航" data-en-aria-label="Navigation" id="sidebar">
       <div class="brand"><img src="icon.png" width="32" height="32" alt="">CKYTODO</div>
-      <nav id="navigation" aria-label="工作空间与清单"></nav>
+      <nav id="navigation" aria-label="工作空间与清单" data-en-aria-label="Workspace and lists"></nav>
       <footer>
-        <button type="button" data-action="widget" id="widget-button"><span aria-hidden="true">▤</span>桌面小组件<i class="switch"></i></button>
-        <button type="button" data-action="settings"><span aria-hidden="true">⚙</span>设置<kbd>⌘ ,</kbd></button>
+        <button type="button" data-action="widget" id="widget-button"><span aria-hidden="true">▤</span><span data-en-text="Desktop widget">桌面小组件</span><i class="switch"></i></button>
+        <button type="button" data-action="settings"><span aria-hidden="true">⚙</span><span data-en-text="Settings">设置</span><kbd>⌘ ,</kbd></button>
       </footer>
     </aside>
-    <button class="scrim" aria-label="收起导航" data-action="drawer"></button>
+    <button class="scrim" aria-label="收起导航" data-en-aria-label="Close navigation" data-action="drawer"></button>
     <main>
       <header class="toolbar">
-        <button type="button" class="drawer-button square" data-action="drawer" aria-label="展开导航" aria-controls="sidebar" aria-expanded="false">☰</button>
-        <div class="searchbox"><span aria-hidden="true">⌕</span><input type="search" id="query" aria-label="搜索任务、清单或标签" placeholder="搜索任务、清单或标签" autocomplete="off" spellcheck="false"><kbd>⌘ F</kbd></div>
-        <button type="button" class="primary" data-action="newTask"><span aria-hidden="true">＋</span> 新建任务</button>
+        <button type="button" class="drawer-button square" data-action="drawer" aria-label="展开导航" data-en-aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
+        <div class="searchbox"><span aria-hidden="true">⌕</span><input type="search" id="query" aria-label="搜索任务、清单或标签" data-en-aria-label="Search tasks, lists or tags" placeholder="搜索任务、清单或标签" data-en-placeholder="Search tasks, lists or tags" autocomplete="off" spellcheck="false"><kbd>⌘ F</kbd></div>
+        <button type="button" class="primary" data-action="newTask"><span aria-hidden="true">＋</span><span data-en-text=" New Task"> 新建任务</span></button>
       </header>
-      <section id="page" aria-label="工作区"></section>
+      <section id="page" aria-label="工作区" data-en-aria-label="Workspace"></section>
     </main>
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
@@ -43,20 +44,20 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 6.5h17M8.3 6.5l.8-3h5.8l.8 3M6 6.5l.9 13a1.5 1.5 0 0 0 1.5 1.4h7.2a1.5 1.5 0 0 0 1.5-1.4l.9-13M10 10.3l.3 6.5m3.7-6.5-.3 6.5"/></svg>
       </span>
       <h2 id="delete-heading"></h2>
-      <button type="button" data-dismiss-delete aria-label="关闭删除确认">×</button>
+      <button type="button" data-dismiss-delete aria-label="关闭删除确认" data-en-aria-label="Close confirmation">×</button>
     </header>
     <div class="delete-body"><p id="delete-object" dir="auto"></p><p id="delete-impact"></p></div>
     <footer class="delete-actions">
-      <button type="button" data-cancel-delete autofocus>取消</button>
+      <button type="button" data-cancel-delete autofocus data-en-text="Cancel">取消</button>
       <button type="button" data-confirm-delete></button>
     </footer>
   </dialog>
   <dialog id="sources" aria-labelledby="sources-title"></dialog>
   <dialog id="date-jump" aria-labelledby="jump-label">
     <form>
-      <label for="jump-value" id="jump-label">跳转到日期</label>
+      <label for="jump-value" id="jump-label" data-en-text="Jump to date">跳转到日期</label>
       <input id="jump-value" type="date" required min="0001-01-01" max="9999-12-31">
-      <div><button type="button" data-dismiss>取消</button><button type="submit" class="primary">跳转</button></div>
+      <div><button type="button" data-dismiss data-en-text="Cancel">取消</button><button type="submit" class="primary" data-en-text="Go">跳转</button></div>
     </form>
   </dialog>
   <div class="toast" role="status" aria-live="polite" hidden></div>

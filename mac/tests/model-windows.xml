@@ -189,5 +189,6 @@ END:VCALENDAR</Content>
     <DefaultListId>study</DefaultListId>
     <RemindersEnabled>false</RemindersEnabled>
     <AllDayReminderHour>11</AllDayReminderHour>
+    <Language>en</Language>
   </Options>
 </Dayfold>

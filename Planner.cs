@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.13.0.0")]
-[assembly: AssemblyFileVersion("1.13.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
+[assembly: AssemblyFileVersion("1.14.0.0")]
 
 namespace Dayfold
 {
@@ -34,7 +34,7 @@ namespace Dayfold
             catch (Exception error)
             {
                 Diagnostics.Record("startup", error);
-                MessageBox.Show("CKYTODO 未能启动。\n" + error.GetBaseException().Message + "\n\n诊断位置：" + Diagnostics.LogPath,
+                MessageBox.Show(UiLang.Pick("CKYTODO 未能启动。\n", "CKYTODO could not start.\n") + error.GetBaseException().Message + UiLang.Pick("\n\n诊断位置：", "\n\nDiagnostics: ") + Diagnostics.LogPath,
                     "CKYTODO", MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
             }
@@ -78,7 +78,7 @@ namespace Dayfold
                         planner.AllowClose();
                         try
                         {
-                            MessageBox.Show("遇到意外错误，CKYTODO 将关闭。重新打开后可继续使用已保存的待办。\n\n诊断位置：" + Diagnostics.LogPath,
+                            MessageBox.Show(UiLang.Pick("遇到意外错误，CKYTODO 将关闭。重新打开后可继续使用已保存的待办。\n\n诊断位置：", "CKYTODO encountered an error and will close. Reopen the app to access your saved tasks.\n\nDiagnostics: ") + Diagnostics.LogPath,
                                 "CKYTODO", MessageBoxButton.OK, MessageBoxImage.Error);
                         }
                         finally { ui.Shutdown(1); }
@@ -110,24 +110,24 @@ namespace Dayfold
                 catch (StoreRecoveryException ex)
                 {
                     Diagnostics.Record("data-recovery", ex);
-                    if (MessageBox.Show(ex.Message + "\n\n现在选择一份已导出的备份恢复？",
-                        "CKYTODO · 恢复待办", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
-                    var choose = new Microsoft.Win32.OpenFileDialog { Title = "选择有效备份", CheckFileExists = true,
-                        Filter = "待办备份|*.ckytodo;*.dayfold;*.xml;*.bak|所有文件|*.*" };
+                    if (MessageBox.Show(ex.Message + UiLang.Pick("\n\n现在选择一份已导出的备份恢复？", "\n\nChoose a backup to restore now?"),
+                        UiLang.Pick("CKYTODO · 恢复待办", "CKYTODO · Restore tasks"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
+                    var choose = new Microsoft.Win32.OpenFileDialog { Title = UiLang.Pick("选择有效备份", "Choose a valid backup"), CheckFileExists = true,
+                        Filter = UiLang.Pick("待办备份|*.ckytodo;*.dayfold;*.xml;*.bak|所有文件|*.*", "Task backups|*.ckytodo;*.dayfold;*.xml;*.bak|All files|*.*") };
                     if (choose.ShowDialog() != true) return null;
                     try { store.RestoreFromBackup(choose.FileName); }
                     catch (Exception restore)
                     {
                         Diagnostics.Record("restore", restore);
-                        MessageBox.Show(restore.Message, "CKYTODO · 未能恢复", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(restore.Message, UiLang.Pick("CKYTODO · 未能恢复", "CKYTODO · Restore failed"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
                 catch (Exception ex)
                 {
                     if (!(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)) throw;
                     Diagnostics.Record("load", ex);
-                    if (MessageBox.Show(ex.Message + "\n\n数据目录：" + store.DirectoryPath + "\n重试读取？",
-                        "CKYTODO · 无法打开数据", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
+                    if (MessageBox.Show(ex.Message + UiLang.Pick("\n\n数据目录：", "\n\nData folder: ") + store.DirectoryPath + UiLang.Pick("\n重试读取？", "\nTry again?"),
+                        UiLang.Pick("CKYTODO · 无法打开数据", "CKYTODO · Could not open data"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return null;
                 }
             }
         }
@@ -156,7 +156,7 @@ namespace Dayfold
         private DateTime lastDay;
         private DateTime reminderRetry;
 
-        public Planner(Store store) { Storage = store; State = store.Load(); }
+        public Planner(Store store) { Storage = store; State = store.Load(); UiLang.Select(State.Options.Language); }
 
         public void Start(bool showMain)
         {
@@ -165,14 +165,14 @@ namespace Dayfold
             main.Closing += MainClosing;
             tray = new Forms.NotifyIcon();
             tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-            tray.Text = "CKYTODO · 待办清单";
             tray.ContextMenuStrip = DesktopChrome.TrayMenu();
-            tray.ContextMenuStrip.Items.Add("打开 CKYTODO", null, delegate { ShowMain(); });
-            tray.ContextMenuStrip.Items.Add("新建任务", null, delegate { EditTask(); });
-            widgetMenu = (Forms.ToolStripMenuItem)tray.ContextMenuStrip.Items.Add("桌面小组件", null, delegate { SetWidget(!State.WidgetVisible); });
-            tray.ContextMenuStrip.Items.Add("设置", null, delegate { OpenSettings(); });
+            tray.ContextMenuStrip.Items.Add("", null, delegate { ShowMain(); });
+            tray.ContextMenuStrip.Items.Add("", null, delegate { EditTask(); });
+            widgetMenu = (Forms.ToolStripMenuItem)tray.ContextMenuStrip.Items.Add("", null, delegate { SetWidget(!State.WidgetVisible); });
+            tray.ContextMenuStrip.Items.Add("", null, delegate { OpenSettings(); });
             tray.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
-            tray.ContextMenuStrip.Items.Add("退出 CKYTODO", null, delegate { Exit(); });
+            tray.ContextMenuStrip.Items.Add("", null, delegate { Exit(); });
+            UpdateTrayLanguage();
             tray.DoubleClick += delegate { ShowMain(); };
             tray.BalloonTipClicked += delegate { ShowMain(); };
             tray.Visible = true;
@@ -185,8 +185,19 @@ namespace Dayfold
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             timer.Tick += delegate { Tick(); };
             timer.Start();
-            if (!string.IsNullOrEmpty(Storage.RecoveryNotice)) Notify("已恢复备份", Storage.RecoveryNotice);
+            if (!string.IsNullOrEmpty(Storage.RecoveryNotice)) Notify(UiLang.Pick("已恢复备份", "Backup restored"), Storage.RecoveryNotice);
             Tick();
+        }
+
+        private void UpdateTrayLanguage()
+        {
+            tray.Text = UiLang.Pick("CKYTODO · 待办清单", "CKYTODO · Tasks");
+            var items = tray.ContextMenuStrip.Items;
+            items[0].Text = UiLang.Pick("打开 CKYTODO", "Open CKYTODO");
+            items[1].Text = UiLang.Pick("新建任务", "New Task");
+            widgetMenu.Text = UiLang.Pick("桌面小组件", "Desktop widget");
+            items[3].Text = UiLang.Pick("设置", "Settings");
+            items[5].Text = UiLang.Pick("退出 CKYTODO", "Quit CKYTODO");
         }
 
         private void MainClosing(object sender, CancelEventArgs e)
@@ -197,7 +208,7 @@ namespace Dayfold
             if (!closeHintShown)
             {
                 closeHintShown = true;
-                Notify("CKYTODO 仍在后台运行", "双击通知区域的 CKYTODO 图标可重新打开主窗口。");
+                Notify(UiLang.Pick("CKYTODO 仍在后台运行", "CKYTODO is running in the background"), UiLang.Pick("双击通知区域的 CKYTODO 图标可重新打开主窗口。", "Double-click CKYTODO in the system tray to reopen the main window."));
             }
         }
 
@@ -219,10 +230,10 @@ namespace Dayfold
             var due = State.PendingReminders(now).OrderBy(t => t.Due).ToList();
             if (due.Count == 0) return;
             string text = string.Join("\n", due.Take(3).Select(t => t.Title.Length > 215 ? t.Title.Substring(0, 214) + "…" : t.Title));
-            if (due.Count > 3) text += "\n另有 " + (due.Count - 3) + " 项";
+            if (due.Count > 3) text += UiLang.En ? "\n+" + (due.Count - 3) + " more" : "\n另有 " + (due.Count - 3) + " 项";
             if (text.Length > 220) text = text.Substring(0, 219) + "…";
             reminderRetry = now.AddMinutes(5);
-            if (!Notify(due.Count == 1 ? "CKYTODO · 任务提醒" : "CKYTODO · " + due.Count + " 项任务提醒", text)) return;
+            if (!Notify(due.Count == 1 ? UiLang.Pick("CKYTODO · 任务提醒", "CKYTODO · Task reminder") : "CKYTODO · " + due.Count + UiLang.Pick(" 项任务提醒", " task reminders"), text)) return;
             var ids = new System.Collections.Generic.HashSet<string>(due.Select(t => t.Id));
             if (Commit(s => { foreach (var t in s.Tasks.Where(t => ids.Contains(t.Id))) t.ReminderSent = true; }))
                 reminderRetry = DateTime.MinValue;
@@ -262,8 +273,13 @@ namespace Dayfold
         private bool Replace(AppState next)
         {
             try { Storage.Save(next); }
-            catch (Exception e) { Error("更改未能保存", e); return false; }
+            catch (Exception e) { Error(UiLang.Pick("更改未能保存", "Could not save changes"), e); return false; }
             State = next;
+            if (UiLang.En != (State.Options.Language == "en"))
+            {
+                UiLang.Select(State.Options.Language);
+                if (tray != null) UpdateTrayLanguage();
+            }
             Publish();
             return true;
         }

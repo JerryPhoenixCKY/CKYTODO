@@ -51,6 +51,13 @@ namespace Dayfold.Tests
                     Run("SetVisible", true);
                     var empty = FindWidget();
                     Check(TextIn(empty).Contains("暂无待办"), "empty agenda");
+                    Check(planner.UpdateOptions(o => o.Language = "en"), "set widget language");
+                    Run("RefreshView");
+                    Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("No tasks") && TextIn(empty).Contains("My tasks"),
+                        "existing widget switches to English without changing its desktop host");
+                    Check(planner.UpdateOptions(o => o.Language = "zh"), "restore widget language");
+                    Run("RefreshView");
+                    Check(TextIn(empty).Contains("暂无待办"), "widget returns to Chinese");
                     // Destroy only an independently verified HWND of this process.
                     uint pid;
                     GetWindowThreadProcessId(empty.Handle, out pid);

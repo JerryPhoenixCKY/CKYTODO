@@ -50,7 +50,7 @@ namespace Dayfold
                 if (hour < 0 || hour >= labels.Count) return false;
                 progress = (hour + now.Minute / 60.0) / labels.Count;
                 time.Text = now.ToString("HH:mm");
-                AutomationProperties.SetName(tag, "当前时间 " + time.Text);
+                AutomationProperties.SetName(tag, UiLang.Pick("当前时间 ", "Current time ") + time.Text);
                 InvalidateArrange();
                 return true;
             }
@@ -131,7 +131,7 @@ namespace Dayfold
             AutomationProperties.SetAutomationId(header,"TimelineDates");
             table.Children.Add(header);
             var corner = Surface(Lavender,0);
-            corner.Child = CenterText("时间",11,Soft); header.Children.Add(corner);
+            corner.Child = CenterText(UiLang.Pick("时间", "Time"),11,Soft); header.Children.Add(corner);
 
             var body = new Grid();
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -145,7 +145,7 @@ namespace Dayfold
             AutomationProperties.SetAutomationId(allDay,"TimelineAllDay");
             body.Children.Add(allDay);
             var allDayLabel = Surface(Rail,0,Rule,new Thickness(0,1,0,1));
-            allDayLabel.MinHeight = 28; allDayLabel.Child = CenterText("全天",11,Soft);
+            allDayLabel.MinHeight = 28; allDayLabel.Child = CenterText(UiLang.Pick("全天", "All day"),11,Soft);
             allDay.Children.Add(allDayLabel);
 
             var hours = TimeColumns(days.Count);
@@ -170,15 +170,17 @@ namespace Dayfold
                 int shown = narrow && all.Count > 1 ? 0 : Math.Min(2,all.Count);
                 foreach (var row in all.Take(shown)) notes.Children.Add(TimeCard(row,weekly,null));
                 if (all.Count > shown) {
-                    string label = (shown == 0 ? "" : "+") + (all.Count-shown) + " 项";
-                    var more = Btn(Text(label,11,Link,true),delegate { ShowTimeGroup(date,all,"全天安排"); },"查看全部全天安排");
+                    int additional = all.Count - shown;
+                    string label = UiLang.En ? (shown == 0 ? UiLang.Count(additional, "item", "items") : "+" + additional + " more") :
+                        (shown == 0 ? "" : "+") + additional + " 项";
+                    var more = Btn(Text(label,11,Link,true),delegate { ShowTimeGroup(date,all,UiLang.Pick("全天安排", "All-day events")); },UiLang.Pick("查看全部全天安排", "Show all all-day items"));
                     more.Padding = new Thickness(5,2,5,2); notes.Children.Add(more);
                 }
                 cell.Child = notes; Put(allDay,cell,0,i+1);
                 for (int hour=first; hour<end; hour++) {
                     var slot = Surface(chosen && weekly ? "#FCFAFF" : White,0,Rule,new Thickness(1,0,0,1));
                     DateTime start = date.AddHours(hour);
-                    slot.ToolTip = "双击空白处，在这个时段新建任务";
+                    slot.ToolTip = UiLang.Pick("双击空白处，在这个时段新建任务", "Double-click an empty slot to add a task at that time");
                     slot.MouseLeftButtonDown += (sender,e) => {
                         if (e.ClickCount != 2) return;
                         e.Handled = true;
@@ -221,19 +223,20 @@ namespace Dayfold
             var face = Surface(chosen ? Lavender : Rail,0,chosen ? Link : Rule,chosen ? new Thickness(1,0,1,2) : new Thickness(1,0,0,0));
             if (weekly) {
                 var info = new StackPanel { Margin = new Thickness(2,3,2,3) };
-                if (!narrow) info.Children.Add(CenterText("周"+Week[(int)day.DayOfWeek],10,Soft));
-                var date = DateStamp(day, narrow ? "周"+Week[(int)day.DayOfWeek]+" "+day.Day : day.ToString("M/d"),13,chosen ? Link : Ink);
+                string name = (UiLang.En ? "" : "周") + Week[(int)day.DayOfWeek];
+                if (!narrow) info.Children.Add(CenterText(name,10,Soft));
+                var date = DateStamp(day, narrow ? name+" "+day.Day : day.ToString("M/d"),13,chosen ? Link : Ink);
                 info.Children.Add(date);
                 var open = Btn(info, delegate {
                     selected = day; month = FirstOfMonth(day); app.UpdateOptions(o => o.CalendarView = "day");
-                },"查看"+day.ToString("M月d日")+"的日程");
+                },UiLang.En ? "View schedule for " + AgendaDate(day) : "查看"+AgendaDate(day)+"的日程");
                 AutomationProperties.SetItemStatus(open, AutomationProperties.GetItemStatus(date));
                 face.Child = open;
             } else {
                 var info = Columns(-1,-2); info.Margin = new Thickness(8,3,4,3);
-                var date = DateStamp(day, day.ToString("M月d日")+"  "+Weekday(day),13,Link);
+                var date = DateStamp(day, UiLang.En ? day.ToString(narrow ? "ddd, MMM d" : "dddd, MMM d", UiLang.Culture) : AgendaDate(day)+"  "+Weekday(day),13,Link);
                 date.HorizontalAlignment = HorizontalAlignment.Left; info.Children.Add(date);
-                var add = ActionButton("plus","当天任务",delegate { app.EditTask(null,null,day); });
+                var add = ActionButton("plus",UiLang.Pick("当天任务", "Add Task"),delegate { app.EditTask(null,null,day); });
                 add.Padding = new Thickness(6,3,6,3); Put(info,add,0,1); face.Child = info;
             }
             return face;
@@ -320,8 +323,8 @@ namespace Dayfold
                     if (block.Overflow==null) card = TimeCard(block.Item,weekly,block);
                     else {
                         var entries = block.Overflow;
-                        var label = Text(entries.Count+" 项",12,Link,true); label.TextAlignment = TextAlignment.Center;
-                        var button = Btn(label,delegate { ShowTimeGroup(day,entries,"重叠安排"); },"查看"+entries.Count+"项重叠安排");
+                        var label = Text(UiLang.En ? "+" + entries.Count : entries.Count+" 项",12,Link,true); label.TextAlignment = TextAlignment.Center;
+                        var button = Btn(label,delegate { ShowTimeGroup(day,entries,UiLang.Pick("重叠安排", "Overlapping items")); },UiLang.En ? "Show " + entries.Count + " overlapping items" : "查看"+entries.Count+"项重叠安排");
                         button.Background = B(Lavender); button.BorderBrush = B(Violet); button.BorderThickness = new Thickness(1);
                         button.ToolTip = string.Join("\n",entries.Take(8).Select(e=>e.Title));
                         card = button;
@@ -342,7 +345,7 @@ namespace Dayfold
             var title = Text(row.Title,weekly ? 11 : 13,row.Done ? Muted : Ink,true);
             if (row.Done) title.TextDecorations = TextDecorations.Strikethrough;
             copy.Children.Add(title);
-            string when = row.Event == null ? allDay ? "全天" : row.Start.ToString("HH:mm") : MeetingTime(row.Event);
+            string when = row.Event == null ? allDay ? UiLang.Pick("全天", "All day") : row.Start.ToString("HH:mm") : MeetingTime(row.Event);
             string location = row.Event == null ? null : row.Event.Location;
             if (!allDay) {
                 string compactTime = TimeSpan.FromMinutes(block.Start).ToString(@"hh\:mm");
@@ -364,7 +367,7 @@ namespace Dayfold
                 Put(track,mark,1,0); grid.Children.Add(track);
             }
             copy.Margin = new Thickness(weekly ? 3 : 7,0,2,0); Put(grid,copy,0,1);
-            var button = Btn(grid,delegate { OpenCalendarItem(row); },(row.Event==null ? "编辑 " : "查看日程 ")+row.Title);
+            var button = Btn(grid,delegate { OpenCalendarItem(row); },(row.Event==null ? UiLang.Pick("编辑 ", "Edit ") : UiLang.Pick("查看日程 ", "View event "))+row.Title);
             button.ToolTip = row.Title+"\n"+when+" · "+row.Kind+(String.IsNullOrWhiteSpace(location) ? "" : "\n"+location);
             button.Background = B(row.Event==null ? "#F8F6FA" : "#F0E9FC");
             button.BorderBrush = B(row.Event==null ? Rule : "#D9CAED"); button.BorderThickness = new Thickness(1);
@@ -378,7 +381,7 @@ namespace Dayfold
         {
             if (row.Deadline==null || row.Deadline.Task==null) return;
             var menu = OptionsMenu();
-            var toggle = new MenuItem { Header = row.Done ? "重新打开任务" : "标为完成" };
+            var toggle = new MenuItem { Header = row.Done ? UiLang.Pick("重新打开任务", "Reopen Task") : UiLang.Pick("标为完成", "Mark Complete") };
             toggle.Click += delegate { app.ToggleTask(row.Deadline.Task.Id); };
             menu.Items.Add(toggle); button.ContextMenu = menu;
         }
@@ -392,12 +395,12 @@ namespace Dayfold
         {
             var dialog = ScheduleDialog(title,450,470);
             var stack = new StackPanel { Margin = new Thickness(17) };
-            stack.Children.Add(Text(day.ToString("M月d日")+" · "+title,18,Ink,true));
+            stack.Children.Add(Text(AgendaDate(day)+" · "+title,18,Ink,true));
             CalendarItem chosen = null;
             Paged(stack,rows.Count,title,24,delegate(Panel container,int start,int end) {
                 for (int i=start;i<end;i++) container.Children.Add(CalendarCard(rows[i],delegate(CalendarItem row) { chosen = row; dialog.Close(); }));
             });
-            var close = DialogTheme.Button("关闭",DialogTheme.Lavender,DialogTheme.Ink); close.IsCancel = true;
+            var close = DialogTheme.Button(UiLang.Pick("关闭", "Close"),DialogTheme.Lavender,DialogTheme.Ink); close.IsCancel = true;
             close.HorizontalAlignment = HorizontalAlignment.Right; stack.Children.Add(close);
             dialog.Content = Scroll(stack);
             TextScale.Apply(stack,app.State.Options.FontScalePercent); dialog.ShowDialog();

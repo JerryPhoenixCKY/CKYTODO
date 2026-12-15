@@ -28,7 +28,6 @@ namespace Dayfold
             White = Brushes.White, Rule = Paint("#CBC3CA"), FieldLine = Paint("#6F6379"), Lilac = Paint("#D6BFFF"),
             DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
-        static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
         readonly Planner app;
         readonly DispatcherTimer timer;
         HwndSource source;
@@ -338,9 +337,9 @@ namespace Dayfold
                 FirstWeekday = WorkspaceOptions.FirstWeekday(options);
                 IsFiltered = dayCount > 0 || importantOnly || !options.WidgetListDeadlines;
                 Preview = new List<Entry>(rowLimit + 1);
-                string range = dayCount == 1 ? "今天截止" : dayCount == 7 ? "未来 7 天" : "";
-                Heading = range.Length == 0 ? (importantOnly ? "重要待办" : "待办日程") :
-                    importantOnly ? range + " · 重要" : range;
+                string range = dayCount == 1 ? UiLang.Pick("今天截止", "Due today") : dayCount == 7 ? UiLang.Pick("未来 7 天", "Next 7 days") : "";
+                Heading = range.Length == 0 ? (importantOnly ? UiLang.Pick("重要待办", "Important") : UiLang.Pick("待办日程", "My tasks")) :
+                    importantOnly ? range + UiLang.Pick(" · 重要", " · Priority") : range;
             }
 
             public void Add(Entry entry)
@@ -378,14 +377,14 @@ namespace Dayfold
             var lists = app.State.Lists.ToDictionary(l => l.Id);
             if (options.WidgetListDeadlines && !options.WidgetImportantOnly)
                 foreach (var list in app.State.Lists.Where(l => l.Due.HasValue))
-                    entries.Add(new Entry { IsList = true, Id = list.Id, Title = list.Title, Due = list.Due,
-                        Category = "清单截止", Color = list.Color, Timed = list.Timed });
+                    entries.Add(new Entry { IsList = true, Id = list.Id, Title = UiLang.ListName(list), Due = list.Due,
+                        Category = UiLang.Pick("清单截止", "List due"), Color = list.Color, Timed = list.Timed });
             foreach (var task in app.State.Tasks.Where(t => !t.Done))
             {
                 TodoList list;
                 lists.TryGetValue(task.ListId ?? "", out list);
                 entries.Add(new Entry { Id = task.Id, Title = task.Title, Priority = task.Priority,
-                    Due = task.Due, Timed = task.Timed, Category = list == null ? "任务" : list.Title,
+                    Due = task.Due, Timed = task.Timed, Category = list == null ? UiLang.Pick("任务", "Task") : UiLang.ListName(list),
                     Color = list == null ? null : list.Color, Created = task.Created });
             }
             return entries;
@@ -444,19 +443,21 @@ namespace Dayfold
             DockPanel.SetDock(agendaHeading, Dock.Top);
             stack.Children.Add(agendaHeading);
             var section = new DockPanel { Margin = new Thickness(10, 5, 11, 5) };
-            var tally = Label(entries.Count.ToString("D2", Chinese), 12, Ink, FontWeights.Bold);
+            var tally = Label(entries.Count.ToString("D2", UiLang.Culture), 12, Ink, FontWeights.Bold);
             tally.TextAlignment = TextAlignment.Center;
             var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), Lilac);
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
-            section.Children.Add(Label(entries.Heading, 16, Ink, FontWeights.Bold));
+            var heading = Label(entries.Heading, 16, Ink, FontWeights.Bold);
+            heading.TextWrapping = TextWrapping.Wrap;
+            section.Children.Add(heading);
             agendaSection = new Border { Child = section, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 1) };
             AutomationProperties.SetAutomationId(agendaSection, "WidgetAgendaSection");
             agendaHeading.Children.Add(agendaSection);
             var rows = new StackPanel();
             if (entries.Count == 0)
             {
-                rows.Children.Add(BuildEmpty(entries.IsFiltered ? "暂无符合条件的待办" : "暂无待办"));
+                rows.Children.Add(BuildEmpty(entries.IsFiltered ? UiLang.Pick("暂无符合条件的待办", "No matching tasks") : UiLang.Pick("暂无待办", "No tasks")));
             }
             else
                 foreach (var entry in entries.Preview) rows.Children.Add(BuildRow(entry, now));
@@ -464,15 +465,15 @@ namespace Dayfold
             var handle = ResizeHandle();
             DockPanel.SetDock(handle, Dock.Right);
             foot.Children.Add(handle);
-            var hide = ActionButton("收起", "隐藏小组件，可在主窗口或托盘恢复", delegate { app.SetWidget(false); }, Ink, true);
+            var hide = ActionButton(UiLang.Pick("收起", "Hide"), UiLang.Pick("隐藏小组件，可在主窗口或托盘恢复", "Hide the widget. Show it again from CKYTODO or the system tray."), delegate { app.SetWidget(false); }, Ink, true);
             DockPanel.SetDock(hide, Dock.Right);
             hide.Background = Paper;
             hide.BorderBrush = FieldLine; hide.BorderThickness = new Thickness(1);
             hide.Margin = new Thickness(0, 5, 2, 5);
             foot.Children.Add(hide);
             openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
-                "查看全部 " + entries.Count + " 项   ↗" : "打开 CKYTODO   ↗";
-            openButton = ActionButton(openCaption, "打开 CKYTODO 主窗口", app.ShowMain, Ink, true);
+                UiLang.Pick("查看全部 ", "View all ") + entries.Count + UiLang.Pick(" 项   ↗", "   ↗") : UiLang.Pick("打开 CKYTODO   ↗", "Open CKYTODO   ↗");
+            openButton = ActionButton(openCaption, UiLang.Pick("打开 CKYTODO 主窗口", "Open CKYTODO"), app.ShowMain, Ink, true);
             openButton.Background = Purple;
             openButton.BorderBrush = Ink; openButton.BorderThickness = new Thickness(1);
             openButton.FontSize = 12;
@@ -505,7 +506,7 @@ namespace Dayfold
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var add = headerAdd = ActionButton("+", "添加任务", delegate
+            var add = headerAdd = ActionButton("+", UiLang.Pick("添加任务", "Add task"), delegate
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
@@ -525,7 +526,7 @@ namespace Dayfold
             var wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
             wordmarkText.Margin = new Thickness(5, 0, 1, 0);
             brand.Children.Add(wordmarkText);
-            string todayTip = "打开今天的日历 · " + now.ToString("yyyy年M月d日 dddd", Chinese);
+            string todayTip = UiLang.Pick("打开今天的日历 · ", "Open today in Calendar · ") + now.ToString(UiLang.Pick("yyyy年M月d日 dddd", "dddd, MMM d, yyyy"), UiLang.Culture);
             var plate = new Border { Child = brand, Background = Ink, Padding = new Thickness(4, 2, 4, 2) };
             wordmark = new Viewbox { Child = plate, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
@@ -541,23 +542,23 @@ namespace Dayfold
             monthPlot = new Viewbox { Child = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper),
                 MaxWidth = 85, Margin = new Thickness(4, 0, 0, 0), StretchDirection = StretchDirection.DownOnly,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(monthPlot, now.ToString("yyyy年M月", Chinese) + "截止分布，选择日期查看日程");
+            AutomationProperties.SetName(monthPlot, UiLang.Month(now) + UiLang.Pick("截止分布，选择日期查看日程", " · Choose a day to view its agenda"));
             Grid.SetColumn(monthPlot, 1); lower.Children.Add(monthPlot);
-            dayNumber = Label(now.ToString("dd", Chinese), 56, Ink, FontWeights.Bold);
+            dayNumber = Label(now.ToString("dd", UiLang.Culture), 56, Ink, FontWeights.Bold);
             dayNumber.IsHitTestVisible = false;
             dayNumber.HorizontalAlignment = HorizontalAlignment.Left;
-            AutomationProperties.SetName(dayNumber, "今天 " + now.ToString("yyyy年M月d日", Chinese));
+            AutomationProperties.SetName(dayNumber, UiLang.Pick("今天 ", "Today ") + UiLang.Date(now));
             identity.Children.Add(dayNumber);
             dateCaption = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 2), IsHitTestVisible = false };
-            var ym = Label(now.ToString("yyyy / MM", Chinese), 12, Ink, FontWeights.SemiBold);
+            var ym = Label(now.ToString(UiLang.Pick("yyyy / MM", "MMM yyyy"), UiLang.Culture), 12, Ink, FontWeights.SemiBold);
             dateCaption.Children.Add(ym);
-            dateCaption.Children.Add(Label(now.ToString("dddd", Chinese), 18, Ink, FontWeights.Bold));
+            dateCaption.Children.Add(Label(now.ToString(UiLang.Pick("dddd", "ddd"), UiLang.Culture).ToUpper(UiLang.Culture), 18, Ink, FontWeights.Bold));
             identity.Children.Add(dateCaption);
             calendarStrip = new Border { Child = lower };
             AutomationProperties.SetAutomationId(calendarStrip, "WidgetDateBand");
             inner.Children.Add(calendarStrip);
             var header = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
-                Child = inner, Cursor = Cursors.SizeAll, ToolTip = "拖动日期区域移动小组件" };
+                Child = inner, Cursor = Cursors.SizeAll, ToolTip = UiLang.Pick("拖动日期区域移动小组件", "Drag the date to move the widget") };
             Point? press = null;
             header.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
@@ -622,7 +623,7 @@ namespace Dayfold
             int rows = (offset + days + 6) / 7;
             var plot = new Canvas { Width = 7 * pitch, Height = rows * pitch, Background = Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "本月截止分布 · 紫色为今天，绿色为截止待办" };
+                ToolTip = UiLang.Pick("本月截止分布 · 紫色为今天，绿色为截止待办", "Purple marks today. Green marks days with tasks due.") };
             for (int day = 1; day <= days; day++)
             {
                 bool today = day == now.Day;
@@ -640,8 +641,8 @@ namespace Dayfold
                 Canvas.SetTop(box, (index / 7) * pitch + (pitch - size) / 2);
                 plot.Children.Add(box);
                 var date = new DateTime(now.Year, now.Month, day);
-                var tip = date.ToString("yyyy年M月d日 dddd", Chinese) +
-                    (marked ? " · 有截止待办" : "") + " · 打开日历";
+                var tip = date.ToString(UiLang.Pick("yyyy年M月d日 dddd", "dddd, MMM d, yyyy"), UiLang.Culture) +
+                    (marked ? UiLang.Pick(" · 有截止待办", " · Tasks due") : "") + UiLang.Pick(" · 打开日历", " · Open calendar");
                 var hit = CalendarLink("WidgetCalendarDay-" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), tip, date);
                 int left = (index % 7) * pitch, top = (index / 7) * pitch;
                 Canvas.SetLeft(hit, left); Canvas.SetTop(hit, top);
@@ -699,8 +700,10 @@ namespace Dayfold
             DockPanel.SetDock(icon, Dock.Left);
             body.Children.Add(icon);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(Label(message, 15, Ink, FontWeights.Bold));
-            var add = ActionButton("添加任务   ↗", "添加任务", delegate
+            var description = Label(message, 15, Ink, FontWeights.Bold);
+            description.TextWrapping = TextWrapping.Wrap;
+            text.Children.Add(description);
+            var add = ActionButton(UiLang.Pick("添加任务   ↗", "Add task   ↗"), UiLang.Pick("添加任务", "Add task"), delegate
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
@@ -724,8 +727,8 @@ namespace Dayfold
                 Background = selected ? SelectedFill : Brushes.Transparent;
                 BorderBrush = selected ? Link : Brushes.Transparent;
                 Bookmark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
-                AutomationProperties.SetItemStatus(this, selected ? "已选" : "");
-                AutomationProperties.SetItemStatus(Edit, selected ? "已选" : "");
+                AutomationProperties.SetItemStatus(this, selected ? UiLang.Pick("已选", "Selected") : "");
+                AutomationProperties.SetItemStatus(Edit, selected ? UiLang.Pick("已选", "Selected") : "");
             }
         }
 
@@ -758,13 +761,13 @@ namespace Dayfold
                 Background = entry.IsList ? Lilac : White, BorderBrush = entry.IsList ? Link : FieldLine };
             if (entry.IsList)
                 mark.Child = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
-            var toggle = ActionButton("", entry.IsList ? "编辑清单" : "完成任务", delegate
+            var toggle = ActionButton("", entry.IsList ? UiLang.Pick("编辑清单", "Edit list") : UiLang.Pick("完成任务", "Complete task"), delegate
             {
                 if (entry.IsList) OpenEntry(entry, face);
                 else app.ToggleTask(entry.Id);
             }, Ink);
             toggle.Content = mark;
-            AutomationProperties.SetName(toggle, (entry.IsList ? "编辑清单 " : "完成任务 ") + entry.Title);
+            AutomationProperties.SetName(toggle, (entry.IsList ? UiLang.Pick("编辑清单 ", "Edit list ") : UiLang.Pick("完成任务 ", "Complete task ")) + entry.Title);
             toggle.Width = 25;
             toggle.Padding = new Thickness(0);
             toggle.VerticalAlignment = VerticalAlignment.Stretch;
@@ -772,8 +775,8 @@ namespace Dayfold
             row.Children.Add(toggle);
             var edit = ActionButton("", entry.Title, delegate { OpenEntry(entry, face); }, Ink);
             string fullDate = entry.Due.HasValue
-                ? entry.Due.Value.ToString(entry.Timed ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd 全天", Chinese)
-                : "无截止日期";
+                ? entry.Due.Value.ToString(entry.Timed ? "yyyy-MM-dd HH:mm" : UiLang.Pick("yyyy-MM-dd 全天", "yyyy-MM-dd 'All day'"), UiLang.Culture)
+                : UiLang.Pick("无截止日期", "No due date");
             string detail = fullDate + " · " + entry.Category;
             double textScale = TextScale.Factor(app.State.Options.FontScalePercent);
             var tooltipText = Label(entry.Title + "\n" + detail, 13 * textScale, Ink, FontWeights.Normal);
@@ -792,7 +795,7 @@ namespace Dayfold
                     BorderBrush = entry.Priority >= 2 ? Overdue : FieldLine, BorderThickness = new Thickness(1),
                     Padding = new Thickness(4, 0, 4, 0),
                     Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Child = Label(entry.Priority >= 2 ? "紧急" : "重要", 10.5,
+                    Child = Label(entry.Priority >= 2 ? UiLang.Pick("紧急", "Urgent") : UiLang.Pick("重要", "Important"), 10.5,
                         entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold) };
                 DockPanel.SetDock(badge, Dock.Right);
                 titleLine.Children.Add(badge);
@@ -836,13 +839,13 @@ namespace Dayfold
 
         static string Deadline(Entry entry, DateTime now)
         {
-            if (!entry.Due.HasValue) return "无截止日期";
+            if (!entry.Due.HasValue) return UiLang.Pick("无截止日期", "No due date");
             DateTime d = entry.Due.Value;
             int offset = (d.Date - now.Date).Days;
-            string day = offset == 0 ? "今天" : offset == 1 ? "明天" :
-                d.ToString(d.Year == now.Year ? "M/d" : "yyyy/M/d", Chinese);
-            string stamp = day + " " + (entry.Timed ? d.ToString("HH:mm", Chinese) : "全天");
-            return entry.IsOverdue(now) ? "已逾期 " + stamp : stamp;
+            string day = offset == 0 ? UiLang.Pick("今天", "Today") : offset == 1 ? UiLang.Pick("明天", "Tomorrow") :
+                d.ToString(d.Year == now.Year ? "M/d" : "yyyy/M/d", UiLang.Culture);
+            string stamp = day + " " + (entry.Timed ? d.ToString("HH:mm", UiLang.Culture) : UiLang.Pick("全天", "All day"));
+            return entry.IsOverdue(now) ? UiLang.Pick("已逾期 ", "Overdue ") + stamp : stamp;
         }
 
         static Brush ListBrush(string value)
@@ -928,8 +931,8 @@ namespace Dayfold
         {
             var thumb = new Thumb { Width = 28, Height = 26, Margin = new Thickness(2, 5, 5, 4),
                 Cursor = Cursors.SizeNWSE, Focusable = false, IsTabStop = false, Background = Brushes.Transparent,
-                ToolTip = "拖动调整小组件宽高" };
-            System.Windows.Automation.AutomationProperties.SetName(thumb, "调整小组件大小");
+                ToolTip = UiLang.Pick("拖动调整小组件宽高", "Drag to resize the widget") };
+            System.Windows.Automation.AutomationProperties.SetName(thumb, UiLang.Pick("调整小组件大小", "Resize widget"));
             var face = new FrameworkElementFactory(typeof(Border), "Grip");
             face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             face.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
@@ -1169,7 +1172,7 @@ namespace Dayfold
             card.Width = width;
             card.MaxHeight = height;
             bool narrow = width < 260;
-            openButton.Content = narrow ? "打开" : openCaption;
+            openButton.Content = narrow ? UiLang.Pick("打开", "Open") : openCaption;
             bool shortHeader = height < 135;
             wordmark.Visibility = agendaSection.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
             // A very short card shares one header row with the add button, leaving the first task visible.

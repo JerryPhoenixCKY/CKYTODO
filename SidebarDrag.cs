@@ -82,7 +82,7 @@ namespace Dayfold
                 IsHitTestVisible = false, Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(1) };
             var metadata = new Item { Id = id, Workspace = workspace, Button = button, Line = line };
             button.Tag = metadata;
-            const string help = "上下拖动可调整组内顺序";
+            string help = UiLang.Pick("上下拖动可调整组内顺序", "Drag up or down to reorder this group");
             button.ToolTip = AutomationProperties.GetName(button) + " · " + help;
             AutomationProperties.SetHelpText(button, help);
             var holder = new Grid { Background = Brushes.Transparent, Tag = metadata };
@@ -93,7 +93,7 @@ namespace Dayfold
         internal void PageButton(Button button, int direction)
         {
             button.Tag = direction;
-            button.ToolTip = AutomationProperties.GetName(button) + " · 拖动清单时悬停翻页";
+            button.ToolTip = AutomationProperties.GetName(button) + UiLang.Pick(" · 拖动清单时悬停翻页", " · Hover here while dragging a list to change pages");
         }
 
         internal void SetPageNavigation(Func<int, bool> change, Panel rows)

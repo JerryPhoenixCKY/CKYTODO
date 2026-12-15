@@ -22,11 +22,16 @@ namespace Dayfold
         readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(18, 8, 14, 4) };
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Action syncWidgetSize;
+        readonly Border header = new Border();
+        readonly Button close;
+        Button selectedLanguage;
+        int section;
+        string displayedLanguage;
         Size workArea;
         public Preferences(Planner app, Window owner)
         {
             this.app = app;
-            Title = "CKYTODO 设置"; Owner = owner;
+            Owner = owner;
             workArea = WindowWorkArea.For(owner);
             Width = Math.Min(630, workArea.Width);
             Height = Math.Min(640, workArea.Height);
@@ -37,14 +42,13 @@ namespace Dayfold
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             FontSize = 14;
             var layout = new DockPanel { Background = DialogTheme.Canvas };
-            var header = DialogTheme.Header("设置", "\uE713");
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
             var tabBar = new Border { Child = sections, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
             DockPanel.SetDock(tabBar, Dock.Top); layout.Children.Add(tabBar);
             var footer = new DockPanel { Margin = new Thickness(24, 12, 24, 14) };
             var footerBox = new Border { Child = footer, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
             DockPanel.SetDock(footerBox, Dock.Bottom); layout.Children.Add(footerBox);
-            var close = DialogTheme.Button("完成", DialogTheme.Purple, DialogTheme.Ink);
+            close = DialogTheme.Button("", DialogTheme.Purple, DialogTheme.Ink);
             close.Click += delegate { Close(); };
             close.MinWidth = 82; close.Height = 35;
             close.IsCancel = true;
@@ -54,11 +58,9 @@ namespace Dayfold
             footText.Children.Add(new TextBlock { Text = "CKYTODO  /  " + version.ToString(3), Foreground = DialogTheme.Muted,
                 FontFamily = DialogTheme.Mono, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
             status.Visibility = Visibility.Collapsed;
-            AutomationProperties.SetName(status, "设置状态");
             footText.Children.Add(status); footer.Children.Add(footText);
             scroll.Content = body; layout.Children.Add(scroll);
             Content = layout;
-            MakeSections();
             RefreshOptions();
             WindowWorkArea.Track(this, delegate(Size area) { workArea = area; FitToWorkArea(); });
             app.Changed += RefreshOptions;
@@ -67,9 +69,22 @@ namespace Dayfold
 
         void RefreshOptions()
         {
+            if (displayedLanguage != app.State.Options.Language) BuildLocalizedPage();
             TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
             FitToWorkArea();
             if (syncWidgetSize != null) syncWidgetSize();
+        }
+
+        void BuildLocalizedPage()
+        {
+            displayedLanguage = app.State.Options.Language;
+            Title = UiLang.Pick("CKYTODO 设置", "CKYTODO Settings");
+            header.Child = DialogTheme.Header(UiLang.Pick("设置", "Settings"), "\uE713");
+            close.Content = UiLang.Pick("完成", "Done");
+            AutomationProperties.SetName(status, UiLang.Pick("设置状态", "Settings status"));
+            status.Visibility = Visibility.Collapsed;
+            sections.Children.Clear();
+            MakeSections();
         }
 
         void FitToWorkArea()
@@ -82,45 +97,45 @@ namespace Dayfold
 
         void Desktop()
         {
-            Heading("桌面小组件");
+            Heading(UiLang.Pick("桌面小组件", "Desktop widget"));
             var widget = new CheckBox();
-            Setting(widget, "显示桌面小组件", "按 Win + D 查看，拖动顶部可调整位置。");
+            Setting(widget, UiLang.Pick("显示桌面小组件", "Show desktop widget"), UiLang.Pick("按 Win + D 查看，拖动顶部可调整位置。", "Press Win + D to see the widget. Drag its header to move it."));
             widget.IsChecked = app.State.WidgetVisible;
             widget.Click += delegate { app.SetWidget(widget.IsChecked == true); widget.IsChecked = app.State.WidgetVisible; };
             WidgetChoices();
-            Heading("登录启动");
+            Heading(UiLang.Pick("登录启动", "Startup"));
             var startup = new CheckBox();
-            Setting(startup, "登录 Windows 时在后台启动", "登录后自动运行小组件和任务提醒。");
+            Setting(startup, UiLang.Pick("登录 Windows 时在后台启动", "Start in the background when I sign in"), UiLang.Pick("登录后自动运行小组件和任务提醒。", "Run the widget and reminders when Windows starts."));
             startup.IsChecked = StartupLink.Enabled;
             startup.Click += delegate {
                 try { StartupLink.Set(startup.IsChecked == true); }
-                catch (Exception ex) { startup.IsChecked = StartupLink.Enabled; app.Error("无法更改登录启动设置", ex); }
+                catch (Exception ex) { startup.IsChecked = StartupLink.Enabled; app.Error(UiLang.Pick("无法更改登录启动设置", "Could not change startup settings"), ex); }
             };
         }
 
         void Data()
         {
-            Heading("本地备份");
-            Detail("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。");
+            Heading(UiLang.Pick("本地备份", "Local backups"));
+            Detail(UiLang.Pick("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。", "Full backups include subscription links that can grant calendar access. Offline copies omit these links but keep tasks, notes and schedules."));
             var actions = new WrapPanel();
-            actions.Children.Add(Button("导出备份", delegate { Export(false); }));
-            actions.Children.Add(Button("导出离线副本", delegate { Export(true); }));
-            actions.Children.Add(Button("恢复备份", Import));
-            actions.Children.Add(Button("数据文件夹", Folder));
+            actions.Children.Add(Button(UiLang.Pick("导出备份", "Export backup"), delegate { Export(false); }));
+            actions.Children.Add(Button(UiLang.Pick("导出离线副本", "Export offline copy"), delegate { Export(true); }));
+            actions.Children.Add(Button(UiLang.Pick("恢复备份", "Restore backup"), Import));
+            actions.Children.Add(Button(UiLang.Pick("数据文件夹", "Data folder"), Folder));
             group.Children.Add(actions);
-            Heading("界面字体");
-            Detail("可选择本机的乐米像素体 TTF 文件。导入后，从托盘退出并重新打开 CKYTODO 即可使用。未安装乐米像素体时会使用系统字体。");
+            Heading(UiLang.Pick("界面字体", "Interface font"));
+            Detail(UiLang.Pick("可选择本机的乐米像素体 TTF 文件。导入后，从托盘退出并重新打开 CKYTODO 即可使用。未安装乐米像素体时会使用系统字体。", "Choose a local Lemi Pixel TTF file, then quit from the system tray and reopen CKYTODO. The app uses the system font if Lemi Pixel is unavailable."));
             var fonts = new WrapPanel();
-            fonts.Children.Add(Button("导入乐米像素体", ImportFont));
+            fonts.Children.Add(Button(UiLang.Pick("导入乐米像素体", "Import Lemi Pixel"), ImportFont));
             group.Children.Add(fonts);
         }
 
         void ImportFont()
         {
-            var dialog = new OpenFileDialog { Title = "选择乐米像素体", Filter = "TrueType 字体 (*.ttf)|*.ttf" };
+            var dialog = new OpenFileDialog { Title = UiLang.Pick("选择乐米像素体", "Choose Lemi Pixel"), Filter = UiLang.Pick("TrueType 字体 (*.ttf)|*.ttf", "TrueType font (*.ttf)|*.ttf") };
             if (dialog.ShowDialog(this) != true) return;
-            try { Brand.ImportFont(dialog.FileName); Report("字体已导入，重新启动后生效。"); }
-            catch (Exception e) { app.Error("无法导入字体", e); }
+            try { Brand.ImportFont(dialog.FileName); Report(UiLang.Pick("字体已导入，重新启动后生效。", "Font imported. Restart the app to apply it.")); }
+            catch (Exception e) { app.Error(UiLang.Pick("无法导入字体", "Could not import the font"), e); }
         }
 
         void Report(string text) { status.Text = text; status.Visibility = Visibility.Visible; }
@@ -161,34 +176,34 @@ namespace Dayfold
             try {
                 Directory.CreateDirectory(app.Storage.DirectoryPath);
                 Process.Start(new ProcessStartInfo(app.Storage.DirectoryPath) { UseShellExecute = true });
-            } catch (Exception ex) { app.Error("无法打开文件夹", ex); }
+            } catch (Exception ex) { app.Error(UiLang.Pick("无法打开文件夹", "Could not open the folder"), ex); }
         }
         void Export(bool offline)
         {
-            string label = offline ? "离线副本" : "备份";
-            var dialog = new SaveFileDialog { Title = "导出 CKYTODO " + label, Filter = "CKYTODO 备份 (*.ckytodo)|*.ckytodo", DefaultExt = ".ckytodo",
+            string label = offline ? UiLang.Pick("离线副本", "Offline copy") : UiLang.Pick("备份", "Backup");
+            var dialog = new SaveFileDialog { Title = UiLang.Pick("导出 CKYTODO ", "Export CKYTODO ") + label, Filter = UiLang.Pick("CKYTODO 备份 (*.ckytodo)|*.ckytodo", "CKYTODO backup (*.ckytodo)|*.ckytodo"), DefaultExt = ".ckytodo",
                 AddExtension = true, FileName = "CKYTODO" + label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) };
             try {
                 if (dialog.ShowDialog(this) != true) return;
                 Store.Write(dialog.FileName, offline ? app.State.OfflineCopy() : app.State, false);
-                Report(label + "已导出。");
+                Report(label + UiLang.Pick("已导出。", " exported."));
             }
-            catch (Exception ex) { app.Error("备份未能导出", ex); }
+            catch (Exception ex) { app.Error(UiLang.Pick("备份未能导出", "Could not export the backup"), ex); }
         }
         void Import()
         {
-            var dialog = new OpenFileDialog { Title = "选择 CKYTODO 备份", Filter = "CKYTODO 备份 (*.ckytodo;*.dayfold;*.xml;*.bak)|*.ckytodo;*.dayfold;*.xml;*.bak|所有文件 (*.*)|*.*" };
+            var dialog = new OpenFileDialog { Title = UiLang.Pick("选择 CKYTODO 备份", "Choose a CKYTODO backup"), Filter = UiLang.Pick("CKYTODO 备份 (*.ckytodo;*.dayfold;*.xml;*.bak)|*.ckytodo;*.dayfold;*.xml;*.bak|所有文件 (*.*)|*.*", "CKYTODO backups (*.ckytodo;*.dayfold;*.xml;*.bak)|*.ckytodo;*.dayfold;*.xml;*.bak|All files (*.*)|*.*") };
             try
             {
                 if (dialog.ShowDialog(this) != true) return;
                 var incoming = Store.Read(dialog.FileName);
-                var prompt = string.Format("用备份中的 {0} 个清单和 {1} 个任务替换当前数据？CKYTODO 会先保留一份恢复前的副本。", incoming.Lists.Count, incoming.Tasks.Count);
-                if (MessageBox.Show(this, prompt, "恢复备份", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                string backup = Path.Combine(app.Storage.DirectoryPath, "恢复前-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".ckytodo");
+                var prompt = string.Format(UiLang.Pick("用备份中的 {0} 个清单和 {1} 个任务替换当前数据？CKYTODO 会先保留一份恢复前的副本。", "Replace current data with this backup ({0} lists, {1} tasks)? CKYTODO will keep a copy of your current data first."), incoming.Lists.Count, incoming.Tasks.Count);
+                if (MessageBox.Show(this, prompt, UiLang.Pick("恢复备份", "Restore backup"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                string backup = Path.Combine(app.Storage.DirectoryPath, UiLang.Pick("恢复前-", "BeforeRestore-") + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".ckytodo");
                 Store.Write(backup, app.State, false);
-                if (app.Restore(incoming)) Report("已恢复备份。恢复前的副本可在数据文件夹内找到。");
+                if (app.Restore(incoming)) Report(UiLang.Pick("已恢复备份。恢复前的副本可在数据文件夹内找到。", "Backup restored. The previous copy is in your data folder."));
             }
-            catch (Exception ex) { app.Error("备份未能恢复", ex); }
+            catch (Exception ex) { app.Error(UiLang.Pick("备份未能恢复", "Could not restore the backup"), ex); }
         }
     }
 
@@ -245,7 +260,7 @@ namespace Dayfold
                 type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exe });
                 type.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { "--background" });
                 type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(exe) });
-                type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "CKYTODO 桌面小组件与任务提醒" });
+                type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { UiLang.Pick("CKYTODO 桌面小组件与任务提醒", "CKYTODO desktop widget and reminders") });
                 type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
             }
             finally { if (shortcut != null) Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }

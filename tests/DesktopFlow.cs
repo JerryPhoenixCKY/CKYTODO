@@ -125,6 +125,7 @@ namespace Dayfold.Tests
                     CheckDeletePrompts(planner, store, task.Id, occurrence.Id, list.Id);
                     CheckScheduleEditor(planner, store);
                     CheckMeetingTask(planner, store, window);
+                    CheckEnglishEditors(planner, store, window);
                     window.Close();
                     Check(!window.IsVisible, "close to tray");
                     planner.SetWidget(false);
@@ -185,6 +186,48 @@ namespace Dayfold.Tests
             Check(task.Due == DateTime.Today.AddHours(9).AddMinutes(45) && task.Repeat == "none" &&
                 task.ListId == "study" && task.Priority == 1 && task.ReminderMinutes == 15 &&
                 saved.ScheduleSources.Single().Content == original.ScheduleSources.Single().Content, "independent course task follows defaults");
+        }
+
+        static void CheckEnglishEditors(Planner planner, Store store, Window main)
+        {
+            var original = store.Load();
+            var task = original.Tasks.Single(t => t.Title == "周期编辑验证");
+            Check(planner.UpdateOptions(o => o.Language = "en"), "switch the active UI to English");
+            Click(main, "Week view"); Click(main, "Day view"); Click(main, "Month view");
+            WithDialog(() => Click(main, "Sources"), w => {
+                Check(w.Title == "Calendar Sources · CKYTODO", "calendar sources in English");
+                Click(w, "Subscribe");
+                Check(Descendants(w).OfType<TextBlock>().Any(t => t.Text.StartsWith("Enter a complete HTTPS")),
+                    "subscription validation follows the selected language");
+                w.Close();
+            });
+            WithDialog(() => planner.EditList("study"), w => {
+                Check(Field(w, "List name").Text == "Study", "built-in list displays its English name");
+                Click(w, "Save Changes");
+            });
+            Check(store.Load().Lists.Single(l => l.Id == "study").Title == "学习", "saving does not translate the stored name");
+            WithDialog(() => planner.EditTask(task.Id), w => {
+                Check(Field(w, "Task name").Text == task.Title && Equals(Get<ComboBox>(w, "Repeat").SelectedItem, "Monthly") &&
+                    Equals(Get<ComboBox>(w, "Day of week").SelectedItem, "Friday"), "English rules with the original user title");
+                var preview = Identified<WrapPanel>(w, "RecurrencePreview");
+                Check(Descendants(preview).OfType<TextBlock>().Select(t => t.Text).SequenceEqual(
+                    new[] { "Mon, Mar 1 07:43", "Fri, Mar 26 07:43" }), "English recurrence preview");
+                Click(w, "Date");
+                var picker = PresentationSource.CurrentSources.Cast<PresentationSource>().Where(p => p.RootVisual != null && p.RootVisual != w)
+                    .SelectMany(p => Descendants(p.RootVisual)).OfType<Calendar>().Single();
+                Check(String.Equals(picker.Language.IetfLanguageTag, "en-US", StringComparison.OrdinalIgnoreCase),
+                    "English calendar picker");
+                SendDialogKey(picker, Key.Escape);
+                Click(w, "Delete Task");
+                Check(Identified<TextBlock>(w, "DeleteItemName").Text == task.Title &&
+                    Identified<TextBlock>(w, "DeleteImpact").Text.Contains("removed"), "English prompt keeps the task title");
+                SendDialogKey(Identified<Button>(w, "DeleteCancel"), Key.Escape);
+                Click(w, "Cancel");
+            });
+            Check(store.Load().Tasks.Count == original.Tasks.Count && store.Load().ScheduleSources.Single().Content ==
+                original.ScheduleSources.Single().Content, "switching languages preserves the calendar and tasks");
+            Check(planner.UpdateOptions(o => o.Language = "zh"), "switch back to Chinese");
+            Click(main, "月视图");
         }
 
         static void CheckScheduleEditor(Planner planner, Store store)

@@ -18,8 +18,8 @@ namespace Dayfold
         static string PickCalendarPath(Window owner)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog {
-                Filter = "日历与课表 (*.ics;*.zip)|*.ics;*.zip|iCalendar 日历 (*.ics)|*.ics|课表压缩包 (*.zip)|*.zip",
-                CheckFileExists = true, Title = "导入课表或日历"
+                Filter = UiLang.Pick("日历与课表 (*.ics;*.zip)|*.ics;*.zip|iCalendar 日历 (*.ics)|*.ics|课表压缩包 (*.zip)|*.zip", "Calendars and timetables (*.ics;*.zip)|*.ics;*.zip|iCalendar (*.ics)|*.ics|Timetable ZIP (*.zip)|*.zip"),
+                CheckFileExists = true, Title = UiLang.Pick("导入课表或日历", "Import a timetable or calendar")
             };
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
@@ -30,7 +30,7 @@ namespace Dayfold
             var previous = app.State.ScheduleSources.FirstOrDefault(s => String.IsNullOrEmpty(s.Url) &&
                 String.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase));
             if (previous != null && previous.Content.Replace("\r\n", "\n") != content.Replace("\r\n", "\n") &&
-                MessageBox.Show(owner, "用选中的文件更新「" + previous.Name + "」？", "更新同名课表",
+                MessageBox.Show(owner, UiLang.Pick("用选中的文件更新「" + previous.Name + "」？", "Update “" + previous.Name + "” with the selected file?"), UiLang.Pick("更新同名课表", "Update Timetable"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
             return SaveCalendar(name, "", content, previous);
         }
@@ -38,7 +38,7 @@ namespace Dayfold
         static string ImportError(Exception error)
         {
             return error is InvalidDataException || error is FormatException || error is ArgumentException ? error.Message :
-                "无法导入日历，请检查文件、订阅链接和网络后重试。";
+                UiLang.Pick("无法导入日历，请检查文件、订阅链接和网络后重试。", "Could not import this calendar. Check the file, subscription URL and network connection, then try again.");
         }
 
         async void ImportFromCalendar()
@@ -48,11 +48,11 @@ namespace Dayfold
             if (path == null) return;
             var token = scheduleLifetime.Token;
             importingFile = true;
-            importNotice = "正在导入课表…"; RefreshView();
+            importNotice = UiLang.Pick("正在导入课表…", "Importing timetable…"); RefreshView();
             try {
                 string content = await Task.Run(() => ScheduleTransfer.FromFile(path, token), token);
                 if (token.IsCancellationRequested) return;
-                importNotice = SaveCalendarFile(this, path, content) ? null : "已保留原有日程。";
+                importNotice = SaveCalendarFile(this, path, content) ? null : UiLang.Pick("已保留原有日程。", "Existing events were kept.");
             }
             catch (Exception error) { if (!token.IsCancellationRequested) importNotice = ImportError(error); }
             finally {
@@ -65,7 +65,8 @@ namespace Dayfold
         {
             var dialog = new Window {
                 Owner = this, Title = title + " · CKYTODO", WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                FontFamily = Brand.Font, Background = B(Paper), ShowInTaskbar = false, UseLayoutRounding = true
+                FontFamily = Brand.Font, Background = B(Paper), ShowInTaskbar = false, UseLayoutRounding = true,
+                Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name)
             };
             var area = WindowWorkArea.For(dialog);
             dialog.Width = Math.Min(width, area.Width); dialog.Height = Math.Min(height, area.Height);
@@ -87,9 +88,9 @@ namespace Dayfold
                     String.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase) : s.Url == url) :
                 current.FirstOrDefault(s => s.Id == expected.Id);
             if (expected != null && !SameSource(previous, expected)) return false;
-            if (previous == null && current.Count >= 32) throw new InvalidDataException("最多可添加 32 个日程来源。");
+            if (previous == null && current.Count >= 32) throw new InvalidDataException(UiLang.Pick("最多可添加 32 个日程来源。", "You can add up to 32 calendar sources."));
             if (current.Sum(s => (long)s.Content.Length) - (previous == null ? 0 : previous.Content.Length) + content.Length > 16L * 1024 * 1024)
-                throw new InvalidDataException("所有日程来源的总容量已达上限，请先移除不用的来源。");
+                throw new InvalidDataException(UiLang.Pick("所有日程来源的总容量已达上限，请先移除不用的来源。", "Calendar storage is full. Remove unused sources and try again."));
             var next = new ScheduleSource {
                 Id = previous == null ? Guid.NewGuid().ToString("N") : previous.Id,
                 Name = name, Url = url ?? "", Content = content,
@@ -155,20 +156,20 @@ namespace Dayfold
             public ScheduleManager(MainWindow host)
             {
                 this.host = host;
-                dialog = host.ScheduleDialog("日程来源", 575, 600);
-                body.Children.Add(Text("日程来源", 24, Ink, true));
-                AddLabel("可直接导入 .ics 文件或包含多个 .ics 的 ZIP 课表，也可添加订阅。重新导入同名文件可更新课表。", 13);
-                AddAction(body, "导入课表文件", PickFile);
-                AddLabel("订阅链接（HTTPS / webcal）", 14);
-                Input(link, "日历订阅链接");
-                AddLabel("订阅名称（可选）", 13); Input(name, "订阅名称");
+                dialog = host.ScheduleDialog(UiLang.Pick("日程来源", "Calendar Sources"), 575, 600);
+                body.Children.Add(Wrapped(UiLang.Pick("日程来源", "Calendar Sources"), 24, Ink, true));
+                AddLabel(UiLang.Pick("可直接导入 .ics 文件或包含多个 .ics 的 ZIP 课表，也可添加订阅。重新导入同名文件可更新课表。", "Import an .ics file or a ZIP containing several .ics files, or add a subscription. Import a file with the same name to update a timetable."), 13);
+                AddAction(body, UiLang.Pick("导入课表文件", "Import Timetable"), PickFile);
+                AddLabel(UiLang.Pick("订阅链接（HTTPS / webcal）", "Subscription URL (HTTPS or webcal)"), 14);
+                Input(link, UiLang.Pick("日历订阅链接", "Calendar subscription URL"));
+                AddLabel(UiLang.Pick("订阅名称（可选）", "Subscription name (optional)"), 13); Input(name, UiLang.Pick("订阅名称", "Subscription name"));
                 // Validate the complete pasted URL before any request; truncating it can change a private token.
                 name.MaxLength = 120;
-                AddAction(body, "添加订阅", Subscribe);
-                AddLabel("订阅每 6 小时可在打开日历时自动刷新，也可手动刷新。私密链接会随 CKYTODO 备份保存。", 12);
+                AddAction(body, UiLang.Pick("添加订阅", "Subscribe"), Subscribe);
+                AddLabel(UiLang.Pick("订阅每 6 小时可在打开日历时自动刷新，也可手动刷新。私密链接会随 CKYTODO 备份保存。", "Opening Calendar refreshes subscriptions that are at least 6 hours old. You can also refresh manually. Full CKYTODO backups include private URLs."), 12);
                 status.Margin = new Thickness(0, 7, 0, 5); body.Children.Add(status);
                 body.Children.Add(Line(new Thickness(0, 8, 0, 10)));
-                body.Children.Add(Text("已添加的日历", 17, Ink, true)); body.Children.Add(sources);
+                body.Children.Add(Wrapped(UiLang.Pick("已添加的日历", "Your calendars"), 17, Ink, true)); body.Children.Add(sources);
                 dialog.Content = Scroll(body); TextScale.Apply(body, host.app.State.Options.FontScalePercent);
                 dialog.Closed += delegate { operation.Cancel(); host.app.Changed -= DrawSources; };
                 host.app.Changed += DrawSources;
@@ -203,20 +204,20 @@ namespace Dayfold
             {
                 sources.Children.Clear();
                 if (host.app.State.ScheduleSources.Count == 0) {
-                    var empty = Text("尚未添加日历", 13, Muted); empty.Margin = new Thickness(0, 6, 0, 0); sources.Children.Add(empty);
+                    var empty = Text(UiLang.Pick("尚未添加日历", "No calendars yet"), 13, Muted); empty.Margin = new Thickness(0, 6, 0, 0); sources.Children.Add(empty);
                 }
                 foreach (var source in host.app.State.ScheduleSources) {
                     var s = source;
                     var title = Wrapped(s.Name, 15, Ink, true); title.Margin = new Thickness(0, 10, 0, 3); sources.Children.Add(title);
                     DateTimeOffset updated;
                     string stamp = DateTimeOffset.TryParse(s.UpdatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out updated)
-                        ? " · " + updated.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "";
-                    string origin = String.IsNullOrEmpty(s.Url) ? "本地文件" : "订阅";
-                    sources.Children.Add(Wrapped(origin + stamp + (host.staleFailures.Contains(s.Id) ? " · 上次刷新失败" : ""), 12, Soft));
+                        ? " · " + updated.ToLocalTime().ToString(UiLang.Pick("yyyy-MM-dd HH:mm", "MMM d, yyyy HH:mm"), UiLang.Culture) : "";
+                    string origin = String.IsNullOrEmpty(s.Url) ? UiLang.Pick("本地文件", "Local file") : UiLang.Pick("订阅", "Subscription");
+                    sources.Children.Add(Wrapped(origin + stamp + (host.staleFailures.Contains(s.Id) ? UiLang.Pick(" · 上次刷新失败", " · Last refresh failed") : ""), 12, Soft));
                     var actions = new WrapPanel(); sources.Children.Add(actions);
-                    if (!String.IsNullOrEmpty(s.Url)) AddAction(actions, "刷新", delegate { Refresh(s); });
-                    AddAction(actions, "移除", delegate {
-                        if (MessageBox.Show(dialog, "要从日历移除「" + s.Name + "」及其中的日程吗？", "移除日程来源", MessageBoxButton.YesNo,
+                    if (!String.IsNullOrEmpty(s.Url)) AddAction(actions, UiLang.Pick("刷新", "Refresh"), delegate { Refresh(s); });
+                    AddAction(actions, UiLang.Pick("移除", "Remove"), delegate {
+                        if (MessageBox.Show(dialog, UiLang.Pick("要从日历移除「" + s.Name + "」及其中的日程吗？", "Remove “" + s.Name + "” and all its events from the calendar?"), UiLang.Pick("移除日程来源", "Remove Calendar Source"), MessageBoxButton.YesNo,
                             MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) {
                             host.app.Commit(state => state.ScheduleSources.RemoveAll(x => x.Id == s.Id));
                             host.staleFailures.Remove(s.Id); host.refreshAttempts.Remove(s.Id);
@@ -229,7 +230,7 @@ namespace Dayfold
             {
                 string path = PickCalendarPath(dialog);
                 if (path == null) return;
-                Run("正在导入课表…", () => ScheduleTransfer.FromFile(path, operation.Token),
+                Run(UiLang.Pick("正在导入课表…", "Importing timetable…"), () => ScheduleTransfer.FromFile(path, operation.Token),
                     content => host.SaveCalendarFile(dialog, path, content));
             }
 
@@ -241,7 +242,7 @@ namespace Dayfold
                 string title = name.Text.Trim();
                 var existing = host.app.State.ScheduleSources.FirstOrDefault(s => s.Url == uri.AbsoluteUri);
                 if (title.Length == 0) title = existing == null ? uri.Host : existing.Name;
-                Run("正在读取订阅…", () => ScheduleTransfer.FromUrl(uri, operation.Token), content => {
+                Run(UiLang.Pick("正在读取订阅…", "Loading subscription…"), () => ScheduleTransfer.FromUrl(uri, operation.Token), content => {
                     bool saved = host.SaveCalendar(title, uri.AbsoluteUri, content, existing);
                     if (saved) { link.Clear(); name.Clear(); } return saved;
                 });
@@ -249,7 +250,7 @@ namespace Dayfold
 
             void Refresh(ScheduleSource source)
             {
-                Run("正在刷新日历…", () => ScheduleTransfer.FromUrl(ScheduleTransfer.Address(source.Url), operation.Token),
+                Run(UiLang.Pick("正在刷新日历…", "Refreshing calendar…"), () => ScheduleTransfer.FromUrl(ScheduleTransfer.Address(source.Url), operation.Token),
                     content => host.SaveCalendar(source.Name, source.Url, content, source));
             }
 
@@ -265,8 +266,8 @@ namespace Dayfold
                 try {
                     string content = await Task.Run(read, operation.Token);
                     if (operation.IsCancellationRequested) return;
-                    if (save(content)) Status("日历已更新。", false);
-                    else Status("已保留原有日程。", false);
+                    if (save(content)) Status(UiLang.Pick("日历已更新。", "Calendar updated."), false);
+                    else Status(UiLang.Pick("已保留原有日程。", "Existing events were kept."), false);
                 }
                 catch (Exception e) {
                     if (!operation.IsCancellationRequested) {

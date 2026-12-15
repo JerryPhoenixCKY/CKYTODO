@@ -125,6 +125,57 @@ async function concurrency() {
     assert.equal(main.CKHost.state.options.widgetRows, 8, "next edit succeeds after a disk fault");
 }
 
+async function language() {
+    const store = new Store(), main = store.connect("index"), card = store.connect("widget");
+    vm.runInContext(source("calendar-engine.js"), main);
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:1", "DTSTART:20270201T090000",
+        "END:VEVENT", "BEGIN:VEVENT", "UID:2", "DTSTART:20270201T100000", "SUMMARY:工作", "END:VEVENT", "END:VCALENDAR"].join("\n");
+    const events = () => main.CKCalendar.read(text, new Date(2027,1,1), new Date(2027,1,2));
+    assert.equal(events()[0].title, "无标题日程");
+    const choose = lang => main.CKHost.change(s => { s.options.language = lang; });
+    const firstTry = choose("en");
+    const rejected = assert.rejects(firstTry, /写入失败/);
+    store.error(await store.takeWrite());
+    await rejected;
+    assert.equal(main.CKHost.state.options.language, "zh");
+    assert.equal(store.commandsFor("widgetConfig").at(-1).payload.language, "zh");
+    const save = choose("en");
+    store.commit(await store.takeWrite());
+    await save;
+    for (const view of [main, card]) assert.equal(view.CKHost.state.options.language, "en");
+    assert.equal(store.commandsFor("widgetConfig").at(-1).payload.language, "en");
+    assert.equal(new Store(store.xml).connect("index").CKHost.state.options.language, "en");
+    assert.equal(events()[0].title, "Untitled event", "cached occurrences use the new fallback title");
+    assert.equal(events()[1].title, "工作", "real event names stay unchanged");
+    assert.throws(() => main.CKCalendar.validate(""), /calendar is empty/);
+    assert.throws(() => main.CKModel.normalize({}), /lists or tasks/);
+
+    const add = main.CKHost.change(s => {
+        const t = main.CKModel.newTask(s);
+        s.tasks.push({ ...t, id: "sample", title: "学习", due: "2020-01-01T12:00:00", hasDueTime: true, reminderMinutes: 0 });
+    });
+    store.commit(await store.takeWrite());
+    await add;
+    main.CKReceive({ type: "tick" });
+    const notification = store.commandsFor("notify").at(-1).payload;
+    assert.equal(notification.title, "学习", "task titles remain verbatim");
+    assert.equal(notification.body, "Due · 2020-01-01 12:00");
+    const revert = choose("zh");
+    store.commit(await store.takeWrite());
+    await revert;
+    assert.equal(card.CKHost.state.options.language, "zh");
+    assert.equal(events()[0].title, "无标题日程");
+    assert.equal(main.CKHost.state.tasks[0].title, "学习");
+
+    const unsupported = new Store(JSON.stringify({ ...main.CKHost.state, version: 2 }));
+    unsupported.boot = view => view.CKReceive({ type: "state", revision: 0, language: "en", xml: unsupported.xml });
+    const locked = unsupported.connect("index");
+    assert.equal(locked.CKHost.state.options.language, "en");
+    assert.match(unsupported.commandsFor("alert").at(-1).payload.message, /This version of CKYTODO cannot read/);
+    await assert.rejects(setRows(locked, 3), /Restore a backup first/);
+    assert.equal(unsupported.writes.length, 0, "a language fallback never changes an unreadable file");
+}
+
 async function recovery() {
     const sample = new Store().connect("index");
     const backup = seeded(sample);
@@ -290,7 +341,7 @@ async function batchReminders() {
 }
 
 (async () => {
-    for (const run of [concurrency, recovery, importRace, reminders, batchReminders, offlineExport]) {
+    for (const run of [concurrency, language, recovery, importRace, reminders, batchReminders, offlineExport]) {
         const watchdog = setTimeout(() => {
             console.error("TIMEOUT  " + run.name);
             process.exit(1);

@@ -31,10 +31,10 @@ namespace Dayfold
             face.Children.Add(title);
             Put(face, Glyph("down", Link, 12), 0, 1);
             Button anchor = null;
-            anchor = Btn(face, delegate { OpenDateJump(anchor); }, "跳转到日期");
+            anchor = Btn(face, delegate { OpenDateJump(anchor); }, UiLang.Pick("跳转到日期", "Jump to date"));
             anchor.HorizontalAlignment = HorizontalAlignment.Left;
             anchor.Padding = new Thickness(4, 3, 4, 3);
-            anchor.ToolTip = "跳转到日期";
+            anchor.ToolTip = UiLang.Pick("跳转到日期", "Jump to date");
             dateJumpHeading = anchor;
             return anchor;
         }
@@ -46,7 +46,7 @@ namespace Dayfold
                 StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
             var frame = Surface(White, 4, ControlLine, new Thickness(1));
             frame.Padding = new Thickness(12);
-            var body = new StackPanel { Width = 222 };
+            var body = new StackPanel { Width = UiLang.En ? 248 : 222 };
             KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Cycle);
             frame.Child = body;
             TextScale.Apply(frame, app.State.Options.FontScalePercent);
@@ -58,10 +58,10 @@ namespace Dayfold
                 VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 4, 6, 4),
                 Style = DialogTheme.Style("Input"),
                 FontFamily = Brand.Font, Foreground = B(Ink), Background = B(White), BorderBrush = B(ControlLine) };
-            AutomationProperties.SetName(input, "目标日期，年-月-日");
-            input.ToolTip = "年-月-日";
+            AutomationProperties.SetName(input, UiLang.Pick("目标日期，年-月-日", "Go to date, YYYY-MM-DD"));
+            input.ToolTip = UiLang.Pick("年-月-日", "YYYY-MM-DD");
             row.Children.Add(input);
-            var error = Text("请输入有效日期，例如 2027-02-22", 11, Urgent);
+            var error = Wrapped(UiLang.Pick("请输入有效日期，例如 2027-02-22", "Enter a date such as 2027-02-22."), 11, Urgent);
             error.Visibility = Visibility.Collapsed;
             body.Children.Add(error);
             input.TextChanged += delegate { error.Visibility = Visibility.Collapsed; };
@@ -76,7 +76,7 @@ namespace Dayfold
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) choose(day);
                 else { error.Visibility = Visibility.Visible; input.Focus(); input.SelectAll(); }
             };
-            var go = Btn(Text("前往", 13, Ink, true), submit, "前往目标日期");
+            var go = Btn(Text(UiLang.Pick("前往", "Go"), 13, Ink, true), submit, UiLang.Pick("前往目标日期", "Go to date"));
             go.Margin = new Thickness(6, 0, 0, 0); go.Padding = new Thickness(10, 4, 10, 4); go.Background = B(Violet);
             go.BorderBrush = B(Link); go.BorderThickness = new Thickness(1);
             Put(row, go, 0, 1);
@@ -84,9 +84,9 @@ namespace Dayfold
             var calendar = new System.Windows.Controls.Calendar { DisplayDate = selected, SelectedDate = selected,
                 FirstDayOfWeek = WorkspaceOptions.FirstWeekday(app.State.Options), FontFamily = Brand.Font,
                 CalendarDayButtonStyle = DialogTheme.Style("Day"), Background = B(White), Foreground = B(Ink),
-                BorderBrush = B(Rule), Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN"),
+                BorderBrush = B(Rule), Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name),
                 Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-            AutomationProperties.SetName(calendar, "选择目标日期");
+            AutomationProperties.SetName(calendar, UiLang.Pick("选择目标日期", "Choose date"));
             body.Children.Add(calendar);
             calendar.AddHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(delegate(object sender, MouseButtonEventArgs e) {
                 DependencyObject hit = e.OriginalSource as DependencyObject;

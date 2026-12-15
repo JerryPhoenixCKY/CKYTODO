@@ -57,6 +57,7 @@ namespace Dayfold
         public string DefaultListId { get; set; }
         public bool RemindersEnabled { get; set; }
         public int AllDayReminderHour { get; set; }
+        public string Language { get; set; }
 
         public AppOptions()
         {
@@ -68,6 +69,7 @@ namespace Dayfold
             WidgetRows = 4; WidgetScope = "all"; WidgetListDeadlines = true;
             DefaultDue = "none"; DefaultReminder = -1; DefaultListId = "inbox";
             RemindersEnabled = true; AllDayReminderHour = DefaultAllDayHour;
+            Language = "zh";
         }
 
         public AppOptions Copy()
@@ -79,6 +81,7 @@ namespace Dayfold
 
         internal void Normalize(IEnumerable<string> listIds)
         {
+            Language = Language == "en" ? "en" : "zh";
             StartView = Choice(StartView, Views);
             WorkspaceOrder = (WorkspaceOrder ?? Views)
                 .Select(id => (id ?? "").Trim().ToLowerInvariant())

@@ -12,17 +12,19 @@ namespace Dayfold
     {
         void MakeSections()
         {
-            var names = new[] { "工作区", "任务与提醒", "桌面与启动", "数据与字体" };
+            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font") };
             Action[] pages = { Workspace, Tasks, Desktop, Data };
             for (int i = 0; i < names.Length; i++) {
                 int page = i;
                 sections.Children.Add(Button(names[i], () => SelectSection(page, pages[page])));
             }
-            SelectSection(0, Workspace);
+            SelectSection(section, pages[section]);
         }
 
         void SelectSection(int selected, Action draw)
         {
+            section = selected;
+            selectedLanguage = null;
             syncWidgetSize = null;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
@@ -30,7 +32,7 @@ namespace Dayfold
                 tab.Foreground = i == selected ? DialogTheme.Ink : DialogTheme.Link;
                 tab.BorderBrush = i == selected ? DialogTheme.Link : DialogTheme.Line;
                 tab.FontWeight = i == selected ? FontWeights.Bold : FontWeights.Normal;
-                AutomationProperties.SetItemStatus(tab, i == selected ? "当前页" : "");
+                AutomationProperties.SetItemStatus(tab, i == selected ? UiLang.Pick("当前页", "Current page") : "");
             }
             body.Children.Clear();
             draw();
@@ -39,61 +41,112 @@ namespace Dayfold
 
         void Workspace()
         {
-            Heading("主窗口");
+            Heading(UiLang.Pick("主窗口", "Main window"));
+            LanguageChoice();
             var sizes = AppOptions.FontScaleChoices.ToArray();
-            Choice("字体大小", "立即调整主窗口、编辑器、设置和桌面小组件。默认 100%。",
+            Choice(UiLang.Pick("字体大小", "Text size"), UiLang.Pick("立即调整主窗口、编辑器、设置和桌面小组件。默认 100%。", "Applies to all windows and the widget. Default is 100%."),
                 sizes, sizes.Select(p => p + "%").ToArray(), o => o.FontScalePercent, (o, v) => o.FontScalePercent = v);
-            Choice("启动时打开", "下次启动应用时生效。", new[] { "today", "upcoming", "important", "all", "completed", "calendar" },
-                new[] { "今天", "即将截止", "重要", "全部任务", "已完成", "日历" }, o => o.StartView, (o, v) => o.StartView = v);
-            Choice("默认任务排序", "", new[] { "due", "priority", "created" }, new[] { "截止日期", "重要程度", "创建时间" }, o => o.TaskSort, (o, v) => o.TaskSort = v);
-            Toggle("紧凑任务行", "缩小任务行间距，在同一屏显示更多事项。", o => o.CompactRows, (o, v) => o.CompactRows = v);
-            Heading("日历");
-            Choice("每周第一天", "", new[] { false, true }, new[] { "星期一", "星期日" }, o => o.SundayFirst, (o, v) => o.SundayFirst = v);
-            Toggle("在日历显示已完成任务", "", o => o.CalendarCompleted, (o, v) => o.CalendarCompleted = v);
-            Toggle("在日历显示清单截止日期", "", o => o.CalendarListDeadlines, (o, v) => o.CalendarListDeadlines = v);
+            Choice(UiLang.Pick("启动时打开", "Start page"), UiLang.Pick("下次启动应用时生效。", "Applies the next time you open the app."), new[] { "today", "upcoming", "important", "all", "completed", "calendar" },
+                new[] { UiLang.Pick("今天", "Today"), UiLang.Pick("即将截止", "Next 7 days"), UiLang.Pick("重要", "Important"), UiLang.Pick("全部任务", "All tasks"), UiLang.Pick("已完成", "Completed"), UiLang.Pick("日历", "Calendar") }, o => o.StartView, (o, v) => o.StartView = v);
+            Choice(UiLang.Pick("默认任务排序", "Default task order"), "", new[] { "due", "priority", "created" }, new[] { UiLang.Pick("截止日期", "Due date"), UiLang.Pick("重要程度", "Priority"), UiLang.Pick("创建时间", "Date created") }, o => o.TaskSort, (o, v) => o.TaskSort = v);
+            Toggle(UiLang.Pick("紧凑任务行", "Compact task rows"), UiLang.Pick("缩小任务行间距，在同一屏显示更多事项。", "Show more tasks by reducing the space between rows."), o => o.CompactRows, (o, v) => o.CompactRows = v);
+            Heading(UiLang.Pick("日历", "Calendar"));
+            Choice(UiLang.Pick("每周第一天", "First day of the week"), "", new[] { false, true }, new[] { UiLang.Pick("星期一", "Monday"), UiLang.Pick("星期日", "Sunday") }, o => o.SundayFirst, (o, v) => o.SundayFirst = v);
+            Toggle(UiLang.Pick("在日历显示已完成任务", "Show completed tasks"), "", o => o.CalendarCompleted, (o, v) => o.CalendarCompleted = v);
+            Toggle(UiLang.Pick("在日历显示清单截止日期", "Show list deadlines"), "", o => o.CalendarListDeadlines, (o, v) => o.CalendarListDeadlines = v);
         }
 
         void Tasks()
         {
-            Heading("新任务默认值");
+            Heading(UiLang.Pick("新任务默认值", "New task defaults"));
             var lists = app.State.Lists;
-            Choice("默认清单", "从某个清单中新建时，使用当前清单。", lists.Select(l => l.Id).ToArray(),
-                lists.Select(l => l.Title).ToArray(), o => o.DefaultListId, (o, v) => o.DefaultListId = v);
-            Choice("默认重要程度", "", new[] { 0, 1, 2 }, new[] { "普通", "重要", "紧急" }, o => o.DefaultPriority, (o, v) => o.DefaultPriority = v);
-            Choice("默认截止日期", "从日历新建时，使用选中的日期。", new[] { "none", "today", "tomorrow", "week" },
-                new[] { "不设日期", "今天", "明天", "7 天后" }, o => o.DefaultDue, (o, v) => o.DefaultDue = v);
-            Choice("默认提醒", "适用于有截止日期的新任务。", AppOptions.ReminderChoices.ToArray(),
-                new[] { "不提醒", "截止时", "提前 5 分钟", "提前 10 分钟", "提前 15 分钟", "提前 30 分钟", "提前 1 小时", "提前 1 天" }, o => o.DefaultReminder, (o, v) => o.DefaultReminder = v);
-            Heading("提醒");
-            Toggle("启用任务提醒", "重新开启后，应用会检查尚未发送的提醒。", o => o.RemindersEnabled, (o, v) => o.RemindersEnabled = v);
+            Choice(UiLang.Pick("默认清单", "Default list"), UiLang.Pick("从某个清单中新建时，使用当前清单。", "Tasks created inside a list stay in that list."), lists.Select(l => l.Id).ToArray(),
+                lists.Select(UiLang.ListName).ToArray(), o => o.DefaultListId, (o, v) => o.DefaultListId = v);
+            Choice(UiLang.Pick("默认重要程度", "Default priority"), "", new[] { 0, 1, 2 }, new[] { UiLang.Pick("普通", "Normal"), UiLang.Pick("重要", "Important"), UiLang.Pick("紧急", "Urgent") }, o => o.DefaultPriority, (o, v) => o.DefaultPriority = v);
+            Choice(UiLang.Pick("默认截止日期", "Default due date"), UiLang.Pick("从日历新建时，使用选中的日期。", "Tasks created in Calendar use the selected date."), new[] { "none", "today", "tomorrow", "week" },
+                new[] { UiLang.Pick("不设日期", "No date"), UiLang.Pick("今天", "Today"), UiLang.Pick("明天", "Tomorrow"), UiLang.Pick("7 天后", "In 7 days") }, o => o.DefaultDue, (o, v) => o.DefaultDue = v);
+            Choice(UiLang.Pick("默认提醒", "Default reminder"), UiLang.Pick("适用于有截止日期的新任务。", "For new tasks with a due date."), AppOptions.ReminderChoices.ToArray(),
+                new[] { UiLang.Pick("不提醒", "None"), UiLang.Pick("截止时", "When due"), UiLang.Pick("提前 5 分钟", "5 minutes before"), UiLang.Pick("提前 10 分钟", "10 minutes before"), UiLang.Pick("提前 15 分钟", "15 minutes before"), UiLang.Pick("提前 30 分钟", "30 minutes before"), UiLang.Pick("提前 1 小时", "1 hour before"), UiLang.Pick("提前 1 天", "1 day before") }, o => o.DefaultReminder, (o, v) => o.DefaultReminder = v);
+            Heading(UiLang.Pick("提醒", "Reminders"));
+            Toggle(UiLang.Pick("启用任务提醒", "Enable task reminders"), UiLang.Pick("重新开启后，应用会检查尚未发送的提醒。", "When turned back on, CKYTODO checks for missed reminders."), o => o.RemindersEnabled, (o, v) => o.RemindersEnabled = v);
             var hours = Enumerable.Range(0, 24).ToArray();
-            Choice("全天任务提醒基准", "提前量以当天所选时刻计算。", hours, hours.Select(h => h.ToString("00") + ":00").ToArray(), o => o.AllDayReminderHour, (o, v) => o.AllDayReminderHour = v);
+            Choice(UiLang.Pick("全天任务提醒基准", "All-day reminder time"), UiLang.Pick("提前量以当天所选时刻计算。", "Early reminders count back from this time."), hours, hours.Select(h => h.ToString("00") + ":00").ToArray(), o => o.AllDayReminderHour, (o, v) => o.AllDayReminderHour = v);
         }
 
         void WidgetChoices()
         {
-            Detail("宽高使用 Windows 逻辑像素（DIP），会按显示器的缩放比例换算。也可拖动小组件右下角调整尺寸，字号保持当前设置。");
-            Func<int, string> sizeLabel = n => n == 0 ? "自动" : n + " DIP";
+            Detail(UiLang.Pick("宽高使用 Windows 逻辑像素（DIP），会按显示器的缩放比例换算。也可拖动小组件右下角调整尺寸，字号保持当前设置。", "Sizes use device-independent pixels (DIPs). You can also drag the bottom-right corner to resize the widget without changing the text size."));
+            Func<int, string> sizeLabel = n => n == 0 ? UiLang.Pick("自动", "Auto") : n + " DIP";
             int[] widths = { 0, AppOptions.MinWidgetWidth, 260, 320, 360, 420, 520, 680, 840, 1200, AppOptions.MaxWidgetWidth };
             int[] heights = { 0, AppOptions.MinWidgetHeight, 220, 300, 360, 420, 520, 680, 900, 1100, AppOptions.MaxWidgetHeight };
-            var syncWidth = Choice("小组件宽度", "", widths, widths.Select(sizeLabel).ToArray(),
+            var syncWidth = Choice(UiLang.Pick("小组件宽度", "Widget width"), "", widths, widths.Select(sizeLabel).ToArray(),
                 o => o.WidgetWidthDip, (o, v) => o.WidgetWidthDip = v, sizeLabel);
-            var syncHeight = Choice("小组件高度", "", heights, heights.Select(sizeLabel).ToArray(),
+            var syncHeight = Choice(UiLang.Pick("小组件高度", "Widget height"), "", heights, heights.Select(sizeLabel).ToArray(),
                 o => o.WidgetHeightDip, (o, v) => o.WidgetHeightDip = v, sizeLabel);
             syncWidgetSize = delegate { syncWidth(); syncHeight(); };
-            var reset = Button("恢复自动大小", delegate {
+            var reset = Button(UiLang.Pick("恢复自动大小", "Reset widget size"), delegate {
                 if (app.State.Options.WidgetWidthDip == 0 && app.State.Options.WidgetHeightDip == 0) return;
-                if (app.UpdateOptions(o => { o.WidgetWidthDip = 0; o.WidgetHeightDip = 0; })) Report("小组件已恢复自动大小");
+                if (app.UpdateOptions(o => { o.WidgetWidthDip = 0; o.WidgetHeightDip = 0; })) Report(UiLang.Pick("小组件已恢复自动大小", "Widget size reset"));
             });
             reset.HorizontalAlignment = HorizontalAlignment.Left;
-            AutomationProperties.SetName(reset, "恢复自动大小");
+            AutomationProperties.SetName(reset, UiLang.Pick("恢复自动大小", "Reset widget size"));
             group.Children.Add(reset);
             var rows = Enumerable.Range(1, 10).ToArray();
-            Choice("最多显示事项", "", rows, rows.Select(n => n + " 项").ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
-            Choice("显示日期范围", "接下来 7 天包含今天。", new[] { "all", "today", "week" }, new[] { "全部日期", "仅今天", "接下来 7 天" },
+            Choice(UiLang.Pick("最多显示事项", "Maximum items"), "", rows, rows.Select(n => UiLang.En ? UiLang.Count(n, "item", "items") : n + " 项").ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
+            Choice(UiLang.Pick("显示日期范围", "Date range"), UiLang.Pick("接下来 7 天包含今天。", "The next 7 days include today."), new[] { "all", "today", "week" }, new[] { UiLang.Pick("全部日期", "All dates"), UiLang.Pick("仅今天", "Today only"), UiLang.Pick("接下来 7 天", "Next 7 days") },
                 o => o.WidgetScope, (o, v) => o.WidgetScope = v);
-            Toggle("仅显示重要和紧急任务", "清单没有重要程度，启用后只显示任务。", o => o.WidgetImportantOnly, (o, v) => o.WidgetImportantOnly = v);
-            Toggle("显示清单截止日期", "", o => o.WidgetListDeadlines, (o, v) => o.WidgetListDeadlines = v);
+            Toggle(UiLang.Pick("仅显示重要和紧急任务", "Only show important and urgent tasks"), UiLang.Pick("清单没有重要程度，启用后只显示任务。", "This hides list deadlines because lists have no priority."), o => o.WidgetImportantOnly, (o, v) => o.WidgetImportantOnly = v);
+            Toggle(UiLang.Pick("显示清单截止日期", "Show list deadlines"), "", o => o.WidgetListDeadlines, (o, v) => o.WidgetListDeadlines = v);
+        }
+
+        void LanguageChoice()
+        {
+            var row = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var caption = new TextBlock { Text = UiLang.Pick("界面语言 / Language", "Language"),
+                VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold,
+                Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap };
+            row.Children.Add(caption);
+            var buttons = new Grid();
+            buttons.ColumnDefinitions.Add(new ColumnDefinition());
+            buttons.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumn(buttons, 1);
+            row.Children.Add(buttons);
+            foreach (string code in new[] { "zh", "en" })
+            {
+                bool active = displayedLanguage == code;
+                var button = DialogTheme.Button(code == "zh" ? "简体中文" : "English",
+                    active ? DialogTheme.Purple : Brushes.White, active ? DialogTheme.Ink : DialogTheme.Link);
+                button.MinWidth = 92;
+                button.Height = 34;
+                button.Margin = new Thickness(code == "zh" ? 0 : 6, 0, 0, 0);
+                Grid.SetColumn(button, code == "zh" ? 0 : 1);
+                AutomationProperties.SetAutomationId(button, "Language-" + code);
+                if (active) {
+                    selectedLanguage = button;
+                    AutomationProperties.SetItemStatus(button, UiLang.Pick("已选择", "Selected"));
+                } else {
+                    button.Click += delegate {
+                        // Rebuild only on a committed change, including a backup restore.
+                        if (!app.UpdateOptions(o => o.Language = code)) return;
+                        Report(UiLang.Pick("已切换至简体中文", "Switched to English"));
+                        if (selectedLanguage != null) selectedLanguage.Focus();
+                    };
+                }
+                buttons.Children.Add(button);
+            }
+            row.SizeChanged += delegate {
+                bool stacked = row.ActualWidth < 345;
+                Grid.SetColumnSpan(caption, stacked ? 2 : 1);
+                Grid.SetColumn(buttons, stacked ? 0 : 1);
+                Grid.SetColumnSpan(buttons, stacked ? 2 : 1);
+                Grid.SetRow(buttons, stacked ? 1 : 0);
+                caption.Margin = new Thickness(0, 0, 0, stacked ? 6 : 0);
+            };
+            group.Children.Add(row);
         }
 
         void Toggle(string label, string help, Func<AppOptions, bool> read, Action<AppOptions, bool> write)
@@ -102,7 +155,7 @@ namespace Dayfold
             Setting(check, label, help);
             check.Click += delegate {
                 bool value = check.IsChecked == true;
-                if (app.UpdateOptions(o => write(o, value))) Report("更改已保存");
+                if (app.UpdateOptions(o => write(o, value))) Report(UiLang.Pick("更改已保存", "Changes saved"));
                 check.IsChecked = read(app.State.Options);
             };
         }
@@ -147,7 +200,7 @@ namespace Dayfold
                 int i = box.SelectedIndex;
                 if (syncing || i < 0) return;
                 T value = i < values.Length ? values[i] : customValue;
-                if (!Object.Equals(value, read(app.State.Options)) && app.UpdateOptions(o => write(o, value))) Report("更改已保存");
+                if (!Object.Equals(value, read(app.State.Options)) && app.UpdateOptions(o => write(o, value))) Report(UiLang.Pick("更改已保存", "Changes saved"));
                 sync();
             };
             row.Children.Add(caption); Grid.SetColumn(box, 1); row.Children.Add(box); group.Children.Add(row);

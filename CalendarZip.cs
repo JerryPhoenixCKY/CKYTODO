@@ -20,7 +20,7 @@ namespace Dayfold
 
         internal static string Read(Stream stream, CancellationToken token)
         {
-            if (stream.Length > MaxArchiveBytes) throw new InvalidDataException("课表压缩包最多可导入 16 MiB。");
+            if (stream.Length > MaxArchiveBytes) throw new InvalidDataException(UiLang.Pick("课表压缩包最多可导入 16 MiB。", "The timetable ZIP file cannot exceed 16 MiB."));
             token.ThrowIfCancellationRequested();
             var info = DirectoryInfo(stream);
             stream.Position = 0;
@@ -32,10 +32,10 @@ namespace Dayfold
                     token.ThrowIfCancellationRequested();
                     var entry = archive.Entries[i];
                     if (!IsCalendar(entry)) continue;
-                    if (++calendars > MaxCalendars) throw new InvalidDataException("一个 ZIP 最多可包含 128 个日历文件。");
-                    if ((info[i].Flags & 0x41) != 0) throw new InvalidDataException("课表含加密的日历文件，请选择未加密的 ZIP。");
+                    if (++calendars > MaxCalendars) throw new InvalidDataException(UiLang.Pick("一个 ZIP 最多可包含 128 个日历文件。", "A ZIP file can contain up to 128 calendar files."));
+                    if ((info[i].Flags & 0x41) != 0) throw new InvalidDataException(UiLang.Pick("课表含加密的日历文件，请选择未加密的 ZIP。", "This timetable contains encrypted files. Choose an unencrypted ZIP file."));
                     if (info[i].Method != 0 && info[i].Method != 8)
-                        throw new InvalidDataException("请使用标准 ZIP 的存储或 Deflate 压缩方式导出课表。");
+                        throw new InvalidDataException(UiLang.Pick("请使用标准 ZIP 的存储或 Deflate 压缩方式导出课表。", "Export the timetable as a ZIP using Store or Deflate compression."));
                     if (entry.Length > ScheduleTransfer.MaxBytes - expandedBytes) throw TooLarge();
                     int length = (int)entry.Length;
                     var bytes = new byte[length];
@@ -57,7 +57,7 @@ namespace Dayfold
                     if (calendars > 1) output.Append('\n');
                     output.Append(text);
                 }
-                if (calendars == 0) throw new InvalidDataException("这个 ZIP 中没有可导入的 .ics 日历文件。");
+                if (calendars == 0) throw new InvalidDataException(UiLang.Pick("这个 ZIP 中没有可导入的 .ics 日历文件。", "No .ics calendar files were found in this ZIP."));
                 string combined = output.ToString();
                 CalendarEngine.Validate(combined);
                 return combined;
@@ -90,8 +90,8 @@ namespace Dayfold
                 if (end < 0) throw Damaged();
                 int count = BitConverter.ToUInt16(tail, end + 10);
                 if (BitConverter.ToUInt32(tail, end + 4) != 0 || BitConverter.ToUInt16(tail, end + 8) != count)
-                    throw new InvalidDataException("请将课表保存为单个 ZIP 文件后导入。");
-                if (count > MaxEntries) throw new InvalidDataException("一个 ZIP 最多可包含 2048 个文件或目录。");
+                    throw new InvalidDataException(UiLang.Pick("请将课表保存为单个 ZIP 文件后导入。", "Save the timetable as a single ZIP file before importing it."));
+                if (count > MaxEntries) throw new InvalidDataException(UiLang.Pick("一个 ZIP 最多可包含 2048 个文件或目录。", "A ZIP file can contain up to 2,048 files and folders."));
                 long size = BitConverter.ToUInt32(tail, end + 12), start = BitConverter.ToUInt32(tail, end + 16);
                 long limit = start + size;
                 if (limit > tailPosition + end) throw Damaged();
@@ -142,7 +142,7 @@ namespace Dayfold
             return ~crc;
         }
 
-        static InvalidDataException Damaged() { return new InvalidDataException("ZIP 课表不完整或校验失败，请重新下载。"); }
-        static InvalidDataException TooLarge() { return new InvalidDataException("ZIP 中所有日历解压后合计最多可导入 2 MiB。"); }
+        static InvalidDataException Damaged() { return new InvalidDataException(UiLang.Pick("ZIP 课表不完整或校验失败，请重新下载。", "The timetable ZIP is incomplete or corrupted. Download it again.")); }
+        static InvalidDataException TooLarge() { return new InvalidDataException(UiLang.Pick("ZIP 中所有日历解压后合计最多可导入 2 MiB。", "The combined size of all calendars in the ZIP cannot exceed 2 MiB after extraction.")); }
     }
 }

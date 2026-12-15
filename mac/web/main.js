@@ -1,24 +1,27 @@
 (()=> {
     "use strict";
-    const M = window.CKModel, H = window.CKHost;
+    const M = window.CKModel, H = window.CKHost, L = window.CKLocale;
+    const {t:tr, listName, weekday, plural} = L;
     const $ = selector => document.querySelector(selector);
     const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const color = value => /^#[0-9a-f]{6}$/i.test(value || "") ? value : "#a882ff";
-    const titles = {today:"今日待办",upcoming:"未来七天",important:"重要任务",all:"全部任务",completed:"已完成",calendar:"日历"};
+    const titles = () => ({today:tr("今日待办","Today"),upcoming:tr("未来七天","Next 7 Days"),important:tr("重要任务","Important"),all:tr("全部任务","All Tasks"),completed:tr("已完成","Completed"),calendar:tr("日历","Calendar")});
     const icons = {today:"☀",upcoming:"◷",important:"☆",all:"▤",completed:"☑",calendar:"▦"};
-    const sortNames = {due:"截止时间",priority:"重要程度",created:"创建时间"};
-    const labels = ["普通","重要","紧急"];
+    const sortNames = () => ({due:tr("截止时间","Due date"),priority:tr("重要程度","Priority"),created:tr("创建时间","Date created")});
+    const labels = () => [tr("普通","Normal"),tr("重要","Important"),tr("紧急","Urgent")];
     const dayKey = (date = new Date()) => M.localISO(date).slice(0,10);
     const shift = (key,n) => { const d = new Date(key+"T12:00:00"); d.setDate(d.getDate()+n); return d.getFullYear() >= 1 && d.getFullYear() <= 9999 ? dayKey(d) : ""; };
-    const niceDay = key => key && `${Number(key.slice(5,7))}月${Number(key.slice(8,10))}日`;
+    const niceDay = key => L.date(key);
+    const weekIndex = key => new Date(key+"T12:00:00").getDay();
+    const displayName = entry => entry.type==="list" ? listName(entry.obj) : entry.obj.title;
     const localCompare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
     const nowISO = () => M.localISO(new Date());
     const late = (obj,clock) => !obj.done && !!obj.due && (M.timed(obj) ? obj.due <= clock : obj.due.slice(0,10) < clock.slice(0,10));
     function dueLabel(obj,clock) {
         if (!obj.due) return "";
         const key = obj.due.slice(0,10), today = clock.slice(0,10);
-        const day = key === today ? "今天" : key === shift(today,1) ? "明天" : niceDay(key);
-        return `${late(obj,clock) ? "逾期 · " : ""}${day}${M.timed(obj) ? " "+obj.due.slice(11,16) : ""}`;
+        const day = key === today ? tr("今天","Today") : key === shift(today,1) ? tr("明天","Tomorrow") : niceDay(key);
+        return `${late(obj,clock) ? tr("逾期 · ","Overdue · ") : ""}${day}${M.timed(obj) ? " "+obj.due.slice(11,16) : ""}`;
     }
     let state, data, renderHandle, toastTimer, lastRenderedMinute, navPage = 0, view = "", listId = "", sort = "", selected = dayKey();
     let month = selected.slice(0,7), page = 0, pendingAction = null;
@@ -28,7 +31,7 @@
         const el = $(".toast"); el.textContent = message; el.hidden = false;
         clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.hidden = true,3500);
     }
-    function fail(error) { render(); toast(error?.message || "无法保存更改"); }
+    function fail(error) { render(); toast(error?.message || tr("无法保存更改","Could not save your changes.")); }
     function mutate(fn) { Promise.resolve().then(()=>H.change(fn)).catch(fail); }
     function index() {
         const lists = new Map(state.lists.map(x=>[x.id,x])), tasks = new Map(), counts = new Map(), dated = new Map();
@@ -98,7 +101,7 @@
     }
     function pager(action,at,total) {
         if (total<=1) return "";
-        return `<div class="pager"><button data-action="${action}" data-dir="-1" aria-label="上一页" ${at<=0?"disabled":""}>‹</button><span>${at+1} / ${total}</span><button data-action="${action}" data-dir="1" aria-label="下一页" ${at>=total-1?"disabled":""}>›</button></div>`;
+        return `<div class="pager"><button data-action="${action}" data-dir="-1" aria-label="${tr("上一页","Previous page")}" ${at<=0?"disabled":""}>‹</button><span>${at+1} / ${total}</span><button data-action="${action}" data-dir="1" aria-label="${tr("下一页","Next page")}" ${at>=total-1?"disabled":""}>›</button></div>`;
     }
     function workspaceCounts(clock){
         const counts={today:0,upcoming:0,important:0,all:0,completed:0};
@@ -114,32 +117,32 @@
         return counts;
     }
     function listNavRows(active){
-        return state.lists.slice(navPage*navSize,(navPage+1)*navSize).map(l=>navButton("list",l.id,l.title,`<i class="list-dot" style="--dot:${color(l.color)}"></i>`,data.counts.get(l.id),active && view==="list" && listId===l.id)).join("");
+        return state.lists.slice(navPage*navSize,(navPage+1)*navSize).map(l=>navButton("list",l.id,listName(l),`<i class="list-dot" style="--dot:${color(l.color)}"></i>`,data.counts.get(l.id),active && view==="list" && listId===l.id)).join("");
     }
     function renderNav(clock) {
         if(draggingSidebar)return;
-        const active=!$("#query").value.trim(),counts=workspaceCounts(clock);
+        const active=!$("#query").value.trim(),counts=workspaceCounts(clock), names=titles();
         navPage=Math.min(navPage,Math.max(0,Math.ceil(state.lists.length/navSize)-1));
-        $("#navigation").innerHTML=`<div class="nav-section">工作空间</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,titles[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
-            `<div class="nav-section">我的清单<button type="button" data-action="newList" aria-label="新建清单">＋</button></div>`+
+        $("#navigation").innerHTML=`<div class="nav-section">${tr("工作空间","Workspace")}</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,names[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
+            `<div class="nav-section">${tr("我的清单","My Lists")}<button type="button" data-action="newList" aria-label="${tr("新建清单","New List")}">＋</button></div>`+
             listNavRows(active)+
             pager("navPage",navPage,Math.ceil(state.lists.length/navSize));
         $("#widget-button").setAttribute("aria-pressed",String(state.widgetVisible));
     }
     function taskRow(e,clock) {
         const o=e.obj, isTask=e.type==="task", id=esc(o.id);
-        const marker=isTask ? `<input data-toggle="${id}" type="checkbox" aria-label="完成 ${esc(o.title)}"${o.done?" checked":""}>` : `<span aria-hidden="true">▤</span>`;
-        const badge=isTask && o.priority ? `<b class="${o.priority===2?"tag-urgent":"tag-important"}">${labels[o.priority]}</b>` : "";
-        const metadata=`<span class="cat" style="--dot:${color(e.list?.color)}"><i></i>${esc(isTask?e.list?.title:o.due?"清单截止":"清单")}</span>`+
+        const marker=isTask ? `<input data-toggle="${id}" type="checkbox" aria-label="${tr("完成","Complete")} ${esc(o.title)}"${o.done?" checked":""}>` : `<span aria-hidden="true">▤</span>`;
+        const badge=isTask && o.priority ? `<b class="${o.priority===2?"tag-urgent":"tag-important"}">${labels()[o.priority]}</b>` : "";
+        const metadata=`<span class="cat" style="--dot:${color(e.list?.color)}"><i></i>${esc(isTask?listName(e.list):o.due?tr("清单截止","List due"):tr("清单","List"))}</span>`+
             (o.due?`<span class="${late(o,clock)?"danger":""}">${dueLabel(o,clock)}</span>`:"")+badge+
-            (o.steps?.length?`<span>子步骤 ${o.steps.filter(s=>s.done).length}/${o.steps.length}</span>`:"");
-        return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(o.title)}</span><span class="meta">${metadata}</span></button>`+
-            (isTask?`<button class="star ${o.priority?"active":""}" data-star="${id}" aria-label="${o.priority?"取消重要标记":"标为重要"}">${o.priority?"★":"☆"}</button>`:"")+`</article>`;
+            (o.steps?.length?`<span>${tr("子步骤","Steps")} ${o.steps.filter(s=>s.done).length}/${o.steps.length}</span>`:"");
+        return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(displayName(e))}</span><span class="meta">${metadata}</span></button>`+
+            (isTask?`<button class="star ${o.priority?"active":""}" data-star="${id}" aria-label="${o.priority?tr("取消重要标记","Remove star"):tr("标为重要","Mark as important")}">${o.priority?"★":"☆"}</button>`:"")+`</article>`;
     }
     function grid(mini=false) {
         const first=month+"-01", dow=new Date(first+"T12:00:00").getDay(), start=state.options.sundayFirst ? 0 : 1;
         let cells="", weekdays="";
-        for(let i=0;i<7;i++) weekdays+=`<span class="weekday">${"日一二三四五六"[(i+start)%7]}</span>`;
+        for(let i=0;i<7;i++) weekdays+=`<span class="weekday">${weekday((i+start)%7,"narrow")}</span>`;
         const offset=(dow-start+7)%7;
         const lastDay=new Date(first+"T12:00:00");lastDay.setMonth(lastDay.getMonth()+1,0);
         const cellsInView=mini?42:7*Math.ceil((offset+lastDay.getDate())/7), today=dayKey();
@@ -148,23 +151,23 @@
             if(!key){ cells+="<span></span>"; continue; }
             const day=calendarEntries(key), entry=day[0];
             const current=key===today, chosen=key===selected, due=data.deadlineDays.has(key);
-            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}${due?" has-deadline":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}，${day.length} 项安排${due?"，有待办截止":""}"><b class="digit">${Number(key.slice(8))}</b>`+
-                (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?"清单 · ":""}${esc(entry.obj.title)}</span>`:"")+
-                (!mini && day.length>1?`<span class="more-events">+${day.length-1} 项</span>`:"")+"</button>";
+            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}${due?" has-deadline":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}${tr("，"+day.length+" 项安排",", "+plural(day.length,"item"))}${due?tr("，有待办截止",", due items"):""}"><b class="digit">${Number(key.slice(8))}</b>`+
+                (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?tr("清单 · ","List · "):""}${esc(displayName(entry))}</span>`:"")+
+                (!mini && day.length>1?`<span class="more-events">+${day.length-1}${tr(" 项"," more")}</span>`:"")+"</button>";
         }
-        const title=Number(month.slice(0,4))+"年"+Number(month.slice(5))+"月";
+        const title=L.monthYear(month);
         return `<div class="monthbar">${mini?"<h3>"+title+"</h3>":periodHeading(title)}`+
-            `<button data-month="-1" aria-label="上个月" ${month==="0001-01"?"disabled":""}>‹</button><button data-month="1" aria-label="下个月" ${month==="9999-12"?"disabled":""}>›</button>${button("calendarToday","今天")}</div>`+
+            `<button data-month="-1" aria-label="${tr("上个月","Previous month")}" ${month==="0001-01"?"disabled":""}>‹</button><button data-month="1" aria-label="${tr("下个月","Next month")}" ${month==="9999-12"?"disabled":""}>›</button>${button("calendarToday",tr("今天","Today"))}</div>`+
             `<div class="monthgrid ${mini?"mini":""}" style="--weeks:${cellsInView/7}">${weekdays}${cells}</div>`;
     }
     function railItem(e,clock,agenda=false) {
-        const kind=e.type==="list"?"清单截止":"任务截止", list=e.type==="task"?esc(e.list?.title):"";
-        const when=M.timed(e.obj)?e.obj.due.slice(11,16):"全天";
+        const kind=e.type==="list"?tr("清单截止","List due"):tr("任务截止","Task due"), list=e.type==="task"?esc(listName(e.list)):"";
+        const when=M.timed(e.obj)?e.obj.due.slice(11,16):tr("全天","All day");
         const detail=agenda?list:dueLabel(e.obj,clock)+(list?" · "+list:"");
-        return `<button type="button" class="rail-card" data-edit="${e.type}" data-id="${esc(e.obj.id)}" style="--dot:${color(e.list?.color)}"><small>${agenda?when+" · ":""}${kind}</small><b>${esc(e.obj.title)}</b>${detail?"<small>"+detail+"</small>":""}</button>`;
+        return `<button type="button" class="rail-card" data-edit="${e.type}" data-id="${esc(e.obj.id)}" style="--dot:${color(e.list?.color)}"><small>${agenda?when+" · ":""}${kind}</small><b>${esc(displayName(e))}</b>${detail?"<small>"+detail+"</small>":""}</button>`;
     }
     function eventTime(event) {
-        if(event.allDay) return "全天";
+        if(event.allDay) return tr("全天","All day");
         const start = M.localISO(event.start), end = M.localISO(event.end);
         if(+event.start === +event.end) return start.slice(11,16);
         if(start.slice(0,10) === end.slice(0,10)) return start.slice(11,16) + "–" + end.slice(11,16);
@@ -174,27 +177,28 @@
         if(entry.type!=="event")return railItem(entry,clock,true);
         const event=entry.obj;
         const occurrence=esc(JSON.stringify([entry.source.id,+event.start,event.title,event.location]));
-        const summary=`<small>${esc(eventTime(event))} · 日程</small><b>${esc(event.title)}</b>`+
+        const summary=`<small>${esc(eventTime(event))} · ${tr("日程","Event")}</small><b>${esc(event.title)}</b>`+
             (event.location?`<small>${esc(event.location)}</small>`:"");
         const attrs=`class="rail-card schedule-card" data-occurrence="${occurrence}"`;
-        const create=`<button type="button" class="event-task" data-event-task="${index}" aria-label="为${esc(event.title)}创建待办" aria-haspopup="dialog">＋ 创建待办</button>`;
+        const create=`<button type="button" class="event-task" data-event-task="${index}" aria-label="${tr("为"+esc(event.title)+"创建待办","Create a task for "+esc(event.title))}" aria-haspopup="dialog">＋ ${tr("创建待办","Create Task")}</button>`;
         if(!event.description?.trim())return `<div ${attrs} tabindex="-1">${summary}${create}</div>`;
         return `<details ${attrs}><summary>${summary}</summary>${create}<p class="event-description">${esc(event.description)}</p></details>`;
     }
     function agenda(clock) {
         const rows=calendarEntries(selected), pages=Math.ceil(rows.length/perPage);
         page=Math.max(0,Math.min(page,pages-1));
-        return `<div class="section-heading"><b>${niceDay(selected)} · 星期${"日一二三四五六"[new Date(selected+"T12:00:00").getDay()]}</b><button type="button" data-action="newTask" class="day-add" aria-label="为这一天新建任务" title="为这一天新建任务">＋</button></div>`+
-            `<div class="agenda-items">${rows.slice(page*perPage,(page+1)*perPage).map((e,i)=>scheduleRow(e,clock,page*perPage+i)).join("")||'<p class="sub">当天没有日程或截止事项</p>'}</div>`+pager("page",page,pages);
+        return `<div class="section-heading"><b>${niceDay(selected)} · ${weekday(weekIndex(selected))}</b><button type="button" data-action="newTask" class="day-add" aria-label="${tr("为这一天新建任务","Add a task for this day")}" title="${tr("为这一天新建任务","Add a task for this day")}">＋</button></div>`+
+            `<div class="agenda-items">${rows.slice(page*perPage,(page+1)*perPage).map((e,i)=>scheduleRow(e,clock,page*perPage+i)).join("")||`<p class="sub">${tr("当天没有日程或截止事项","No events or deadlines")}</p>`}</div>`+pager("page",page,pages);
     }
     function calendarNavigation(mode,start) {
         const count=mode==="week"?7:1, last=shift(start,count-1)||"9999-12-31";
-        const full=key=>Number(key.slice(0,4))+"年"+niceDay(key);
-        const title=mode==="week"?full(start)+" – "+(last.slice(0,4)===start.slice(0,4)?niceDay(last):full(last)):full(selected);
-        return `<div class="monthbar">${periodHeading(title)}<button data-period="-1" aria-label="上一${mode==="week"?"周":"天"}" ${shift(selected,-count)?"":"disabled"}>‹</button><button data-period="1" aria-label="下一${mode==="week"?"周":"天"}" ${shift(selected,count)?"":"disabled"}>›</button>${button("calendarToday","今天")}</div>`;
+        const full=key=>L.date(key,true);
+        const sameYear=start.slice(0,4)===last.slice(0,4);
+        const title=mode==="week" ? (sameYear&&L.en?niceDay(start):full(start))+" – "+(sameYear&&!L.en?niceDay(last):full(last)) : full(selected);
+        return `<div class="monthbar">${periodHeading(title)}<button data-period="-1" aria-label="${mode==="week"?tr("上一周","Previous week"):tr("上一天","Previous day")}" ${shift(selected,-count)?"":"disabled"}>‹</button><button data-period="1" aria-label="${mode==="week"?tr("下一周","Next week"):tr("下一天","Next day")}" ${shift(selected,count)?"":"disabled"}>›</button>${button("calendarToday",tr("今天","Today"))}</div>`;
     }
     function periodHeading(title) {
-        return `<h2><button type="button" data-action="jumpDate" title="跳转到日期" aria-label="${title}，跳转到日期" aria-haspopup="dialog" aria-controls="date-jump">${title}<span aria-hidden="true"></span></button></h2>`;
+        return `<h2><button type="button" data-action="jumpDate" title="${tr("跳转到日期","Jump to date")}" aria-label="${title}${tr("，跳转到日期",", jump to date")}" aria-haspopup="dialog" aria-controls="date-jump">${title}<span aria-hidden="true"></span></button></h2>`;
     }
     function positionDateJump() {
         const pop=$("#date-jump"), button=$('[data-action="jumpDate"]');
@@ -224,12 +228,12 @@
     }
     function timeChip(item,key) {
         const {entry,index}=item, {obj,type}=entry;
-        const kind=type==="event"?"日程":type==="list"?"清单截止":"任务截止";
-        const when=type==="event"?eventTime(obj):M.timed(obj)?obj.due.slice(11,16):"全天";
-        const label=`${obj.title} · ${when} · ${kind}${obj.location?" · "+obj.location:""}`;
+        const kind=type==="event"?tr("日程","Event"):type==="list"?tr("清单截止","List due"):tr("任务截止","Task due");
+        const when=type==="event"?eventTime(obj):M.timed(obj)?obj.due.slice(11,16):tr("全天","All day");
+        const label=`${displayName(entry)} · ${when} · ${kind}${obj.location?" · "+obj.location:""}`;
         const action=type==="event"?`data-agenda-date="${key}" data-agenda-index="${index}"`:`data-edit="${type}" data-id="${esc(obj.id)}"`;
         return `<button type="button" class="time-chip ${type}${obj.done?" finished":""}" ${action} title="${esc(label)}" aria-label="${esc(label)}" style="--dot:${color(entry.list?.color)}">`+
-            `<b>${esc(obj.title)}</b><small>${esc(when)}${type==="event"?"":" · "+kind}</small></button>`;
+            `<b>${esc(displayName(entry))}</b><small>${esc(when)}${type==="event"?"":" · "+kind}</small></button>`;
     }
     // A short deadline needs a readable hit target. Use its displayed span when
     // partitioning overlapping blocks so a nearby class cannot cover it.
@@ -249,8 +253,8 @@
         function flush() {
             if(!group.length)return;
             if(crowded) {
-                const firstItem=group[0], label=group.length+" 项安排";
-                blocks.push(`<button type="button" class="time-chip grouped" data-agenda-date="${column.key}" data-agenda-index="${firstItem.index}" title="查看${label}" style="${rectangle(firstItem.top,groupEnd,0,1)}"><b>${label}</b><small>查看详情</small></button>`);
+                const firstItem=group[0], label=tr(group.length+" 项安排",plural(group.length,"item"));
+                blocks.push(`<button type="button" class="time-chip grouped" data-agenda-date="${column.key}" data-agenda-index="${firstItem.index}" title="${tr("查看","View ")}${label}" style="${rectangle(firstItem.top,groupEnd,0,1)}"><b>${label}</b><small>${tr("查看详情","View details")}</small></button>`);
             } else {
                 for(const item of group) {
                     const box=rectangle(item.top,item.bottom,item.lane,laneEnds.length);
@@ -297,26 +301,26 @@
             first=Math.min(first,hour);
             last=Math.max(last,hour+1);
             nowPosition=`--now:${(hour-first+minute/60)/(last-first)*100}%`;
-            nowLabel=`<time class="now-label" datetime="${time}" aria-label="当前时间 ${time}">${time}</time>`;
+            nowLabel=`<time class="now-label" datetime="${time}" aria-label="${tr("当前时间","Current time")} ${time}">${time}</time>`;
         }
         const headers=columns.map(({key})=>{
-            const weekday="日一二三四五六"[new Date(key+"T12:00:00").getDay()];
+            const dayName=weekday(weekIndex(key),"short");
             const due=data.deadlineDays.has(key);
-            return `<button type="button" class="week-day${due?" has-deadline":""}" data-date="${key}" aria-pressed="${key===selected}" ${key===today?'aria-current="date"':""} aria-label="${key}，周${weekday}${due?"，有待办截止":""}"><b>周${weekday}</b><small>${niceDay(key)}</small></button>`;
+            return `<button type="button" class="week-day${due?" has-deadline":""}" data-date="${key}" aria-pressed="${key===selected}" ${key===today?'aria-current="date"':""} aria-label="${key}${tr("，",", ")}${dayName}${due?tr("，有待办截止",", due items"):""}"><b>${dayName}</b><small>${niceDay(key)}</small></button>`;
         }).join("");
         const allDay=columns.map(({key,allDay})=>{
             const cut=3, extra=allDay.length-cut;
-            const more=extra>0?`<button type="button" class="all-more" data-agenda-date="${key}" data-agenda-index="${allDay[cut].index}">+${extra} 项</button>`:"";
+            const more=extra>0?`<button type="button" class="all-more" data-agenda-date="${key}" data-agenda-index="${allDay[cut].index}">+${extra}${tr(" 项"," more")}</button>`:"";
             return `<div class="all-cell">${allDay.slice(0,cut).map(item=>timeChip(item,key)).join("")}${more}</div>`;
         }).join("");
         let hours="";
         for(let hour=first;hour<last;hour++)hours+=`<span>${String(hour).padStart(2,"0")}:00</span>`;
         const tracks=columns.map(col=>{
             const marker=col.key===today?'<i class="now-rule" aria-hidden="true"></i>':"";
-            return `<div class="time-track" data-column="${col.key}" data-first="${first}" data-hours="${last-first}" title="双击空白处，在这个时段新建任务">${marker}${timedBlocks(col,first*60,last*60,week?2:5)}</div>`;
+            return `<div class="time-track" data-column="${col.key}" data-first="${first}" data-hours="${last-first}" title="${tr("双击空白处，在这个时段新建任务","Double-click an empty time slot to add a task")}">${marker}${timedBlocks(col,first*60,last*60,week?2:5)}</div>`;
         }).join("");
-        return `<div class="time-grid-scroll ${week?"week-days":""}" data-range="${mode}-${columns[0].key}" role="region" aria-label="${week?"周":"日"}时间表" tabindex="0"><div class="time-grid mode-${mode}" style="--days:${columns.length};--hours:${last-first}">`+
-            `<div class="time-head"><span class="time-label">时间</span>${headers}</div><div class="all-row"><span class="time-label">全天</span>${allDay}</div>`+
+        return `<div class="time-grid-scroll ${week?"week-days":""}" data-range="${mode}-${columns[0].key}" role="region" aria-label="${week?tr("周时间表","Week schedule"):tr("日时间表","Day schedule")}" tabindex="0"><div class="time-grid mode-${mode}" style="--days:${columns.length};--hours:${last-first}">`+
+            `<div class="time-head"><span class="time-label">${tr("时间","Time")}</span>${headers}</div><div class="all-row"><span class="time-label">${tr("全天","All day")}</span>${allDay}</div>`+
             `<div class="time-body" style="${nowPosition}"><div class="hour-axis">${hours}${nowLabel}</div>${tracks}</div></div></div>`;
     }
     // Hide just the hour text covered by the moving label as the grid stretches.
@@ -343,11 +347,11 @@
     }
     function calendar(clock) {
         const mode=state.options.calendarView||"month", start=startOfWeek(selected);
-        const modes=[["month","月"],["week","周"],["day","日"]].map(([id,label])=>
+        const modes=[["month",tr("月","Month")],["week",tr("周","Week")],["day",tr("日","Day")]].map(([id,label])=>
             `<button data-calendar-view="${id}" aria-pressed="${id===mode}">${label}</button>`).join("");
-        const heading=`<div class="calendar-top"><div class="heading"><h1>日历</h1><div class="calendar-actions">${button("importSchedule","导入课表","accent-action")}${button("scheduleSources","日程来源")}</div></div><div class="calendar-modes" role="group" aria-label="日历视图">${modes}</div></div>`;
+        const heading=`<div class="calendar-top"><div class="heading"><h1>${tr("日历","Calendar")}</h1><div class="calendar-actions">${button("importSchedule",tr("导入课表","Import"),"accent-action")}${button("scheduleSources",tr("日程来源","Sources"))}</div></div><div class="calendar-modes" role="group" aria-label="${tr("日历视图","Calendar view")}">${modes}</div></div>`;
         const main=mode==="month"?grid():calendarNavigation(mode,start)+timeGrid(mode,start,clock);
-        const side=(mode==="day"?`<h2>选择日期</h2>${grid(true)}`:"")+`<div class="agenda-heading"><h2>当日安排</h2>${button("backToCalendar","返回日历","back-calendar")}</div>${agenda(clock)}`;
+        const side=(mode==="day"?`<h2>${tr("选择日期","Pick a date")}</h2>${grid(true)}`:"")+`<div class="agenda-heading"><h2>${tr("当日安排","Agenda")}</h2>${button("backToCalendar",tr("返回日历","Back to calendar"),"back-calendar")}</div>${agenda(clock)}`;
         queueMicrotask(()=>CKSchedules.refreshStale());
         const warning=CKSchedules.warning();
         return `<div class="pane calendar-pane">${heading}${warning?`<p class="setting-note danger" role="status">${esc(warning)}</p>`:""}${main}</div><aside class="rail">${side}</aside>`;
@@ -358,8 +362,8 @@
         const percent=total ? Math.round(100*done/total) : 0;
         return `<section class="progress-card" aria-labelledby="today-progress">
             <div class="progress-copy">
-              <h2 id="today-progress">今日进度</h2>
-              <div class="progress-count" style="--digits:${String(total).length}"><strong>${done}</strong><span>/</span><b>${total}</b><small>项完成</small></div>
+              <h2 id="today-progress">${tr("今日进度","Today's progress")}</h2>
+              <div class="progress-count" style="--digits:${String(total).length}"><strong>${done}</strong><span>/</span><b>${total}</b><small>${tr("项完成","done")}</small></div>
               <div class="progress-meter"><progress aria-labelledby="today-progress" value="${done}" max="${Math.max(total,1)}"></progress><b>${percent}%</b></div>
             </div>
             <img class="progress-art" src="today-notebook.svg" width="260" height="155" alt="">
@@ -367,15 +371,18 @@
     }
     function taskPage(clock,query) {
         const q=query.toLocaleLowerCase(),today=clock.slice(0,10);
-        const matches = q ? data.entries.filter(e=>[e.obj.title,e.list?.title,e.obj.notes,e.obj.tags].some(v=>v && v.toLocaleLowerCase().includes(q))) :
+        const matches = q ? data.entries.filter(e=>[e.obj.title,listName(e.list),e.obj.notes,e.obj.tags].some(v=>v && v.toLocaleLowerCase().includes(q))) :
             data.entries.filter(e=>eligible(e,view,clock));
         sortRows(matches,sort);
+        const groupLabels={list:tr("清单","Lists"),tasks:tr("待办任务","Tasks"),done:tr("已完成","Completed"),
+            overdue:tr("已逾期","Overdue"),due:tr("今天截止","Due today"),open:tr("待完成","Open")};
         function group(e) {
-            if(q) return e.type==="list"?"清单":e.obj.done?"已完成":"待办任务";
-            if(view==="today")return e.obj.done?"已完成":late(e.obj,clock)?"已逾期":"今天截止";
-            return e.obj.done?"已完成":"待完成";
+            if(q) return e.type==="list"?"list":e.obj.done?"done":"tasks";
+            if(e.obj.done)return "done";
+            if(view==="today")return late(e.obj,clock)?"overdue":"due";
+            return "open";
         }
-        const names=q?["清单","待办任务","已完成"]:view==="today"?["已逾期","今天截止","已完成"]:["待完成","已完成"];
+        const names=q?["list","tasks","done"]:view==="today"?["overdue","due","done"]:["open","done"];
         const groups=names.map(name=>({name,rows:[]}));
         const byName=new Map(groups.map(g=>[g.name,g]));
         for(const e of matches)byName.get(group(e)).rows.push(e);
@@ -385,14 +392,15 @@
         for(const g of groups) {
             if(skip>=g.rows.length){skip-=g.rows.length;continue;}
             const segment=g.rows.slice(skip,skip+remaining);skip=0;remaining-=segment.length;
-            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${g.name}<span>${g.rows.length}</span></h3><div class="task-rows">${segment.map(e=>taskRow(e,clock)).join("")}</div></section>`;
+            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${groupLabels[g.name]}<span>${g.rows.length}</span></h3><div class="task-rows">${segment.map(e=>taskRow(e,clock)).join("")}</div></section>`;
             if(!remaining)break;
         }
-        const list=data.lists.get(listId), title = q?"搜索结果":view==="list"?list?.title:titles[view];
+        const list=data.lists.get(listId), title = q?tr("搜索结果","Search results"):view==="list"?listName(list):titles()[view];
         const todayPage=view==="today" && !q;
-        const sub=q?`${matches.length} 项匹配`:todayPage?
-            `${today.slice(0,4)}年${niceDay(today)} · 星期${"日一二三四五六"[new Date(today+"T12:00:00").getDay()]}`:
-            view==="list" && list?.due?`清单截止 · ${dueLabel(list,clock)}`:`${matches.length} 项${view==="all"?"任务":"事项"}`;
+        const sub=q?tr(`${matches.length} 项匹配`,plural(matches.length,"result")):todayPage?
+            `${L.date(today,true)} · ${weekday(weekIndex(today))}`:
+            view==="list" && list?.due?`${tr("清单截止","List due")} · ${dueLabel(list,clock)}`:
+            tr(`${matches.length} 项${view==="all"?"任务":"事项"}`,plural(matches.length,view==="all"?"task":"item"));
         const progress=todayPage?todayProgress(today):"";
         if(!data.preview || data.preview.day!==today || (data.preview.until && clock>=data.preview.until) || clock<data.preview.clock){
             const upcoming=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
@@ -400,15 +408,15 @@
             data.preview={clock,day:today,until:upcoming.find(e=>M.timed(e.obj))?.obj.due,rows:upcoming.slice(0,5)};
         }
         const next=data.preview.rows;
-        const sortSelect=`<select id="sort" aria-label="任务排序">${Object.entries(sortNames).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>按${n}</option>`).join("")}</select>`;
+        const sortSelect=`<select id="sort" aria-label="${tr("任务排序","Sort tasks")}">${Object.entries(sortNames()).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>${tr("按","By ")}${n}</option>`).join("")}</select>`;
         return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
-            (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">编辑清单</button>`:"")+`</div>${progress}`+
-            `<div class="section-heading"><h2>${q?"匹配事项":todayPage?"任务安排":"任务"}</h2>${sortSelect}</div>`+
-            (body||`<div class="empty">${q?"没有找到匹配的事项":"这里暂时没有任务"}${button(q?"clear":"newTask",q?"清除搜索":"新建任务","linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
-            `<aside class="rail task-rail"><h2>日历速览</h2>${grid(true)}<section class="aside-sect"><h2>即将截止</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||'<p class="sub">暂无即将截止的事项</p>'}</section></aside>`;
+            (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">${tr("编辑清单","Edit List")}</button>`:"")+`</div>${progress}`+
+            `<div class="section-heading"><h2>${q?tr("匹配事项","Results"):todayPage?tr("任务安排","Tasks"):tr("任务","Tasks")}</h2>${sortSelect}</div>`+
+            (body||`<div class="empty">${q?tr("没有找到匹配的事项","No matching tasks or lists"):tr("这里暂时没有任务","No tasks here yet")}${button(q?"clear":"newTask",q?tr("清除搜索","Clear search"):tr("新建任务","New Task"),"linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
+            `<aside class="rail task-rail"><h2>${tr("日历速览","At a glance")}</h2>${grid(true)}<section class="aside-sect"><h2>${tr("即将截止","Due soon")}</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||`<p class="sub">${tr("暂无即将截止的事项","No upcoming deadlines")}</p>`}</section></aside>`;
     }
-    function render() {
-        if(!state || $("#sheet").open || $("#date-jump").open)return;
+    function render(languageChanged=false) {
+        if(!state || ($("#sheet").open && languageChanged!==true) || $("#date-jump").open)return;
         const c=nowISO();
         const q=$("#query").value.trim();
         if(view==="list"&&!data.lists.has(listId)){view="all";listId="";}
@@ -619,12 +627,18 @@
         });
         H.onState(s=>{
             const old=state;state=s;data=index();
+            const languageChanged=L.apply();
+            if(languageChanged && old) {
+                $(".toast").hidden=true;
+                window.CKSchedules.languageChanged();
+            }
             window.CKSchedules.drawSources();
             if(!old){view=s.options.startView;sort=s.options.taskSort;}
             if(!sort||old?.options.taskSort!==s.options.taskSort)sort=s.options.taskSort;
             document.documentElement.style.fontSize=(16*s.options.fontScalePercent/100)+"px";
             document.body.classList.toggle("compact",s.options.compactRows);
-            if(!$("#sheet").open)render();else window.CKEditors?.syncSettings();
+            if(!$("#sheet").open || languageChanged)render(languageChanged);
+            window.CKEditors?.syncSettings();
             if(pendingAction){const [n,p]=pendingAction;pendingAction=null;action(n,p);}
         });
         let previousDay=dayKey();

@@ -214,61 +214,62 @@ namespace Dayfold
 
         public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete)
         {
-            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑任务" : "新建任务", existing ? "保存更改" : "创建任务", 795, state.Options.FontScalePercent);
-            TextBox title = Input(draft.Title, "任务名称");
+            EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑任务", "Edit Task") : UiLang.Pick("新建任务", "New Task"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建任务", "Create Task"), 795, state.Options.FontScalePercent);
+            TextBox title = Input(draft.Title, UiLang.Pick("任务名称", "Task name"));
             title.Height = 42;
             title.FontSize = 17;
             title.FontWeight = FontWeights.SemiBold;
-            dialog.Field("任务名称", title);
+            dialog.Field(UiLang.Pick("任务名称", "Task name"), title);
 
             List<TodoList> lists = state.Lists.ToList();
-            ComboBox category = Choices(lists.Select(x => x.Title), lists.FindIndex(x => x.Id == draft.ListId), "所属清单");
+            ComboBox category = Choices(lists.Select(UiLang.ListName), lists.FindIndex(x => x.Id == draft.ListId), UiLang.Pick("所属清单", "List"));
             if (category.SelectedIndex < 0 && lists.Count > 0)
                 category.SelectedIndex = Math.Max(0, lists.FindIndex(x => x.Id == "inbox"));
-            ComboBox priority = Choices(new[] { "普通", "重要", "紧急" }, Math.Max(0, Math.Min(2, draft.Priority)), "重要程度");
-            dialog.Pair("所属清单", category, "重要程度", priority);
+            ComboBox priority = Choices(new[] { UiLang.Pick("普通", "Normal"), UiLang.Pick("重要", "Important"), UiLang.Pick("紧急", "Urgent") }, Math.Max(0, Math.Min(2, draft.Priority)), UiLang.Pick("重要程度", "Priority"));
+            dialog.Pair(UiLang.Pick("所属清单", "List"), category, UiLang.Pick("重要程度", "Priority"), priority);
 
             DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
-            dialog.Field("截止日期与时间", due.Panel);
+            dialog.Field(UiLang.Pick("截止日期与时间", "Due date and time"), due.Panel);
             RecurrenceField repeat = new RecurrenceField(draft, due, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             List<int> reminderValues = AppOptions.ReminderChoices.ToList();
             if (draft.ReminderMinutes >= 0 && !reminderValues.Contains(draft.ReminderMinutes))
                 reminderValues.Add(draft.ReminderMinutes);
             ComboBox reminder = Choices(reminderValues.Select(ReminderLabel),
-                Math.Max(0, reminderValues.IndexOf(draft.ReminderMinutes)), "提醒");
+                Math.Max(0, reminderValues.IndexOf(draft.ReminderMinutes)), UiLang.Pick("提醒", "Reminder"));
             var options = state.Options;
-            reminder.ToolTip = "全天任务以当天 " + options.AllDayReminderHour.ToString("00", CultureInfo.InvariantCulture) + ":00 计算提醒时间";
+            string hour = options.AllDayReminderHour.ToString("00", CultureInfo.InvariantCulture) + ":00";
+            reminder.ToolTip = UiLang.Pick("全天任务以当天 " + hour + " 计算提醒时间", "All-day reminders are based on " + hour + " on the due date.");
             if (!existing && !draft.Due.HasValue && draft.ReminderMinutes < 0 && options.DefaultReminder >= 0)
                 ApplyReminderOnDate(due, reminder, reminderValues.IndexOf(options.DefaultReminder));
-            dialog.Pair("重复周期", repeat.Frequency, "提醒", reminder);
+            dialog.Pair(UiLang.Pick("重复周期", "Repeat"), repeat.Frequency, UiLang.Pick("提醒", "Reminder"), reminder);
             dialog.Details(repeat.Panel);
 
             StepEditor steps = new StepEditor(draft.Steps);
-            dialog.Field("子步骤", steps.Panel);
+            dialog.Field(UiLang.Pick("子步骤", "Steps"), steps.Panel);
 
-            TextBox notes = Input(draft.Notes, "备注");
+            TextBox notes = Input(draft.Notes, UiLang.Pick("备注", "Notes"));
             notes.AcceptsReturn = true;
             notes.TextWrapping = TextWrapping.Wrap;
             notes.Height = 68;
             notes.VerticalContentAlignment = VerticalAlignment.Top;
             notes.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            dialog.Field("备注", notes);
-            TextBox tags = Input(draft.Tags, "标签");
-            dialog.Field("标签", tags);
+            dialog.Field(UiLang.Pick("备注", "Notes"), notes);
+            TextBox tags = Input(draft.Tags, UiLang.Pick("标签", "Tags"));
+            dialog.Field(UiLang.Pick("标签", "Tags"), tags);
 
             dialog.OnSave = delegate
             {
                 if (String.IsNullOrWhiteSpace(title.Text))
-                    return dialog.Fail("请输入任务名称。", title);
+                    return dialog.Fail(UiLang.Pick("请输入任务名称。", "Enter a task name."), title);
                 if (category.SelectedIndex < 0)
-                    return dialog.Fail("请选择任务所属的清单。", category);
-                if (priority.SelectedIndex < 0) return dialog.Fail("请选择重要程度。", priority);
-                if (reminder.SelectedIndex < 0) return dialog.Fail("请选择提醒时间。", reminder);
+                    return dialog.Fail(UiLang.Pick("请选择任务所属的清单。", "Choose a list for this task."), category);
+                if (priority.SelectedIndex < 0) return dialog.Fail(UiLang.Pick("请选择重要程度。", "Choose a priority."), priority);
+                if (reminder.SelectedIndex < 0) return dialog.Fail(UiLang.Pick("请选择提醒时间。", "Choose a reminder time."), reminder);
                 DateTime? deadline;
                 if (!due.Read(dialog, out deadline)) return false;
                 int lead = reminderValues[reminder.SelectedIndex];
                 if (!deadline.HasValue && (repeat.Frequency.SelectedIndex > 0 || lead >= 0))
-                    return dialog.Fail("请先填写截止日期，以便安排重复任务或提醒。", due.DateBox);
+                    return dialog.Fail(UiLang.Pick("请先填写截止日期，以便安排重复任务或提醒。", "Set a due date before adding a repeat or reminder."), due.DateBox);
 
                 if (!repeat.Read(draft, deadline, dialog)) return false;
                 draft.Title = title.Text.Trim();
@@ -285,26 +286,30 @@ namespace Dayfold
             if (existing)
             {
                 int count = draft.Steps == null ? 0 : draft.Steps.Count;
-                string impact = count == 0 ? "这项任务将从待办列表中删除。" :
-                    "任务及其 " + count + " 个子步骤会一并删除。";
-                dialog.EnableDelete("删除任务", draft.Title, impact);
+                string impact = count == 0 ? UiLang.Pick("这项任务将从待办列表中删除。", "This task will be removed from your list.") :
+                    UiLang.Pick("任务及其 " + count + " 个子步骤会一并删除。",
+                        "This task and " + UiLang.Count(count, "step", "steps") + " will be deleted.");
+                dialog.EnableDelete(UiLang.Pick("删除任务", "Delete Task"), draft.Title, impact);
             }
             return dialog.Open(title, out delete);
         }
 
         public static bool List(Window owner, AppState state, TodoList draft, bool existing, out bool delete)
         {
-            EditorDialog dialog = new EditorDialog(owner, existing ? "编辑清单" : "新建清单", existing ? "保存更改" : "创建清单", 458, state.Options.FontScalePercent);
-            TextBox title = Input(draft.Title, "清单名称");
+            EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑清单", "Edit List") : UiLang.Pick("新建清单", "New List"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建清单", "Create List"), 458, state.Options.FontScalePercent);
+            string displayName = UiLang.ListName(draft);
+            TextBox title = Input(displayName, UiLang.Pick("清单名称", "List name"));
             title.Height = 42;
             title.FontSize = 17;
             title.FontWeight = FontWeights.SemiBold;
-            dialog.Field("清单名称", title);
+            dialog.Field(UiLang.Pick("清单名称", "List name"), title);
             DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
-            dialog.Field("清单截止日期与时间", due.Panel);
+            dialog.Field(UiLang.Pick("清单截止日期与时间", "List due date and time"), due.Panel);
 
             string[] colors = { Brand.Accent, "#D75239", "#B48726", "#64834E", "#408274", "#507DA6", "#7365A2", "#AA6689", "#727C77" };
-            string[] colorLabels = { "鸢尾紫", "朱红", "金黄", "草绿", "青绿", "湖蓝", "紫罗兰", "蔷薇", "石灰" };
+            string[] colorLabels = UiLang.En
+                ? new[] { "Iris", "Vermilion", "Gold", "Green", "Teal", "Blue", "Violet", "Rose", "Gray" }
+                : new[] { "鸢尾紫", "朱红", "金黄", "草绿", "青绿", "湖蓝", "紫罗兰", "蔷薇", "石灰" };
             string selected = ValidColor(draft.Color) ? draft.Color : colors[0];
             WrapPanel palette = new WrapPanel();
             List<string> available = colors.ToList();
@@ -314,7 +319,7 @@ namespace Dayfold
             {
                 string value = color;
                 int index = Array.IndexOf(colors, color);
-                string label = index < 0 ? "当前颜色" : colorLabels[index];
+                string label = index < 0 ? UiLang.Pick("当前颜色", "Current color") : colorLabels[index];
                 RadioButton swatch = new RadioButton
                 {
                     Width = 37, Height = 36, Margin = new Thickness(0, 0, 5, 4),
@@ -326,13 +331,14 @@ namespace Dayfold
                 swatch.IsChecked = String.Equals(value, selected, StringComparison.OrdinalIgnoreCase);
                 palette.Children.Add(swatch);
             }
-            dialog.Field("清单颜色", palette);
+            dialog.Field(UiLang.Pick("清单颜色", "List color"), palette);
             dialog.OnSave = delegate
             {
-                if (String.IsNullOrWhiteSpace(title.Text)) return dialog.Fail("请输入清单名称。", title);
+                if (String.IsNullOrWhiteSpace(title.Text)) return dialog.Fail(UiLang.Pick("请输入清单名称。", "Enter a list name."), title);
                 DateTime? deadline;
                 if (!due.Read(dialog, out deadline)) return false;
-                draft.Title = title.Text.Trim();
+                // Editing a built-in list's color or deadline must not rename it.
+                if (title.Text.Trim() != displayName) draft.Title = title.Text.Trim();
                 draft.Color = selected;
                 draft.Due = deadline;
                 draft.HasDueTime = due.HasTime;
@@ -341,19 +347,27 @@ namespace Dayfold
             if (existing && draft.Id != "inbox")
             {
                 TodoList inbox = state.Lists.FirstOrDefault(x => x.Id == "inbox");
-                string inboxName = inbox == null ? "收集箱" : inbox.Title;
+                string inboxName = inbox == null ? UiLang.Pick("收集箱", "Inbox") : UiLang.ListName(inbox);
                 int count = state.Tasks.Count(x => x.ListId == draft.Id);
-                string impact = count > 0 ? "清单中的 " + count + " 个任务会移入「" + inboxName + "」。" :
-                    "这是一个空清单，删除后会从「我的清单」移除。";
-                dialog.EnableDelete("删除清单", draft.Title, impact);
+                string impact = count > 0 ?
+                    UiLang.Pick("清单中的 " + count + " 个任务会移入「" + inboxName + "」。",
+                        UiLang.Count(count, "task", "tasks") + " will move to “" + inboxName + "”.") :
+                    UiLang.Pick("这是一个空清单，删除后会从「我的清单」移除。", "This empty list will be removed from My Lists.");
+                dialog.EnableDelete(UiLang.Pick("删除清单", "Delete List"), displayName, impact);
             }
             return dialog.Open(title, out delete);
         }
 
         private static string ReminderLabel(int value)
         {
-            if (value < 0) return "不提醒";
-            if (value == 0) return "截止时";
+            if (value < 0) return UiLang.Pick("不提醒", "None");
+            if (value == 0) return UiLang.Pick("截止时", "At due time");
+            if (UiLang.En)
+            {
+                if (value % 1440 == 0) return UiLang.Count(value / 1440, "day", "days") + " before";
+                if (value % 60 == 0) return UiLang.Count(value / 60, "hour", "hours") + " before";
+                return value + " min before";
+            }
             if (value % 1440 == 0) return "提前 " + value / 1440 + " 天";
             if (value % 60 == 0) return "提前 " + value / 60 + " 小时";
             return "提前 " + value + " 分钟";
@@ -477,7 +491,7 @@ namespace Dayfold
                     WindowStartupLocation = useOwner ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                     ShowInTaskbar = !useOwner, ResizeMode = ResizeMode.CanResize, Background = Paper, Foreground = Ink,
                     FontFamily = Brand.Font, FontSize = 13,
-                    Language = XmlLanguage.GetLanguage("zh-CN"), UseLayoutRounding = true
+                    Language = XmlLanguage.GetLanguage(UiLang.Culture.Name), UseLayoutRounding = true
                 };
                 TextOptions.SetTextFormattingMode(Window, TextFormattingMode.Display);
                 if (useOwner) Window.Owner = owner;
@@ -488,7 +502,7 @@ namespace Dayfold
                 TextScale.Apply(layers, fontScalePercent);
                 layers.Children.Add(form);
                 Window.Content = layers;
-                Border head = DialogTheme.Header(heading, heading.EndsWith("任务") ? "\uE70F" : "\uE8FD");
+                Border head = DialogTheme.Header(heading, heading.EndsWith(UiLang.Pick("任务", "Task"), StringComparison.Ordinal) ? "\uE70F" : "\uE8FD");
                 DockPanel.SetDock(head, Dock.Top);
                 form.Children.Add(head);
 
@@ -508,11 +522,14 @@ namespace Dayfold
                 save.Click += delegate { Save(); };
                 Grid.SetColumn(save, 2);
                 actions.Children.Add(save);
-                cancel = Action("取消", Brushes.White, Ink);
+                cancel = Action(UiLang.Pick("取消", "Cancel"), Brushes.White, Ink);
                 cancel.Margin = new Thickness(0, 0, 8, 0);
                 cancel.Click += delegate { Window.DialogResult = false; };
                 Grid.SetColumn(cancel, 1);
                 actions.Children.Add(cancel);
+                if (UiLang.En) actions.SizeChanged += delegate {
+                    save.Content = actions.ActualWidth < 215 ? "Save" : submit;
+                };
                 Border foot = new Border { Child = footContent, Background = Tint, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
                 form.Children.Add(foot);
@@ -545,7 +562,7 @@ namespace Dayfold
                 remove.Padding = new Thickness(2, 5, 7, 5);
                 remove.HorizontalAlignment = HorizontalAlignment.Left;
                 actions.SizeChanged += delegate {
-                    bool stack = actions.ActualWidth < 242;
+                    bool stack = actions.ActualWidth < (UiLang.En ? 325 : 242);
                     Grid.SetRow(save, stack ? 1 : 0); Grid.SetRow(cancel, stack ? 1 : 0);
                     Grid.SetColumnSpan(remove, stack ? 3 : 1);
                 };
@@ -620,7 +637,7 @@ namespace Dayfold
                 Grid.SetColumn(other, 2);
                 row.Children.Add(other);
                 row.SizeChanged += delegate {
-                    bool stack = row.ActualWidth < 285;
+                    bool stack = row.ActualWidth < (UiLang.En ? 330 : 285);
                     Grid.SetColumnSpan(primary, stack ? 3 : 1);
                     Grid.SetRow(other, stack ? 1 : 0); Grid.SetColumn(other, stack ? 0 : 2); Grid.SetColumnSpan(other, stack ? 3 : 1);
                 };
@@ -642,18 +659,18 @@ namespace Dayfold
             private const int PageSize = 12;
             internal readonly StackPanel Panel = new StackPanel();
             private readonly StackPanel rows = new StackPanel();
-            private readonly Button add = Action("＋ 添加子步骤", Tint, Ink);
+            private readonly Button add = Action(UiLang.Pick("＋ 添加子步骤", "＋ Add Step"), Tint, Ink);
             private readonly List<TodoStep> steps;
             private readonly DockPanel pager = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             private readonly TextBlock position = new TextBlock { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Muted };
-            private readonly Button previous = Action("上一页", Tint, Ink), next = Action("下一页", Tint, Ink);
+            private readonly Button previous = Action(UiLang.Pick("上一页", "Prev"), Tint, Ink), next = Action(UiLang.Pick("下一页", "Next"), Tint, Ink);
             private readonly List<TextBox> visible = new List<TextBox>();
             private int page;
 
             internal StepEditor(IEnumerable<TodoStep> source)
             {
                 steps = source == null ? new List<TodoStep>() : source.Select(s => s.Copy()).ToList();
-                AutomationProperties.SetName(previous, "子步骤上一页"); AutomationProperties.SetName(next, "子步骤下一页");
+                AutomationProperties.SetName(previous, UiLang.Pick("子步骤上一页", "Previous page of steps")); AutomationProperties.SetName(next, UiLang.Pick("子步骤下一页", "Next page of steps"));
                 DockPanel.SetDock(previous, Dock.Left); DockPanel.SetDock(next, Dock.Right);
                 pager.Children.Add(previous); pager.Children.Add(next); pager.Children.Add(position);
                 Panel.Children.Add(pager); Panel.Children.Add(rows);
@@ -700,15 +717,15 @@ namespace Dayfold
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(41) });
                 var check = new CheckBox { VerticalAlignment = VerticalAlignment.Center, IsChecked = step.Done, Style = DialogTheme.Style("StepCheck") };
-                AutomationProperties.SetName(check, "子步骤已完成");
+                AutomationProperties.SetName(check, UiLang.Pick("子步骤已完成", "Step completed"));
                 check.Checked += delegate { step.Done = true; }; check.Unchecked += delegate { step.Done = false; };
                 row.Children.Add(check);
-                TextBox name = Input(step.Title, "子步骤名称");
+                TextBox name = Input(step.Title, UiLang.Pick("子步骤名称", "Step name"));
                 name.TextChanged += delegate { step.Title = name.Text; };
                 visible.Add(name); Grid.SetColumn(name, 1); row.Children.Add(name);
                 Button remove = Action("×", Brushes.Transparent, Muted);
-                remove.ToolTip = "移除此步骤"; remove.FontSize = 19;
-                AutomationProperties.SetName(remove, "移除此步骤");
+                remove.ToolTip = UiLang.Pick("移除此步骤", "Remove step"); remove.FontSize = 19;
+                AutomationProperties.SetName(remove, UiLang.Pick("移除此步骤", "Remove step"));
                 Grid.SetColumn(remove, 2); row.Children.Add(remove); rows.Children.Add(row);
                 remove.Click += delegate {
                     steps.RemoveAt(index);

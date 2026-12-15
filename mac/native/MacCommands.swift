@@ -12,6 +12,11 @@ extension MacHost {
         return item
     }
 
+    var widgetMenuTitle: String {
+        card.requestedVisible ? language("隐藏桌面小组件", "Hide Desktop Widget") :
+            language("显示桌面小组件", "Show Desktop Widget")
+    }
+
     func installMenus() {
         let bar = NSMenu()
         func submenu(_ title: String) -> NSMenu {
@@ -22,50 +27,52 @@ extension MacHost {
             return menu
         }
         let appMenu = submenu("CKYTODO")
-        appMenu.addItem(menuItem("关于 CKYTODO", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
-        appMenu.addItem(menuItem("设置…", #selector(openSettings), ",", target: self))
+        appMenu.addItem(menuItem(language("关于 CKYTODO", "About CKYTODO"), #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        appMenu.addItem(menuItem(language("设置…", "Settings…"), #selector(openSettings), ",", target: self))
         appMenu.addItem(.separator())
-        appMenu.addItem(menuItem("隐藏 CKYTODO", #selector(NSApplication.hide(_:)), "h"))
-        appMenu.addItem(menuItem("退出 CKYTODO", #selector(NSApplication.terminate(_:)), "q"))
-        let file = submenu("文件")
-        file.addItem(menuItem("新建任务", #selector(newTask), "n", target: self))
-        let list = menuItem("新建清单", #selector(newList), "n", target: self)
+        appMenu.addItem(menuItem(language("隐藏 CKYTODO", "Hide CKYTODO"), #selector(NSApplication.hide(_:)), "h"))
+        appMenu.addItem(menuItem(language("退出 CKYTODO", "Quit CKYTODO"), #selector(NSApplication.terminate(_:)), "q"))
+        let file = submenu(language("文件", "File"))
+        file.addItem(menuItem(language("新建任务", "New Task"), #selector(newTask), "n", target: self))
+        let list = menuItem(language("新建清单", "New List"), #selector(newList), "n", target: self)
         list.keyEquivalentModifierMask = [.command, .shift]
         file.addItem(list)
         file.addItem(.separator())
-        file.addItem(menuItem("导入或订阅日程…", #selector(openScheduleSources), target: self))
-        file.addItem(menuItem("导出备份…", #selector(exportFromMenu), target: self))
-        file.addItem(menuItem("恢复备份…", #selector(importFromMenu), target: self))
-        file.addItem(menuItem("关闭窗口", #selector(NSWindow.performClose(_:)), "w"))
-        let edit = submenu("编辑")
-        for (label, selector, key) in [("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"),
-                                      ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] {
+        file.addItem(menuItem(language("导入或订阅日程…", "Import or Subscribe to a Calendar…"), #selector(openScheduleSources), target: self))
+        file.addItem(menuItem(language("导出备份…", "Export Backup…"), #selector(exportFromMenu), target: self))
+        file.addItem(menuItem(language("恢复备份…", "Restore Backup…"), #selector(importFromMenu), target: self))
+        file.addItem(menuItem(language("关闭窗口", "Close Window"), #selector(NSWindow.performClose(_:)), "w"))
+        let edit = submenu(language("编辑", "Edit"))
+        for (label, selector, key) in [(language("撤销", "Undo"), "undo:", "z"), (language("重做", "Redo"), "redo:", "Z"), (language("剪切", "Cut"), "cut:", "x"),
+                                      (language("复制", "Copy"), "copy:", "c"), (language("粘贴", "Paste"), "paste:", "v"), (language("全选", "Select All"), "selectAll:", "a")] {
             edit.addItem(menuItem(label, Selector(selector), key))
         }
         edit.addItem(.separator())
-        edit.addItem(menuItem("搜索", #selector(focusSearch), "f", target: self))
-        let windowMenu = submenu("窗口")
-        windowMenu.addItem(menuItem("打开 CKYTODO", #selector(showMain), target: self))
-        windowMenu.addItem(menuItem("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"))
+        edit.addItem(menuItem(language("搜索", "Search"), #selector(focusSearch), "f", target: self))
+        let windowMenu = submenu(language("窗口", "Window"))
+        windowMenu.addItem(menuItem(language("打开 CKYTODO", "Open CKYTODO"), #selector(showMain), target: self))
+        windowMenu.addItem(menuItem(language("最小化", "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"))
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = bar
 
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: "CKYTODO 待办")
+        // Reuse the status item when switching languages so its position and identity stay stable.
+        let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "checklist", accessibilityDescription: language("CKYTODO 待办", "CKYTODO Tasks"))
         item.button?.toolTip = "CKYTODO"
         let menu = NSMenu()
-        menu.addItem(menuItem("打开 CKYTODO", #selector(showMain), target: self))
-        menu.addItem(menuItem("新建任务", #selector(newTask), target: self))
-        menu.addItem(menuItem("今日待办", #selector(openToday), target: self))
-        let toggle = menuItem("显示桌面小组件", #selector(toggleWidget), target: self)
+        menu.addItem(menuItem(language("打开 CKYTODO", "Open CKYTODO"), #selector(showMain), target: self))
+        menu.addItem(menuItem(language("新建任务", "New Task"), #selector(newTask), target: self))
+        menu.addItem(menuItem(language("今日待办", "Today"), #selector(openToday), target: self))
+        let toggle = menuItem(widgetMenuTitle, #selector(toggleWidget), target: self)
         menu.addItem(toggle)
         toggleItem = toggle
-        menu.addItem(menuItem("在当前屏幕找回小组件", #selector(recallWidget), target: self))
-        menu.addItem(menuItem("设置…", #selector(openSettings), target: self))
+        menu.addItem(menuItem(language("在当前屏幕找回小组件", "Move Widget to This Display"), #selector(recallWidget), target: self))
+        menu.addItem(menuItem(language("设置…", "Settings…"), #selector(openSettings), target: self))
         menu.addItem(.separator())
-        menu.addItem(menuItem("退出 CKYTODO", #selector(NSApplication.terminate(_:))))
+        menu.addItem(menuItem(language("退出 CKYTODO", "Quit CKYTODO"), #selector(NSApplication.terminate(_:))))
         item.menu = menu
         statusItem = item
+        card.localize(language)
     }
 
     @objc func openSettings() { showMain(); mainAction("settings") }
@@ -85,22 +92,22 @@ extension MacHost {
     @objc func exportFromMenu() {
         showMain()
         mainView.callAsyncJavaScript("await window.CKHost.command('exportBackup'); return true", arguments: [:], in: nil, in: .page) { result in
-            if case let .failure(error) = result { self.alert(error.localizedDescription) }
+            if case let .failure(error) = result { self.alert(self.describe(error)) }
         }
     }
 
     func exportBackup(_ candidate: String?, offline: Bool) {
-        guard let candidate = candidate, !candidate.isEmpty else { alert("还没有已保存的数据。"); return }
+        guard let candidate = candidate, !candidate.isEmpty else { alert(language("还没有已保存的数据。", "There is no saved data yet.")); return }
         showMain()
         let panel = NSSavePanel()
-        panel.title = offline ? "导出 CKYTODO 离线副本" : "导出 CKYTODO 备份"
-        panel.nameFieldStringValue = (offline ? "CKYTODO-离线-" : "CKYTODO-") + ISO8601DateFormatter().string(from: Date()).prefix(10) + ".ckytodo"
+        panel.title = offline ? language("导出 CKYTODO 离线副本", "Export Offline Copy of CKYTODO") : language("导出 CKYTODO 备份", "Export CKYTODO Backup")
+        panel.nameFieldStringValue = (offline ? language("CKYTODO-离线-", "CKYTODO-Offline-") : "CKYTODO-") + ISO8601DateFormatter().string(from: Date()).prefix(10) + ".ckytodo"
         panel.allowedContentTypes = [UTType(filenameExtension: "ckytodo") ?? .data]
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
             self.fileQueue.async {
                 do { try PlannerFiles.writePrivate(Data(candidate.utf8), to: url) }
-                catch { DispatchQueue.main.async { self.alert(error.localizedDescription) } }
+                catch { DispatchQueue.main.async { self.alert(self.describe(error)) } }
             }
         }
     }
@@ -108,7 +115,7 @@ extension MacHost {
     func importBackup() {
         showMain()
         let panel = NSOpenPanel()
-        panel.title = "恢复 CKYTODO 备份"
+        panel.title = language("恢复 CKYTODO 备份", "Restore CKYTODO Backup")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = ["ckytodo", "dayfold", "xml", "bak"].compactMap { UTType(filenameExtension: $0) }
@@ -119,15 +126,15 @@ extension MacHost {
                     let text = try PlannerFiles.decodeXML(PlannerFiles.readData(url, limit: PlannerFiles.maxXML))
                     DispatchQueue.main.async {
                         let confirm = NSAlert()
-                        confirm.messageText = "恢复选中的备份？"
-                        confirm.informativeText = "现有待办会替换为备份中的内容，当前数据会另存一份。"
-                        confirm.addButton(withTitle: "恢复备份")
-                        confirm.addButton(withTitle: "取消")
+                        confirm.messageText = self.language("恢复选中的备份？", "Restore this backup?")
+                        confirm.informativeText = self.language("现有待办会替换为备份中的内容，当前数据会另存一份。", "The backup will replace your current tasks. A separate copy of your current data will be saved.")
+                        confirm.addButton(withTitle: self.language("恢复备份", "Restore Backup"))
+                        confirm.addButton(withTitle: self.language("取消", "Cancel"))
                         confirm.beginSheetModal(for: self.window) { result in
                             if result == .alertFirstButtonReturn { self.send(self.mainView, ["type": "import", "xml": text]) }
                         }
                     }
-                } catch { DispatchQueue.main.async { self.alert(error.localizedDescription) } }
+                } catch { DispatchQueue.main.async { self.alert(self.describe(error)) } }
             }
         }
     }
@@ -147,7 +154,7 @@ extension MacHost {
     func importFont() {
         showMain()
         let panel = NSOpenPanel()
-        panel.title = "导入本机乐米像素体"
+        panel.title = language("导入本机乐米像素体", "Import Lemi Pixel Font")
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [UTType(filenameExtension: "ttf") ?? .font]
         let fontFile = files.font
@@ -157,20 +164,20 @@ extension MacHost {
                 do {
                     let data = try PlannerFiles.readData(url, limit: PlannerFiles.maxFont)
                     guard let provider = CGDataProvider(data: data as CFData), let cg = CGFont(provider) else {
-                        throw MacError.message("请选择有效的 TrueType 字体。")
+                        throw MacError.message("请选择有效的 TrueType 字体。", "Choose a valid TrueType font.")
                     }
                     let font = CTFontCreateWithGraphicsFont(cg, 12, nil, nil)
                     let names = [CTFontCopyFamilyName(font) as String, CTFontCopyPostScriptName(font) as String,
                                  CTFontCopyFullName(font) as String]
                     guard names.contains(where: { $0.contains("乐米像素体") || $0.lowercased().contains("lemixiangsuti") }) else {
-                        throw MacError.message("所选字体名称与乐米像素体不符。")
+                        throw MacError.message("所选字体名称与乐米像素体不符。", "Choose the Lemi Pixel font.")
                     }
                     try data.write(to: fontFile, options: .atomic)
                     DispatchQueue.main.async {
                         self.sendFont(to: self.mainView)
                         self.sendFont(to: self.cardView)
                     }
-                } catch { DispatchQueue.main.async { self.alert(error.localizedDescription) } }
+                } catch { DispatchQueue.main.async { self.alert(self.describe(error)) } }
             }
         }
     }
@@ -185,7 +192,7 @@ extension MacHost {
         let needsApproval = service.status == .requiresApproval
         send(mainView, ["type": "environment", "loginEnabled": service.status == .enabled, "pendingApproval": needsApproval])
         if needsApproval {
-            alert("请在「系统设置 → 通用 → 登录项」中允许 CKYTODO。")
+            alert(language("请在「系统设置 → 通用 → 登录项」中允许 CKYTODO。", "Allow CKYTODO in System Settings → General → Login Items."))
             SMAppService.openSystemSettingsLoginItems()
         }
     }
@@ -193,7 +200,7 @@ extension MacHost {
     func authorizeNotifications() {
         guard !testing else { return }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
-            if !granted { DispatchQueue.main.async { self.alert(error?.localizedDescription ?? "请在「系统设置 → 通知 → CKYTODO」中允许提醒。") } }
+            if !granted { DispatchQueue.main.async { self.alert(error?.localizedDescription ?? self.language("请在「系统设置 → 通知 → CKYTODO」中允许提醒。", "Allow notifications in System Settings → Notifications → CKYTODO.")) } }
         }
     }
 

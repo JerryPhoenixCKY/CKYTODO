@@ -187,6 +187,6 @@ namespace Dayfold
             catch (InvalidTimeZoneException) { throw UnknownZone(); }
         }
 
-        static FormatException UnknownZone() { return new FormatException("系统无法识别日程中的时区。"); }
+        static FormatException UnknownZone() { return new FormatException(UiLang.Pick("系统无法识别日程中的时区。", "The time zone for this event is not recognized.")); }
     }
 }

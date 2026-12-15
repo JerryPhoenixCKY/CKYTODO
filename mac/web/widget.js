@@ -1,11 +1,12 @@
 (()=>{
     "use strict";
-    const H=window.CKHost,M=window.CKModel,$=id=>document.getElementById(id);
+    const H=window.CKHost,M=window.CKModel,L=window.CKLocale,$=id=>document.getElementById(id);
+    const {t:tr, listName}=L;
     let state,preview=[],today="",lastMeasure="",signature="",flags="";
     let selected=null;
     const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const cmp=(a,b)=>a<b?-1:a>b?1:0;
-    function error(e){$("error").hidden=false;$("error").textContent=e?.message||"操作失败，请重试。";}
+    function error(e){$("error").hidden=false;$("error").textContent=e?.message||tr("操作失败，请重试。","Something went wrong. Please try again.");}
     function monthCellAt(event) {
         const cells=$("dots").children, first=cells[0]?.getBoundingClientRect();
         if(!first?.width)return null;
@@ -52,18 +53,19 @@
         const next=new Date(now+"T12:00:00");next.setDate(next.getDate()+1);
         const tomorrow=next.getFullYear()<=9999?M.localISO(next).slice(0,10):"";
         const newFlags=preview.map(e=>e.obj.due && (M.timed(e.obj)?e.obj.due<clock:e.obj.due.slice(0,10)<now)?"1":"0").join("");
-        const nextSignature=JSON.stringify(preview);
+        const nextSignature=JSON.stringify([L.en,preview]);
         if(signature===nextSignature && flags===now+newFlags)return;
         signature=nextSignature;flags=now+newFlags;
         $("rows").innerHTML=preview.map((e,i)=>{
-            const o=e.obj,day=o.due?.slice(0,10),late=newFlags[i]==="1", due=!day?"无截止日期":day===now?"今天":day===tomorrow?"明天":Number(day.slice(5,7))+"/"+Number(day.slice(8,10));
-            const timeLabel=day?(M.timed(o)?" "+o.due.slice(11,16):" 全天"):"";
-            const detail=(day||"无截止日期")+timeLabel+" · "+e.category;
+            const o=e.obj,day=o.due?.slice(0,10),late=newFlags[i]==="1", due=!day?tr("无截止日期","No due date"):day===now?tr("今天","Today"):day===tomorrow?tr("明天","Tomorrow"):Number(day.slice(5,7))+"/"+Number(day.slice(8,10));
+            const timeLabel=day?(M.timed(o)?" "+o.due.slice(11,16):tr(" 全天"," All day")):"";
+            const name=e.type==="list"?listName(o):o.title;
+            const detail=(day||tr("无截止日期","No due date"))+timeLabel+" · "+e.category;
             return `<div class="row">`+
-              (e.type==="task"?`<input type="checkbox" data-toggle="${esc(o.id)}" aria-label="完成 ${esc(o.title)}">`:`<span class="list-marker" aria-hidden="true">▤</span>`)+
-              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}" title="${esc(o.title+"\n"+detail)}"><b>${esc(o.title)}</b><small><span class="${late?"late":day===now?"today":""}">${late?"已逾期 ":""}${due}${timeLabel}</span> <i style="--dot:${e.color}"></i>${esc(e.category)}</small></button>`+
-              (o.priority?`<b class="priority ${o.priority===2?"urgent":""}">${o.priority===2?"紧急":"重要"}</b>`:"")+"</div>";
-        }).join("")||`<p class="empty">暂无待办</p>`;
+              (e.type==="task"?`<input type="checkbox" data-toggle="${esc(o.id)}" aria-label="${tr("完成","Complete")} ${esc(o.title)}">`:`<span class="list-marker" aria-hidden="true">▤</span>`)+
+              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}" title="${esc(name+"\n"+detail)}"><b>${esc(name)}</b><small><span class="${late?"late":day===now?"today":""}">${late?tr("已逾期 ","Overdue "):""}${due}${timeLabel}</span> <i style="--dot:${e.color}"></i>${esc(e.category)}</small></button>`+
+              (o.priority?`<b class="priority ${o.priority===2?"urgent":""}">${o.priority===2?tr("紧急","Urgent"):tr("重要","Important")}</b>`:"")+"</div>";
+        }).join("")||`<p class="empty">${tr("暂无待办","No tasks yet")}</p>`;
         paintSelection();
         measure();
     }
@@ -83,7 +85,7 @@
             if(options.widgetScope==="week" && (!day || day<today || day>end))return;
             count++;
             if(day?.slice(0,7)===today.slice(0,7))marked.add(Number(day.slice(8)));
-            const e={obj:o,type,category:type==="task"?l?.title:"清单截止",color:/^#[0-9a-f]{6}$/i.test(l?.color||"")?l.color:"#a882ff"};
+            const e={obj:o,type,category:type==="task"?listName(l):tr("清单截止","List due"),color:/^#[0-9a-f]{6}$/i.test(l?.color||"")?l.color:"#a882ff"};
             if(preview.length===limit && order(e,preview[limit-1])>=0)return;
             const index=preview.findIndex(v=>order(e,v)<0);preview.splice(index<0?preview.length:index,0,e);
             if(preview.length>limit)preview.pop();
@@ -93,19 +95,19 @@
         document.documentElement.style.fontSize=(15*options.fontScalePercent/100)+"px";
         document.documentElement.classList.toggle("fixed-height",options.widgetHeightDip>0);
         $("date").textContent=today.slice(8);
-        $("date").setAttribute("aria-label",date.getFullYear()+"年"+(date.getMonth()+1)+"月"+date.getDate()+"日，打开今天的日历");
+        $("date").setAttribute("aria-label",L.date(today,true)+tr("，打开今天的日历",", open today in Calendar"));
         $("month").textContent=today.slice(0,7).replace("-","/");
-        $("weekday").textContent="星期"+"日一二三四五六"[date.getDay()];
+        $("weekday").textContent=L.weekday(date.getDay(),L.en?"short":"long");
         $("count").textContent=String(count).padStart(2,"0");
-        const scope=options.widgetScope==="today"?"今天截止":options.widgetScope==="week"?"未来 7 天":"";
-        $("scope").textContent=scope?(scope+(options.widgetImportantOnly?" · 重要":"")):options.widgetImportantOnly?"重要待办":"待办日程";
+        const scope=options.widgetScope==="today"?tr("今天截止","Due today"):options.widgetScope==="week"?tr("未来 7 天","Next 7 days"):"";
+        $("scope").textContent=scope?(scope+(options.widgetImportantOnly?tr(" · 重要"," ★"):"")):options.widgetImportantOnly?tr("重要待办","Important"):tr("待办日程","Up next");
         const first=new Date(today.slice(0,7)+"-01T12:00:00"),week=(first.getDay()-(options.sundayFirst?0:1)+7)%7;
         const lastDay=new Date(first);lastDay.setMonth(lastDay.getMonth()+1,0);
         let dots="";for(let i=0;i<week;i++)dots+='<i class="skip"></i>';
         for(let i=1;i<=lastDay.getDate();i++) {
             const key=today.slice(0,8)+String(i).padStart(2,"0"),isMarked=marked.has(i);
-            const weekday="日一二三四五六"[(first.getDay()+i-1)%7];
-            const tip=(date.getMonth()+1)+"月"+i+"日 星期"+weekday+(isMarked?" · 有截止事项":"")+" · 打开日历";
+            const weekday=L.weekday((first.getDay()+i-1)%7);
+            const tip=L.date(key)+" "+weekday+(isMarked?tr(" · 有截止事项"," · Deadlines"):"")+tr(" · 打开日历"," · Open Calendar");
             dots+=`<i data-day="${key}" data-label="${tip}" class="${i===date.getDate()?"now ":""}${isMarked?"on":""}"></i>`;
         }
         $("dots").innerHTML=dots;$("dots").removeAttribute("title");renderRows(clock);measure();
@@ -116,7 +118,7 @@
         if(clock.slice(0,10)!==today)rebuild();else renderRows(clock);
     }
     document.addEventListener("DOMContentLoaded",()=>{
-        H.onState(s=>{state=s;rebuild();});
+        H.onState(s=>{state=s;L.apply();rebuild();});
         $("open").onclick=()=>H.command("openMain");
         const openToday=()=>H.command("calendarDay",{day:M.localISO(new Date()).slice(0,10)});
         $("date").onclick=openToday;

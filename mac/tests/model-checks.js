@@ -11,6 +11,13 @@ function CKRunModelChecks(fixture) {
     }
 
     const loaded = m.parseXML(fixture);
+    expect(loaded.options.language === "en" && m.fresh().options.language === "zh", "saved and default languages");
+    for (const replacement of ["", "<Language>invalid</Language>", "<Language>EN</Language>"]) {
+        const fallback = m.parseXML(fixture.replace("<Language>en</Language>", replacement));
+        expect(fallback.options.language === "zh", "unknown or missing language falls back to Chinese");
+        equal(fallback.lists, loaded.lists, "changing language preserves list titles");
+        equal(fallback.tasks, loaded.tasks, "changing language preserves all task data");
+    }
     expect(loaded.options.calendarView === "week" && loaded.scheduleSources[0].name === "课程 <A> & B" &&
         loaded.scheduleSources[0].content.includes("SUMMARY:数学 & 应用") && loaded.scheduleSources[0].url === "https://example.invalid/calendar.ics",
         "schedule source and calendar view from Windows");

@@ -92,7 +92,15 @@ footer button:active,#add:active { transform:translate(1px,1px); box-shadow:none
 .corner { align-self:stretch; width:21px; flex:none; background:repeating-linear-gradient(135deg,transparent 0 2px,var(--control-line) 2px 3px); clip-path:polygon(100% 25%,100% 100%,25% 100%); }
 #error { margin:.26rem .15rem; font-size:.8rem; overflow-wrap:anywhere; }
 :focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+:root:lang(en) .priority { font-size:clamp(10px,.67rem,max(11px,3.6vw)); }
+@media (max-width:310px) {
+  :root:lang(en) #open .app-name { display:none; }
+}
 @media (max-width:265px) {
+  :root:lang(en) .row:has(.priority) .edit b { padding-right:65px; }
+  :root:lang(en) .row:has(.urgent) .edit b { padding-right:48px; }
+  :root:lang(en) .row .priority { font-size:10px; padding-inline:3px; }
+  :root:lang(en) footer button { font-size:min(.74rem,6.3vw); }
   .bar,.datebar,.row,footer { gap:.32rem; }
   .bar,.datebar { padding-inline:.42rem; }
   #date { font-size:min(3rem,18vw); }

@@ -25,7 +25,7 @@ namespace Dayfold
             else
             {
                 DateTime end;
-                if (!ParseEnd(task.RepeatUntil, out end)) throw new InvalidDataException("任务的重复结束日期无效。");
+                if (!ParseEnd(task.RepeatUntil, out end)) throw new InvalidDataException(UiLang.Pick("任务的重复结束日期无效。", "Invalid end date for the recurring task."));
             }
         }
 

@@ -41,6 +41,19 @@ namespace Dayfold.Tests
                         ShowActivated = false, ShowInTaskbar = false
                     };
                     window.Show(); Layout();
+                    Check(planner.UpdateOptions(o => o.Language = "en"), "enable English");
+                    Layout();
+                    ButtonNamed("New Task"); ButtonNamed("Settings"); ButtonNamed("Inbox");
+                    Check(HasText("Today’s progress") && HasText(LongTitle), "English UI with an unchanged task title");
+                    var queryBox = Walk(window).OfType<TextBox>().Single(x => AutomationProperties.GetName(x) == "Search tasks, lists or tags");
+                    queryBox.Text = "study"; Layout();
+                    Check(HasText("Study") && HasText("样例 0"), "localized list name also finds its tasks");
+                    Click("Calendar");
+                    Check(HasText("Sun") && HasText("Work"), "English calendar and list names");
+                    Click("Today");
+                    Check(planner.UpdateOptions(o => o.Language = "zh"), "return to Chinese");
+                    Layout();
+                    Check(HasText("今日进度") && HasText("收集箱"), "restore original language in existing window");
                     var sidebar = Field("listScroll");
                     var preview = Field("aside");
                     CheckDateStamp(today, true);

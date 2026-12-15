@@ -1,13 +1,25 @@
 import Foundation
 import Darwin
 
+// The UI chooses the language only when it presents the error. File and
+// network work can finish after the user has changed languages.
+enum MacLanguage: String {
+    case zh, en
+
+    func callAsFunction(_ chinese: String, _ english: String) -> String {
+        self == .en ? english : chinese
+    }
+}
+
 enum MacError: LocalizedError {
-    case message(String)
+    case message(String, String)
     case tooLarge
-    var errorDescription: String? {
+    var errorDescription: String? { description(in: .zh) }
+
+    func description(in language: MacLanguage) -> String {
         switch self {
-        case .message(let text): return text
-        case .tooLarge: return "文件过大，无法导入。"
+        case .message(let zh, let en): return language(zh, en)
+        case .tooLarge: return language("文件过大，无法导入。", "The file is too large to import.")
         }
     }
 }
@@ -31,10 +43,10 @@ final class PlannerFiles {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let handle = open(directory.appendingPathComponent(".lock").path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
-        guard handle >= 0 else { throw MacError.message("无法打开数据目录。") }
+        guard handle >= 0 else { throw MacError.message("无法打开数据目录。", "The data folder could not be opened.") }
         guard flock(handle, LOCK_EX | LOCK_NB) == 0 else {
             close(handle)
-            throw MacError.message("另一个 CKYTODO 进程正在使用此数据目录。")
+            throw MacError.message("另一个 CKYTODO 进程正在使用此数据目录。", "Another copy of CKYTODO is using this data folder.")
         }
         lockFD = handle
     }
@@ -52,7 +64,7 @@ final class PlannerFiles {
         let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var info = stat()
         guard fstat(fd, &info) == 0 else { throw fileError() }
-        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { throw MacError.message("请选择普通文件。") }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { throw MacError.message("请选择普通文件。", "Choose a regular file.") }
         return (file, info.st_size)
     }
 
@@ -75,7 +87,7 @@ final class PlannerFiles {
         } else if let text = String(data: data, encoding: .utf8) {
             return text.hasPrefix("\u{feff}") ? String(text.dropFirst()) : text
         }
-        throw MacError.message("文件的文字编码无法读取。")
+        throw MacError.message("文件的文字编码无法读取。", "The file uses an unsupported text encoding.")
     }
 
     private func diskXML(_ url: URL) throws -> String? {
@@ -99,10 +111,10 @@ final class PlannerFiles {
             var copied: Int64 = 0
             while let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty {
                 copied += Int64(chunk.count)
-                guard copied <= size else { throw MacError.message("原数据已变化，请重新恢复。") }
+                guard copied <= size else { throw MacError.message("原数据已变化，请重新恢复。", "The original data changed. Try restoring again.") }
                 try output.write(contentsOf: chunk)
             }
-            guard copied == size else { throw MacError.message("原数据已变化，请重新恢复。") }
+            guard copied == size else { throw MacError.message("原数据已变化，请重新恢复。", "The original data changed. Try restoring again.") }
         }
     }
 
@@ -125,7 +137,7 @@ final class PlannerFiles {
 
     func save(_ xml: String, recovery: Bool, restore: Bool) throws {
         let data = Data(xml.utf8)
-        guard !data.isEmpty, data.count <= Self.maxXML else { throw MacError.message("数据超过支持的 64 MiB。") }
+        guard !data.isEmpty, data.count <= Self.maxXML else { throw MacError.message("数据超过支持的 64 MiB。", "The data exceeds the 64 MiB limit.") }
         let fm = FileManager.default
         let havePrimary = fm.fileExists(atPath: primary.path)
         let haveBackup = fm.fileExists(atPath: backup.path)

@@ -51,7 +51,7 @@ namespace Dayfold
                     }
                     return result;
                 }
-                throw Bad("日历属性的格式无效。");
+                throw Bad(UiLang.Pick("日历属性的格式无效。", "Invalid calendar property format."));
             }
         }
 
@@ -113,16 +113,16 @@ namespace Dayfold
             if (fallback != null && fallback.AllDay && (field.Key=="RDATE" || field.Key=="EXDATE") &&
                 value.Length==9 && value.EndsWith("Z",StringComparison.OrdinalIgnoreCase)) value=value.Substring(0,8);
             if (field.Param("VALUE").Equals("PERIOD",StringComparison.OrdinalIgnoreCase) || value.Contains("/"))
-                throw Bad("暂不支持 RDATE 时段。请将其导出为单独的日程。");
+                throw Bad(UiLang.Pick("暂不支持 RDATE 时段。请将其导出为单独的日程。", "RDATE periods are not supported. Export them as separate events."));
             bool allDay = value.Length == 8, utc = value.EndsWith("Z", StringComparison.OrdinalIgnoreCase);
             string kind = field.Param("VALUE").ToUpperInvariant();
-            if (kind != "" && kind != (allDay ? "DATE" : "DATE-TIME")) throw Bad("日历日期的类型无效。");
+            if (kind != "" && kind != (allDay ? "DATE" : "DATE-TIME")) throw Bad(UiLang.Pick("日历日期的类型无效。", "Invalid calendar date type."));
             DateTime wall;
             string raw = utc ? value.Substring(0, value.Length - 1) : value;
             string[] formats = allDay ? new[]{"yyyyMMdd"} : new[]{"yyyyMMdd'T'HHmmss", "yyyyMMdd'T'HHmm"};
             if (!DateTime.TryParseExact(raw, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out wall)
                 || wall.Year < 100)
-                throw Bad("日历中含有无效的日期或时间。");
+                throw Bad(UiLang.Pick("日历中含有无效的日期或时间。", "The calendar contains an invalid date or time."));
             string id = field.Param("TZID");
             TimeZoneInfo zone = null;
             if (!allDay)
@@ -145,22 +145,22 @@ namespace Dayfold
             {
                 return value.Split(',').Select(s => {
                     int i; if (!int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out i) || i == 0 || i < min || i > max)
-                        throw Bad("重复日程的数值无效。");
+                        throw Bad(UiLang.Pick("重复日程的数值无效。", "Invalid value for a recurring event."));
                     return i;
                 }).Distinct().ToArray();
             }
             static int Positive(string value)
             {
-                int n; if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n <= 0) throw Bad("重复间隔或次数无效。");
+                int n; if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out n) || n <= 0) throw Bad(UiLang.Pick("重复间隔或次数无效。", "Invalid repeat interval or count."));
                 return n;
             }
             public static Rule Parse(Field f, Stamp start, SourceZones aliases)
             {
-                if (f.Value.Length > 16384) throw Bad("单条日程重复规则最多可包含 16,384 个字符。");
+                if (f.Value.Length > 16384) throw Bad(UiLang.Pick("单条日程重复规则最多可包含 16,384 个字符。", "Each recurrence rule can contain up to 16,384 characters."));
                 var r = new Rule(); var seen = new HashSet<string>();
                 foreach (string part in f.Value.ToUpperInvariant().Split(';'))
                 {
-                    var kv = part.Split('='); if (kv.Length != 2 || !seen.Add(kv[0])) throw Bad("重复日程规则无效。");
+                    var kv = part.Split('='); if (kv.Length != 2 || !seen.Add(kv[0])) throw Bad(UiLang.Pick("重复日程规则无效。", "Invalid recurrence rule."));
                     string v = kv[1];
                     switch (kv[0])
                     {
@@ -168,7 +168,7 @@ namespace Dayfold
                         case "INTERVAL": r.Interval = Positive(v); break;
                         case "COUNT": r.Count = Positive(v); break;
                         case "UNTIL": r.Until = Date(f,v,aliases,start); break;
-                        case "WKST": r.WeekStart = Array.IndexOf(Weekdays,v); if (r.WeekStart < 0) throw Bad("无效的周起始日。"); break;
+                        case "WKST": r.WeekStart = Array.IndexOf(Weekdays,v); if (r.WeekStart < 0) throw Bad(UiLang.Pick("无效的周起始日。", "Invalid first day of the week.")); break;
                         case "BYMONTH": r.ByMonth = Numbers(v,1,12); break;
                         case "BYMONTHDAY": r.ByMonthDay = Numbers(v,-31,31); break;
                         case "BYSETPOS": r.ByPos = Numbers(v,-366,366); break;
@@ -176,7 +176,7 @@ namespace Dayfold
                             foreach (string token in v.Split(','))
                             {
                                 var match = Regex.Match(token, @"^([+-]?[1-9][0-9]?)?(SU|MO|TU|WE|TH|FR|SA)$");
-                                if (!match.Success) throw Bad("重复日程中的星期无效。");
+                                if (!match.Success) throw Bad(UiLang.Pick("重复日程中的星期无效。", "Invalid weekday for a recurring event."));
                                 int ordinal = match.Groups[1].Success ? Numbers(match.Groups[1].Value,-53,53)[0] : 0;
                                 var weekday = (DayOfWeek)Array.IndexOf(Weekdays,match.Groups[2].Value);
                                 HashSet<int> ordinals;
@@ -187,13 +187,13 @@ namespace Dayfold
                                 ordinals.Add(ordinal);
                             }
                             break;
-                        default: throw Bad("暂不支持此重复规则：" + kv[0].Substring(0,Math.Min(24,kv[0].Length)));
+                        default: throw Bad(UiLang.Pick("暂不支持此重复规则：", "Unsupported recurrence rule: ") + kv[0].Substring(0,Math.Min(24,kv[0].Length)));
                     }
                 }
                 if (!new[]{"DAILY","WEEKLY","MONTHLY","YEARLY"}.Contains(r.Freq))
-                    throw Bad("支持按日、周、月和年重复的日程。");
-                if (seen.Contains("COUNT") && seen.Contains("UNTIL")) throw Bad("重复规则同时指定了次数和结束时间。");
-                if ((r.Freq == "DAILY" || r.Freq == "WEEKLY") && r.Days.Values.Any(set => set.Any(ordinal => ordinal != 0))) throw Bad("星期序号仅适用于按月或按年重复。");
+                    throw Bad(UiLang.Pick("支持按日、周、月和年重复的日程。", "Only daily, weekly, monthly and yearly repeats are supported."));
+                if (seen.Contains("COUNT") && seen.Contains("UNTIL")) throw Bad(UiLang.Pick("重复规则同时指定了次数和结束时间。", "A repeat rule cannot specify both a count and an end date."));
+                if ((r.Freq == "DAILY" || r.Freq == "WEEKLY") && r.Days.Values.Any(set => set.Any(ordinal => ordinal != 0))) throw Bad(UiLang.Pick("星期序号仅适用于按月或按年重复。", "Numbered weekdays require monthly or yearly repeats."));
                 return r;
             }
             public DateTime Period(DateTime d)
@@ -270,54 +270,54 @@ namespace Dayfold
                 Location = Unescape(Value(fields,"LOCATION")), Description = Unescape(Value(fields,"DESCRIPTION")),
                 Cancelled = cancel || Value(fields,"STATUS").Equals("CANCELLED",StringComparison.OrdinalIgnoreCase) };
             if (e.Uid == "") e.Uid = "\0" + index;
-            if (e.Title == "") e.Title = "无标题日程";
+            if (e.Title == "") e.Title = UiLang.Pick("无标题日程", "Untitled event");
             int.TryParse(Value(fields,"SEQUENCE"),out e.Sequence);
             var start = fields.FirstOrDefault(x => x.Key == "DTSTART");
             var rid = fields.FirstOrDefault(x => x.Key == "RECURRENCE-ID");
             if (rid != null)
             {
-                if (rid.Param("RANGE") != "") throw Bad("暂不支持一次调整所有后续日程的 RANGE 参数。");
+                if (rid.Param("RANGE") != "") throw Bad(UiLang.Pick("暂不支持一次调整所有后续日程的 RANGE 参数。", "Changing future events with the RANGE parameter is not supported."));
                 e.RecurrenceId = Date(rid,rid.Value,aliases,null);
             }
             if (e.Cancelled) return e;
-            if (start == null) throw Bad("日程缺少开始时间。");
+            if (start == null) throw Bad(UiLang.Pick("日程缺少开始时间。", "An event is missing its start time."));
             e.Start = Date(start,start.Value,aliases,null);
             var end = fields.FirstOrDefault(x => x.Key == "DTEND");
             string duration = Value(fields,"DURATION");
-            if (end != null && duration != "") throw Bad("同一日程不能同时指定结束时间和持续时长。");
+            if (end != null && duration != "") throw Bad(UiLang.Pick("同一日程不能同时指定结束时间和持续时长。", "An event cannot specify both an end time and a duration."));
             if (end != null)
             {
                 var stop = Date(end,end.Value,aliases,e.Start);
-                if (e.Start.AllDay != stop.AllDay) throw Bad("日程起止时间的类型不一致。");
+                if (e.Start.AllDay != stop.AllDay) throw Bad(UiLang.Pick("日程起止时间的类型不一致。", "The event start and end must use the same date type."));
                 if (e.Start.AllDay) e.NominalDays = (stop.Wall - e.Start.Wall).Days;
                 else e.Duration = stop.Instant(stop.Wall) - e.Start.Instant(e.Start.Wall);
             }
             else if (duration != "")
             {
                 var m = Regex.Match(duration, @"^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)$");
-                if (!m.Success || duration.EndsWith("T") || !m.Groups.Cast<Group>().Skip(1).Any(g => g.Success)) throw Bad("日程时长无效。");
+                if (!m.Success || duration.EndsWith("T") || !m.Groups.Cast<Group>().Skip(1).Any(g => g.Success)) throw Bad(UiLang.Pick("日程时长无效。", "Invalid event duration."));
                 Func<int,double> n = i => m.Groups[i].Success ? double.Parse(m.Groups[i].Value,CultureInfo.InvariantCulture) : 0;
                 double nominal = n(1)*7+n(2), seconds = n(3)*3600+n(4)*60+n(5);
-                if (nominal+seconds/86400 > 3652059) throw Bad("日程时长超出了日期范围。");
+                if (nominal+seconds/86400 > 3652059) throw Bad(UiLang.Pick("日程时长超出了日期范围。", "The event duration exceeds the supported date range."));
                 e.NominalDays = (int)nominal; e.Duration = TimeSpan.FromSeconds(seconds);
             }
             else if (e.Start.AllDay) e.NominalDays = 1;
-            if (e.NominalDays < 0 || e.Duration < TimeSpan.Zero || (e.Start.AllDay && e.Duration != TimeSpan.Zero)) throw Bad("日程结束时间无效。");
-            if (e.NominalDays + e.Duration.TotalDays > (DateTime.MaxValue.Date - e.Start.Wall.Date).TotalDays+1) throw Bad("日程时长超出了日期范围。");
+            if (e.NominalDays < 0 || e.Duration < TimeSpan.Zero || (e.Start.AllDay && e.Duration != TimeSpan.Zero)) throw Bad(UiLang.Pick("日程结束时间无效。", "Invalid event end time."));
+            if (e.NominalDays + e.Duration.TotalDays > (DateTime.MaxValue.Date - e.Start.Wall.Date).TotalDays+1) throw Bad(UiLang.Pick("日程时长超出了日期范围。", "The event duration exceeds the supported date range."));
             foreach (var f in fields)
             {
                 if (f.Key == "RRULE")
                 {
-                    if (e.Rule != null) throw Bad("同一日程有多个重复规则。");
+                    if (e.Rule != null) throw Bad(UiLang.Pick("同一日程有多个重复规则。", "An event has more than one recurrence rule."));
                     e.Rule = Rule.Parse(f,e.Start,aliases);
                 }
-                if (f.Key == "EXRULE") throw Bad("暂不支持 EXRULE，请使用 EXDATE 表示停课日期。");
+                if (f.Key == "EXRULE") throw Bad(UiLang.Pick("暂不支持 EXRULE，请使用 EXDATE 表示停课日期。", "EXRULE is not supported. Use EXDATE for canceled classes."));
                 if (f.Key == "RDATE" || f.Key == "EXDATE")
                 {
                     foreach (var part in f.Value.Split(','))
                     {
                         var d = Date(f,part,aliases,e.Start);
-                        if (d.AllDay != e.Start.AllDay) throw Bad("重复日期与日程开始时间的类型不一致。");
+                        if (d.AllDay != e.Start.AllDay) throw Bad(UiLang.Pick("重复日期与日程开始时间的类型不一致。", "The repeat dates and the event start must use the same date type."));
                         if (f.Key == "RDATE") e.Extra.Add(d); else e.Omit.Add(d.Instant(d.Wall).Ticks);
                     }
                 }
@@ -327,7 +327,7 @@ namespace Dayfold
 
         static List<Entry> Parse(string text)
         {
-            if (String.IsNullOrWhiteSpace(text) || text.Length > 2097152) throw Bad("日历为空或超过 2 MiB。");
+            if (String.IsNullOrWhiteSpace(text) || text.Length > 2097152) throw Bad(UiLang.Pick("日历为空或超过 2 MiB。", "The calendar is empty or exceeds 2 MiB."));
             var lines = new List<string>();
             var current = new StringBuilder();
             foreach (string physical in text.TrimStart('\uFEFF').Replace("\r\n","\n").Replace('\r','\n').Split('\n'))
@@ -348,19 +348,19 @@ namespace Dayfold
                 if (f.Key == "BEGIN")
                 {
                     string name = f.Value.ToUpperInvariant();
-                    if ((stack.Count == 0) != (name == "VCALENDAR") || stack.Count > 16) throw Bad("需要一个有效的 iCalendar 文件。");
+                    if ((stack.Count == 0) != (name == "VCALENDAR") || stack.Count > 16) throw Bad(UiLang.Pick("需要一个有效的 iCalendar 文件。", "Choose a valid iCalendar file."));
                     if (stack.Count == 2 && stack.Peek() == "VTIMEZONE" && (name == "STANDARD" || name == "DAYLIGHT"))
                     {
                         observances++;
                         inStandard = name == "STANDARD";
                     }
                     stack.Push(name);
-                    if (stack.Count == 2 && name == "VEVENT") { if (parsed.Count + entries.Count >= MaxEvents) throw Bad("单个来源的日程过多。"); entries.Add(new List<Field>()); }
+                    if (stack.Count == 2 && name == "VEVENT") { if (parsed.Count + entries.Count >= MaxEvents) throw Bad(UiLang.Pick("单个来源的日程过多。", "This source contains too many events.")); entries.Add(new List<Field>()); }
                     if (stack.Count == 2 && name == "VTIMEZONE") { zone.Clear(); standard.Clear(); observances = 0; inStandard = false; }
                 }
                 else if (f.Key == "END")
                 {
-                    if (stack.Count == 0 || !stack.Peek().Equals(f.Value,StringComparison.OrdinalIgnoreCase)) throw Bad("日历组件没有完整结束。");
+                    if (stack.Count == 0 || !stack.Peek().Equals(f.Value,StringComparison.OrdinalIgnoreCase)) throw Bad(UiLang.Pick("日历组件没有完整结束。", "An iCalendar component is missing its closing line."));
                     if (stack.Count == 2 && stack.Peek() == "VTIMEZONE")
                         aliases.Register(zone,standard,observances);
                     if (stack.Count == 3 && stack.Peek() == "STANDARD") inStandard = false;
@@ -377,15 +377,15 @@ namespace Dayfold
                         calendarCount++; entries.Clear(); aliases = new SourceZones(); cancel = false;
                     }
                 }
-                else if (stack.Count == 0) throw Bad("日历组件外含有无效内容。");
-                else if (stack.Count == 1 && f.Key == "VERSION" && f.Value != "2.0") throw Bad("仅支持 iCalendar 2.0 文件。");
-                else if (stack.Count == 1 && f.Key == "CALSCALE" && !f.Value.Equals("GREGORIAN",StringComparison.OrdinalIgnoreCase)) throw Bad("暂不支持此日历系统。");
+                else if (stack.Count == 0) throw Bad(UiLang.Pick("日历组件外含有无效内容。", "Invalid content outside an iCalendar component."));
+                else if (stack.Count == 1 && f.Key == "VERSION" && f.Value != "2.0") throw Bad(UiLang.Pick("仅支持 iCalendar 2.0 文件。", "Only iCalendar 2.0 files are supported."));
+                else if (stack.Count == 1 && f.Key == "CALSCALE" && !f.Value.Equals("GREGORIAN",StringComparison.OrdinalIgnoreCase)) throw Bad(UiLang.Pick("暂不支持此日历系统。", "This calendar system is not supported."));
                 else if (stack.Count == 1 && f.Key == "METHOD" && f.Value.Equals("CANCEL",StringComparison.OrdinalIgnoreCase)) cancel = true;
                 else if (stack.Count == 2 && stack.Peek() == "VEVENT") entries.Last().Add(f);
                 else if (stack.Count == 2 && stack.Peek() == "VTIMEZONE") zone.Add(f);
                 else if (inStandard && stack.Count == 3 && stack.Peek() == "STANDARD") standard.Add(f);
             }
-            if (calendarCount == 0 || stack.Count != 0) throw Bad("日历文件不完整。");
+            if (calendarCount == 0 || stack.Count != 0) throw Bad(UiLang.Pick("日历文件不完整。", "The calendar file is incomplete."));
             return parsed;
         }
         static readonly object CacheLock = new object();
@@ -405,7 +405,7 @@ namespace Dayfold
         sealed class Budget
         {
             int left = 2000000;
-            public void Spend() { if (--left < 0) throw Bad("此来源的重复规则过于复杂。"); }
+            public void Spend() { if (--left < 0) throw Bad(UiLang.Pick("此来源的重复规则过于复杂。", "The recurrence rules in this source are too complex.")); }
         }
         static IEnumerable<Stamp> Starts(Entry entry, DateTime from, DateTime to, Budget budget)
         {
@@ -448,14 +448,14 @@ namespace Dayfold
             DateTime endDay = AddClamped(s.Wall,TimeSpan.FromDays(e.NominalDays));
             DateTime end = s.AllDay ? endDay : AddClamped(s.Instant(endDay),e.Duration).ToLocalTime();
             if (start >= to || (end == start ? start < from : end <= from)) return;
-            if (result.Count >= 30000) throw Bad("此日期范围内的日程过多。");
+            if (result.Count >= 30000) throw Bad(UiLang.Pick("此日期范围内的日程过多。", "There are too many events in this date range."));
             result.Add(new ScheduleEvent { Title=e.Title,Location=e.Location,Description=e.Description,Start=start,End=end,AllDay=s.AllDay });
         }
         public static List<ScheduleEvent> Read(string ics, DateTime fromLocalInclusive, DateTime toLocalExclusive)
         {
             var result = new List<ScheduleEvent>(); var budget = new Budget();
             if (toLocalExclusive <= fromLocalInclusive) return result;
-            if ((toLocalExclusive-fromLocalInclusive).TotalDays > 370) throw Bad("一次最多查看一年的日程。");
+            if ((toLocalExclusive-fromLocalInclusive).TotalDays > 370) throw Bad(UiLang.Pick("一次最多查看一年的日程。", "You can view up to one year of events at a time."));
             foreach (var group in Load(ics).GroupBy(e => e.Uid))
             {
                 var master = group.Where(e => e.RecurrenceId == null).OrderBy(e => e.Sequence).LastOrDefault();

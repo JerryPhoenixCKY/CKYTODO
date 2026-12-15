@@ -10,7 +10,9 @@
     const environment = { login: false, pendingApproval: false };
     let state = null, revision = -1, previousXML, sequence = 0, waiting = null;
     let currentFont = null, lastConfig = "", locked = true, queue = Promise.resolve();
-    let recoveryRevision = -1;
+    let recoveryRevision = -1, startupLanguage = "zh";
+    const language = () => state?.options?.language ?? startupLanguage;
+    const t = (zh, en) => language() === "en" ? en : zh;
 
     function send(message) { window.webkit.messageHandlers.cky.postMessage(message); }
     function native(name, payload = {}) { send({ type: "command", name, payload }); }
@@ -26,7 +28,7 @@
         if (isWidget || !state) return;
         const opts = state.options;
         const config = { visible: state.widgetVisible, x: state.widgetX, y: state.widgetY, width: opts.widgetWidthDip,
-            height: opts.widgetHeightDip, fontScale: opts.fontScalePercent };
+            height: opts.widgetHeightDip, fontScale: opts.fontScalePercent, language: opts.language };
         const key = JSON.stringify(config);
         if (key !== lastConfig) { lastConfig = key; native("widgetConfig", config); }
     }
@@ -46,7 +48,7 @@
     function change(edit, options = {}) {
         return enqueue(async () => {
             for (let attempt = 0; attempt < 6; attempt++) {
-                if ((!state || locked) && !options.restore) throw new Error("请先从备份恢复数据。");
+                if ((!state || locked) && !options.restore) throw new Error(t("请先从备份恢复数据。", "Restore a backup first."));
                 const draft = options.restore ? options.restore : structuredClone(state);
                 if (edit && edit(draft) === false) return;
                 const xml = model.toXML(draft);
@@ -54,20 +56,22 @@
                 const saved = await submit(xml, { restore: Boolean(options.restore) });
                 if (saved) return;
                 // A recovery or restore targets a particular file. A concurrent edit invalidates that decision.
-                if (options.restore) throw new Error("数据刚刚发生变化，请重新选择备份以恢复。");
+                if (options.restore) throw new Error(t("数据刚刚发生变化，请重新选择备份以恢复。", "The data changed. Select your backup again to restore it."));
             }
-            throw new Error("其他窗口正在更新待办，请再次保存。");
+            throw new Error(t("其他窗口正在更新待办，请再次保存。", "Another window is updating your tasks. Save again."));
         });
     }
     function receiveState(event) {
         if (event.revision < revision) return;
+        // The first validation error can precede a usable planner snapshot.
+        if (!state && event.language === "en") startupLanguage = "en";
         revision = event.revision;
         const xml = event.xml ?? null;
         if (state && !locked && previousXML === xml) return;
         const backup = event.backup ?? null;
         try {
             if (xml !== null) state = model.parseXML(xml);
-            else if (backup !== null) throw new Error("主数据文件缺失。");
+            else if (backup !== null) throw new Error(t("主数据文件缺失。", "The main data file is missing."));
             else state = model.fresh();
             previousXML = xml; locked = false;
         } catch (error) {
@@ -77,19 +81,22 @@
                     const base = revision;
                     // Only a successful native write makes the backup the current file.
                     previousXML = undefined; locked = true; state = model.fresh();
+                    state.options.language = recovered.options.language;
                     if (!isWidget && recoveryRevision !== base) {
                         recoveryRevision = base;
                         enqueue(async () => {
                             if (revision !== base || !locked) return;
                             if (await submit(model.toXML(recovered), { recovery: true }))
-                                report("已从自动备份恢复待办。");
+                                report(t("已从自动备份恢复待办。", "Your tasks were restored from the automatic backup."));
                         }).catch(report);
                     }
                     publish(); return;
                 } catch (_) { /* Keep the original files and allow an explicit restore. */ }
             }
+            const currentLanguage = language();
             previousXML = undefined; locked = true; state = model.fresh();
-            report("待办文件无法载入，原文件已保留。请在设置中选择可读的备份。\n" + error.message);
+            state.options.language = currentLanguage;
+            report(t("待办文件无法载入，原文件已保留。请在设置中选择可读的备份。\n", "The task file could not be opened. The original file has been kept. Choose a readable backup in Settings.\n") + error.message);
         }
         publish();
     }
@@ -117,13 +124,13 @@
         }
         if (batch.length === 1) {
             const task = batch[0];
-            native("notify", { id, taskId: task.id, title: task.title, body: "截止时间 · " +
+            native("notify", { id, taskId: task.id, title: task.title, body: t("截止时间 · ", "Due · ") +
                 task.due.replace("T", " ").slice(0, model.timed(task) ? 16 : 10) });
         } else if (batch.length > 1) {
             batch.sort((a,b) => a.due.localeCompare(b.due));
             const titles = batch.slice(0, 3).map(t => t.title.slice(0, 100));
-            if (batch.length > 3) titles.push("另有 " + (batch.length - 3) + " 项");
-            native("notify", { id, title: "CKYTODO · " + batch.length + " 项任务提醒", body: titles.join("\n") });
+            if (batch.length > 3) titles.push(t(`另有 ${batch.length - 3} 项`, `and ${batch.length - 3} more`));
+            native("notify", { id, title: t(`CKYTODO · ${batch.length} 项任务提醒`, `CKYTODO · ${batch.length} task reminders`), body: titles.join("\n") });
         }
     }
     function command(name, payload = {}) {
@@ -131,7 +138,7 @@
         if (isWidget && ["newTask","editTask","editList","calendarDay"].includes(name))
             return native("mainAction", { name, payload });
         if (name === "exportBackup" || name === "exportOffline") return enqueue(() => {
-            if (!state || locked) throw new Error("请先恢复待办文件，或打开数据目录以复制原文件。");
+            if (!state || locked) throw new Error(t("请先恢复待办文件，或打开数据目录以复制原文件。", "Restore the tasks first, or open the data folder to copy the original file."));
             const offline = name === "exportOffline";
             const snapshot = offline ? { ...state, scheduleSources: state.scheduleSources.map(source => ({ ...source, url: "" })) } : state;
             native("exportBackup", { xml: model.toXML(snapshot), offline });
@@ -143,6 +150,7 @@
         onState(handler) { const stop = listen(observers, handler); if (state) handler(state); return stop; },
         onAction(handler) { return listen(actions, handler); },
         get state() { return state; }, get environment() { return environment; },
+        get language() { return language(); },
         change, command, flush() { return queue; }
     });
     window.CKReceive = event => {
@@ -208,7 +216,7 @@
                 face.load().then(font => {
                     if (currentFont) document.fonts.delete(currentFont);
                     currentFont = font; document.fonts.add(font);
-                }).catch(() => report("无法载入乐米像素体。"));
+                }).catch(() => report(t("无法载入乐米像素体。", "Could not load the Lemi Pixel font.")));
             }
             break;
         }

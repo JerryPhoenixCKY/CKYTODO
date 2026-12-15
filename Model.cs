@@ -10,6 +10,23 @@ using System.Xml.Serialization;
 
 namespace Dayfold
 {
+    internal static partial class UiLang
+    {
+        // Keep user titles intact, including lists named after a default list.
+        public static string ListName(TodoList list)
+        {
+            if (!En) return list.Title;
+            switch (list.Id)
+            {
+                case "inbox": if (list.Title == "收集箱") return "Inbox"; break;
+                case "work": if (list.Title == "工作") return "Work"; break;
+                case "study": if (list.Title == "学习") return "Study"; break;
+                case "life": if (list.Title == "生活") return "Life"; break;
+            }
+            return list.Title;
+        }
+    }
+
     public sealed class TodoStep
     {
         public string Title { get; set; }
@@ -258,13 +275,13 @@ namespace Dayfold
             try { backup = ReadIfPresent(DataFile + ".bak"); }
             catch (InvalidDataException e)
             {
-                throw new StoreRecoveryException("自动备份也无法读取。原文件保存在 " + DirectoryPath,
+                throw new StoreRecoveryException(UiLang.Pick("自动备份也无法读取。原文件保存在 ", "The automatic backup could not be read either. Original files are in ") + DirectoryPath,
                     damaged == null ? (Exception)e : new AggregateException(damaged, e));
             }
             if (backup == null)
             {
                 if (damaged != null)
-                    throw new StoreRecoveryException("本机数据文件损坏，且没有自动备份。原文件保存在 " + DirectoryPath, damaged);
+                    throw new StoreRecoveryException(UiLang.Pick("本机数据文件损坏，且没有自动备份。原文件保存在 ", "Local data is damaged and no automatic backup is available. Original files are in ") + DirectoryPath, damaged);
                 return AppState.Fresh();
             }
             return Restore(backup, damaged != null);
@@ -284,7 +301,7 @@ namespace Dayfold
             try
             {
                 if (ReadIfPresent(DataFile) != null)
-                    throw new IOException("主数据文件已可读取，请重新打开应用。");
+                    throw new IOException(UiLang.Pick("主数据文件已可读取，请重新打开应用。", "Your data is readable again. Please reopen the app."));
             }
             catch (InvalidDataException) { damaged = true; }
             return Restore(candidate, damaged);
@@ -295,7 +312,7 @@ namespace Dayfold
             // Replace a corrupt primary in one filesystem operation. The normal .bak stays untouched.
             string archive = damaged ? DataFile + ".unreadable-" + Guid.NewGuid().ToString("N") : null;
             WriteFile(DataFile, validated, archive, !damaged);
-            RecoveryNotice = damaged ? "已从备份恢复。原文件保存在数据文件夹内。" : "已从备份恢复缺失的主数据文件。";
+            RecoveryNotice = damaged ? UiLang.Pick("已从备份恢复。原文件保存在数据文件夹内。", "Restored from backup. Your original file is in the data folder.") : UiLang.Pick("已从备份恢复缺失的主数据文件。", "The missing data file was restored from backup.");
             return validated;
         }
 
@@ -317,14 +334,14 @@ namespace Dayfold
                         return state;
                     }
                 }
-                catch (XmlException e) { throw new InvalidDataException("数据文件的 XML 不完整或格式无效。", e); }
+                catch (XmlException e) { throw new InvalidDataException(UiLang.Pick("数据文件的 XML 不完整或格式无效。", "The data file contains incomplete or invalid XML."), e); }
                 catch (InvalidOperationException e)
                 {
                     Exception cause = e.GetBaseException();
                     if (cause is IOException || cause is UnauthorizedAccessException)
                         System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cause).Throw();
                     if (cause is FormatException || cause is OverflowException || cause is XmlException)
-                        throw new InvalidDataException("数据文件中的字段格式无效。", e);
+                        throw new InvalidDataException(UiLang.Pick("数据文件中的字段格式无效。", "The data file contains an invalid field."), e);
                     throw;
                 }
             }
@@ -340,19 +357,19 @@ namespace Dayfold
 
         private static void CheckDocument(Stream source)
         {
-            if (source.Length > MaxBytes) throw new NotSupportedException("数据文件超出当前支持的 64 MiB 大小限制。");
+            if (source.Length > MaxBytes) throw new NotSupportedException(UiLang.Pick("数据文件超出当前支持的 64 MiB 大小限制。", "The data file exceeds the 64 MiB limit."));
             using (var reader = XmlReader.Create(source, ReaderSettings()))
             {
-                if (reader.MoveToContent() != XmlNodeType.Element) throw new InvalidDataException("数据文件缺少根元素。");
+                if (reader.MoveToContent() != XmlNodeType.Element) throw new InvalidDataException(UiLang.Pick("数据文件缺少根元素。", "The data file has no root element."));
                 if (reader.LocalName != "Dayfold" || reader.NamespaceURI.Length != 0)
-                    throw new NotSupportedException("此文件不是受支持的 CKYTODO 或拾日备份。");
+                    throw new NotSupportedException(UiLang.Pick("此文件不是受支持的 CKYTODO 或拾日备份。", "Choose a supported CKYTODO or Dayfold backup."));
                 string version = reader.GetAttribute("Version");
                 int number;
                 if (version != null)
                 {
                     if (!int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
-                        throw new InvalidDataException("备份版本字段无效。");
-                    if (number != 1) throw new NotSupportedException("当前应用无法读取版本 " + number + " 的数据。请使用兼容版本打开。");
+                        throw new InvalidDataException(UiLang.Pick("备份版本字段无效。", "Invalid backup version."));
+                    if (number != 1) throw new NotSupportedException(UiLang.Pick("当前应用无法读取版本 ", "CKYTODO cannot read version ") + number + UiLang.Pick(" 的数据。请使用兼容版本打开。", " data. Use a compatible app version."));
                 }
                 int elements = 0;
                 var sections = new HashSet<string>(StringComparer.Ordinal);
@@ -360,44 +377,44 @@ namespace Dayfold
                 {
                     if (reader.NodeType != XmlNodeType.Element) continue;
                     if (++elements > MaxElements || reader.Depth > MaxDepth)
-                        throw new NotSupportedException("数据文件的项目数量或层级超过当前支持的范围。");
+                        throw new NotSupportedException(UiLang.Pick("数据文件的项目数量或层级超过当前支持的范围。", "This file contains too many items or levels."));
                     if (reader.Depth == 1 && reader.NamespaceURI.Length == 0 &&
                         (reader.LocalName == "Lists" || reader.LocalName == "Tasks" ||
                          reader.LocalName == "Options" || reader.LocalName == "ScheduleSources") &&
                         !sections.Add(reader.LocalName))
-                        throw new InvalidDataException("备份含有重复的数据分区：" + reader.LocalName + "。");
+                        throw new InvalidDataException(UiLang.Pick("备份含有重复的数据分区：", "Duplicate section in backup: ") + reader.LocalName + UiLang.Pick("。", "."));
                 } while (reader.Read());
                 if (!sections.Contains("Lists") || !sections.Contains("Tasks"))
-                    throw new InvalidDataException("备份缺少清单或任务分区。");
+                    throw new InvalidDataException(UiLang.Pick("备份缺少清单或任务分区。", "The backup is missing its lists or tasks section."));
             }
         }
 
         private static void Validate(AppState state, bool normalize)
         {
             if (state == null || state.Tasks == null || state.Lists == null)
-                throw new InvalidDataException("数据文件缺少清单或任务集合。");
-            if (state.Version != 1) throw new NotSupportedException("备份版本不受支持。");
+                throw new InvalidDataException(UiLang.Pick("数据文件缺少清单或任务集合。", "The data file is missing lists or tasks."));
+            if (state.Version != 1) throw new NotSupportedException(UiLang.Pick("备份版本不受支持。", "Unsupported backup version."));
             var listIds = new HashSet<string>();
             foreach (var list in state.Lists)
             {
                 if (list == null || string.IsNullOrWhiteSpace(list.Id) || string.IsNullOrWhiteSpace(list.Title) || !listIds.Add(list.Id))
-                    throw new InvalidDataException("备份中的清单名称或编号无效。");
+                    throw new InvalidDataException(UiLang.Pick("备份中的清单名称或编号无效。", "Invalid list name or ID in the backup."));
                 if (normalize && (list.Color == null || !System.Text.RegularExpressions.Regex.IsMatch(list.Color, @"^#[0-9A-Fa-f]{6}$")))
                     list.Color = "#788374";
             }
-            if (!listIds.Contains("inbox")) throw new InvalidDataException("备份缺少收集箱。");
+            if (!listIds.Contains("inbox")) throw new InvalidDataException(UiLang.Pick("备份缺少收集箱。", "The backup is missing the inbox."));
             if (state.ScheduleSources == null || state.ScheduleSources.Count > 32)
-                throw new InvalidDataException("最多可保存 32 个日程来源。");
+                throw new InvalidDataException(UiLang.Pick("最多可保存 32 个日程来源。", "You can save up to 32 calendar sources."));
             var sourceIds = new HashSet<string>();
             long sourceLength = 0;
             foreach (var source in state.ScheduleSources)
             {
                 if (source == null || string.IsNullOrWhiteSpace(source.Id) || !sourceIds.Add(source.Id) ||
                     string.IsNullOrWhiteSpace(source.Name) || string.IsNullOrEmpty(source.Content))
-                    throw new InvalidDataException("日程来源的编号、名称或内容无效。");
+                    throw new InvalidDataException(UiLang.Pick("日程来源的编号、名称或内容无效。", "Invalid calendar source ID, name or content."));
                 sourceLength += source.Content.Length;
                 if (source.Content.Length > 2 * 1024 * 1024 || sourceLength > 16 * 1024 * 1024)
-                    throw new InvalidDataException("日程来源内容超出大小限制。");
+                    throw new InvalidDataException(UiLang.Pick("日程来源内容超出大小限制。", "The calendar source exceeds the size limit."));
             }
             if (normalize) state.Options.Normalize(listIds);
             var taskIds = new HashSet<string>();
@@ -405,7 +422,7 @@ namespace Dayfold
             {
                 if (t == null || string.IsNullOrWhiteSpace(t.Id) || !taskIds.Add(t.Id) ||
                     string.IsNullOrWhiteSpace(t.Title) || !listIds.Contains(t.ListId))
-                    throw new InvalidDataException("备份中的任务或所属清单无效。");
+                    throw new InvalidDataException(UiLang.Pick("备份中的任务或所属清单无效。", "Invalid task or list in the backup."));
                 if (!normalize) continue;
                 t.Priority = Math.Max(0, Math.Min(t.Priority, 2));
                 TaskRecurrence.Normalize(t);
@@ -471,7 +488,7 @@ namespace Dayfold
             try
             {
                 if ((File.GetAttributes(path) & FileAttributes.Directory) != 0)
-                    throw new IOException("文件位置已被文件夹占用：" + path);
+                    throw new IOException(UiLang.Pick("文件位置已被文件夹占用：", "A folder already exists at this path: ") + path);
                 return true;
             }
             catch (FileNotFoundException) { return false; }

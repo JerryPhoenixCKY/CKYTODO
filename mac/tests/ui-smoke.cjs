@@ -69,6 +69,62 @@
         const act=(name,payload={})=>main.receive({type:"action",name,payload});
         const wait=async fn=>until(()=>main.js(fn),fn);
         const today=await main.js("CKModel.localISO().slice(0,10)");
+        // Start in Chinese, switch in the open settings panel, then restore the
+        // original language. None of this changes a task, list or imported event.
+        assert.equal((await main.state()).options.language,"zh");
+        await main.js(`CKHost.change(s=>{
+            s.tasks.push({...CKModel.newTask(s,"study",CKModel.localISO().slice(0,10)),id:"lang-task",title:"今天 <Task>"});
+            s.lists.push({id:"lang-list",title:"工作",color:"#a882ff"});
+        })`);
+        const preLanguage=await main.state();
+        await main.click('[data-action="settings"]');
+        failNext=true;
+        await main.click('[data-language="en"]');
+        await wait('document.querySelector("#sheet .form-error").textContent.includes("测试写入失败")');
+        assert.equal(await main.read("#sheet-title"),"设置");
+        await main.click('[data-language="en"]');
+        await wait('document.documentElement.lang==="en" && document.querySelector("#sheet-title").textContent==="Settings"');
+        await until(()=>widget.js('document.documentElement.lang==="en" && document.querySelector("#hide").textContent==="Hide"'),"widget language");
+        assert.equal(await main.js('document.querySelector("#sheet").open && document.querySelector("[data-language=en]").ariaPressed'),"true");
+        assert.equal(await main.read(".editor-actions [data-close]"),"Done");
+        assert.equal(await main.read("#page h1"),"Today");
+        assert.ok((await widget.read("#rows")).includes("今天 <Task>"));
+        assert.equal(await main.read('[data-id="lang-list"] .cut'),"工作");
+        assert.equal(await main.read('[data-id="study"] .cut'),"Study");
+        assert.ok(xml.includes("<Language>en</Language>"));
+        assert.deepEqual(await main.state(),{...preLanguage,options:{...preLanguage.options,language:"en"}});
+        await main.click('[data-tab="2"]');
+        assert.ok((await main.read(".sheet-body")).includes("Widget width"));
+        await main.click(".editor-actions [data-close]");
+        await main.js("window.previousLanguageSession=true");
+        await main.send("Page.reload");
+        await until(()=>main.js('!window.previousLanguageSession && document.documentElement.lang==="en" && document.querySelector("#page h1")?.textContent==="Today"').catch(()=>false),"English restores after reload");
+        await act("editList",{id:"study"});
+        assert.equal(await main.js('document.querySelector("#list-title").value'),"Study");
+        await main.click("[data-save]");
+        await wait('!document.querySelector("#sheet").open');
+        assert.deepEqual((await main.state()).lists,preLanguage.lists);
+        await act("newTask");
+        assert.equal(await main.read("#sheet-title"),"New Task");
+        await main.click('[data-day="today"]');
+        await main.fill("#task-repeat","weekly");
+        assert.ok(/Mon|Tue|Wed|Thu|Fri|Sat|Sun/.test(await main.read("#repeat-preview")));
+        assert.equal(await main.read("#repeat-unit"),"week");
+        await main.click("[data-close]");
+        await main.click('.nav-row[data-id="calendar"]');
+        await main.click('[data-calendar-view="week"]');
+        await wait('document.querySelector(".week-days")?.getAttribute("aria-label")==="Week schedule"');
+        assert.equal(await main.read(".calendar-actions [data-action=importSchedule]"),"Import");
+        await main.click('[data-action="scheduleSources"]');
+        assert.equal(await main.read("#sources-title"),"Calendar Sources");
+        await main.click("#sources [data-dismiss]");
+        await act("settings");
+        await main.click('[data-language="zh"]');
+        await wait('document.documentElement.lang==="zh-Hans" && document.querySelector("#sheet-title").textContent==="设置"');
+        await until(()=>widget.js('document.querySelector("#hide").textContent==="收起"'),"widget language restored");
+        await main.click(".editor-actions [data-close]");
+        await main.js('CKHost.change(s=>{s.lists=s.lists.filter(l=>l.id!=="lang-list"); s.tasks=[];s.options.calendarView="month";})');
+        await act("today");
         await act("newList");await main.fill("#list-title","示例项目");await main.fill("#field-date",today);await main.fill("#field-time","19:00");
         await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.lists.some(l=>l.title==="示例项目")');
         const listId=(await main.state()).lists.find(l=>l.title==="示例项目").id;
@@ -471,8 +527,24 @@
         await main.send("Emulation.setDeviceMetricsOverride",{width:400,height:520,deviceScaleFactor:2,mobile:false});
         await wait('getComputedStyle(document.querySelector(".progress-art")).display==="none"');
         assert.ok(await main.js('document.querySelector(".progress-copy").scrollWidth<=document.querySelector(".progress-card").clientWidth'));
+        // At 150% the language choice remains reachable even on a small screen.
+        await act("settings");
+        await main.click('[data-language="en"]');
+        await wait('document.querySelector("#sheet-title").textContent==="Settings"');
+        assert.ok(await main.js(`(()=>{
+            const body=document.querySelector(".sheet-body"),bounds=body.getBoundingClientRect();
+            return body.scrollWidth<=body.clientWidth+1 && [...document.querySelectorAll("[data-language]")].every(b=>{
+                const rect=b.getBoundingClientRect();
+                return rect.top>=bounds.top && rect.bottom<=bounds.bottom && rect.right<=bounds.right;
+            });
+        })()`),"language buttons fit in a narrow settings panel");
+        await until(()=>widget.js('document.documentElement.lang==="en"'),"narrow widget in English");
+        assert.ok(await widget.js('document.querySelector("#hide").getBoundingClientRect().right<=innerWidth'));
+        await main.click('[data-language="zh"]');
+        await wait('document.documentElement.lang==="zh-Hans"');
+        await main.click(".editor-actions [data-close]");
         assert.equal(exception.join("\n"),"");
-        console.log("PASS: task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
+        console.log("PASS: language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
     }
     run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
         for(const p of pages)p.ws.close();

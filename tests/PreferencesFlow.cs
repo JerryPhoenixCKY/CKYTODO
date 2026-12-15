@@ -33,6 +33,7 @@ namespace Dayfold.Tests
                 var seed = AppState.Fresh();
                 seed.WidgetVisible = false;
                 store.Save(seed);
+                CheckLanguage(store);
                 using (var planner = new Planner(store))
                 {
                     Settings(planner, w => Configure(w, store));
@@ -127,6 +128,44 @@ namespace Dayfold.Tests
                         foreach (string f in Directory.GetFiles(directory)) File.Delete(f);
                         Directory.Delete(directory);
                     }
+            }
+        }
+
+        private static void CheckLanguage(Store store)
+        {
+            using (var planner = new Planner(store))
+            {
+                var dialog = new Preferences(planner, owner);
+                Modal("CKYTODO 设置", () => dialog.ShowDialog(), w =>
+                {
+                    ChangeFontScale(w, 150);
+                    w.Width = 510;
+                    Click(w, "English");
+                    Require(w.Title == "CKYTODO Settings" && store.Load().Options.Language == "en", "switch the open settings window");
+                    Selected(w, "Text size", "150%");
+                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "English")) == "Selected", "English visibly selected");
+                    Click(w, "Tasks & alerts");
+                    Selected(w, "Default list", "Inbox");
+                    Selected(w, "Default priority", "Normal");
+                    Click(w, "Desktop");
+                    Selected(w, "Widget width", "Auto");
+                    Click(w, "Data & font");
+                    Find<Button>(w, "Export backup");
+                    Click(w, "Done");
+                });
+            }
+            using (var reopened = new Planner(store))
+            {
+                Require(reopened.State.Lists.First(l => l.Id == "inbox").Title == "收集箱", "localization leaves list data unchanged");
+                var window = new Preferences(reopened, owner);
+                Modal("CKYTODO Settings", () => window.ShowDialog(), w =>
+                {
+                    Selected(w, "Text size", "150%");
+                    Click(w, "简体中文");
+                    Require(w.Title == "CKYTODO 设置" && reopened.Storage.Load().Options.Language == "zh", "return to Chinese after restart");
+                    ChangeFontScale(w, 100);
+                    Click(w, "完成");
+                });
             }
         }
 

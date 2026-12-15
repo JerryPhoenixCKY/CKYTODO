@@ -32,10 +32,10 @@ namespace Dayfold
         {
             var info = new FileInfo(filename);
             if (!info.Exists || info.Length == 0 || info.Length > 16 * 1024 * 1024)
-                throw new InvalidDataException("请选择有效的乐米像素体 TTF 文件（最大 16 MB）。");
+                throw new InvalidDataException(UiLang.Pick("请选择有效的乐米像素体 TTF 文件（最大 16 MB）。", "Choose a valid Lemi Pixel TTF file up to 16 MB."));
             var face = new GlyphTypeface(new Uri(info.FullName));
             if (!face.FamilyNames.Values.Any(name => name == "LemiXiangSuTi" || name == "乐米像素体"))
-                throw new InvalidDataException("所选字体的名称与乐米像素体不符。");
+                throw new InvalidDataException(UiLang.Pick("所选字体的名称与乐米像素体不符。", "The selected font is not Lemi Pixel."));
             if (String.Equals(info.FullName, LocalFont, StringComparison.OrdinalIgnoreCase)) return;
             Directory.CreateDirectory(FontDirectory);
             string staged = Path.Combine(FontDirectory, Guid.NewGuid().ToString("N") + ".tmp");

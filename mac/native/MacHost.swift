@@ -13,6 +13,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     #else
     let testing = false
     #endif
+    private(set) var language = MacLanguage.zh
     var files: PlannerFiles!
     var mainView: WKWebView!
     var cardView: WKWebView!
@@ -32,6 +33,9 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     var testScheduleSelections = [URL]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The validated planner settings are authoritative. Keep the last selection
+        // for menus and errors shown before the web view can read the planner.
+        if !testing && UserDefaults.standard.string(forKey: "interfaceLanguage") == "en" { language = .en }
         do {
             let root: URL
             if testing {
@@ -75,9 +79,17 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         } catch {
             if testing { failTest(error.localizedDescription) }
             NSApplication.shared.activate(ignoringOtherApps: true)
-            NSAlert(error: error).runModal()
+            let panel = NSAlert()
+            panel.messageText = "CKYTODO"
+            panel.informativeText = describe(error)
+            panel.addButton(withTitle: language("好", "OK"))
+            panel.runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    func describe(_ error: Error) -> String {
+        (error as? MacError)?.description(in: language) ?? error.localizedDescription
     }
 
     static var launchedAtLogin: Bool {
@@ -104,7 +116,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
     func loadPage(_ view: WKWebView, _ name: String) throws {
         guard let url = Bundle.main.url(forResource: name, withExtension: "html", subdirectory: "web") else {
-            throw MacError.message("安装包中缺少 " + name + ".html。")
+            throw MacError.message("安装包中缺少 " + name + ".html。", "The app is missing " + name + ".html.")
         }
         view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
@@ -125,7 +137,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === mainView { mainReady = false } else { cardReady = false }
         do { try loadPage(webView, webView === mainView ? "index" : "widget") }
-        catch { alert(error.localizedDescription) }
+        catch { alert(describe(error)) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -146,6 +158,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
     func state(backup: Bool = false, id: Any? = nil) -> [String: Any] {
         var value: [String: Any] = ["type": "state", "revision": revision, "xml": xml as Any? ?? NSNull(),
+                                    "language": language.rawValue,
                                     "loginEnabled": SMAppService.mainApp.status == .enabled,
                                     "pendingApproval": SMAppService.mainApp.status == .requiresApproval]
         if backup { value["backup"] = previous as Any? ?? NSNull() }
@@ -168,7 +181,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             }
         case "save":
             if source === cardView && (body["restore"] as? Bool == true || body["recovery"] as? Bool == true) {
-                send(source, ["type": "error", "id": body["id"] as? String ?? "", "message": "请在主窗口恢复备份。"])
+                send(source, ["type": "error", "id": body["id"] as? String ?? "", "message": language("请在主窗口恢复备份。", "Restore backups in the main window.")])
                 return
             }
             queuedSaves.append((body, source))
@@ -191,7 +204,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             return
         }
         guard let next = body["xml"] as? String else {
-            send(source, ["type": "error", "id": id, "message": "缺少待保存数据。"])
+            send(source, ["type": "error", "id": id, "message": language("缺少待保存数据。", "There is no data to save.")])
             nextSave()
             return
         }
@@ -216,7 +229,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.send(source, ["type": "error", "message": error.localizedDescription, "id": id])
+                    self.send(source, ["type": "error", "message": self.describe(error), "id": id])
                     self.saving = false
                     self.nextSave()
                 }
@@ -264,7 +277,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         group.notify(queue: .main) {
             if let message = errorMessage {
                 self.finishing = false
-                self.alert("待办尚未保存。请重试后退出。\n" + message)
+                self.alert(self.language("待办尚未保存。请重试后退出。\n", "Your tasks have not been saved. Try again before quitting.\n") + message)
             }
             sender.reply(toApplicationShouldTerminate: errorMessage == nil)
         }
@@ -291,7 +304,13 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             }
         case "widgetConfig" where web === mainView:
             card.configure(payload)
-            toggleItem?.title = card.requestedVisible ? "隐藏桌面小组件" : "显示桌面小组件"
+            let selected = MacLanguage(rawValue: payload["language"] as? String ?? "") ?? .zh
+            if selected != language {
+                language = selected
+                if !testing { UserDefaults.standard.set(selected.rawValue, forKey: "interfaceLanguage") }
+                installMenus()
+            }
+            toggleItem?.title = widgetMenuTitle
         case "widgetMeasure" where web === cardView:
             if let height = payload["height"] as? Double, let drag = payload["drag"] as? [Double] {
                 card.measure(height: height, drag: drag)
@@ -320,7 +339,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let panel = NSAlert()
         panel.messageText = "CKYTODO"
         panel.informativeText = text
-        panel.addButton(withTitle: "好")
+        panel.addButton(withTitle: language("好", "OK"))
         if window.attachedSheet == nil { panel.beginSheetModal(for: window, completionHandler: nil) }
         else { panel.runModal() }
     }
@@ -332,7 +351,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let panel = NSAlert()
         panel.messageText = "CKYTODO"
         panel.informativeText = message
-        panel.addButton(withTitle: "好")
+        panel.addButton(withTitle: language("好", "OK"))
         panel.beginSheetModal(for: window) { _ in completionHandler() }
     }
 
@@ -343,8 +362,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let panel = NSAlert()
         panel.messageText = "CKYTODO"
         panel.informativeText = message
-        panel.addButton(withTitle: "确定")
-        panel.addButton(withTitle: "取消")
+        panel.addButton(withTitle: language("确定", "OK"))
+        panel.addButton(withTitle: language("取消", "Cancel"))
         panel.beginSheetModal(for: window) { choice in completionHandler(choice == .alertFirstButtonReturn) }
     }
 }

@@ -75,7 +75,7 @@ extension MacHost {
         guard isBundledPage(mainView.url, in: mainView), isBundledPage(cardView.url, in: cardView),
               !isBundledPage(mainView.url, in: cardView), !isBundledPage(nil, in: mainView),
               canSendCommand("openMain", from: cardView),
-              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData"].allSatisfy({
+              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData", "widgetConfig"].allSatisfy({
                   canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
               }) else { failTest("Unexpected document or widget command permissions.") }
         guard card.level.rawValue < NSWindow.Level.normal.rawValue, !card.canBecomeKey,
@@ -191,7 +191,42 @@ extension MacHost {
                 await CKHost.change(s=>Object.assign(s,CKModel.fresh())); await CKHost.flush();
                 CKMain.action('today'); return true;
                 """
-                self.evaluate(verify, in: self.mainView) { _ in self.runExtraChecks() }
+                self.evaluate(verify, in: self.mainView) { _ in self.checkLanguage(.en) }
+            }
+        }
+    }
+
+    private func checkLanguage(_ target: MacLanguage) {
+        let originalItem = statusItem
+        let select = """
+        if (!document.querySelector('#sheet').open) CKMain.action('settings');
+        const selector = '#sheet [data-language="\(target.rawValue)"]';
+        document.querySelector(selector).click();
+        await CKHost.flush();
+        for (let n=0; n<60; n++) {
+            if (CKHost.state.options.language === '\(target.rawValue)' &&
+                document.querySelector(selector)?.getAttribute('aria-pressed') === 'true') return true;
+            await new Promise(r=>setTimeout(r,50));
+        }
+        return false;
+        """
+        evaluate(select, in: mainView) { saved in
+            let expected = target("新建任务", "New Task")
+            guard saved as? Bool == true, self.language == target,
+                  self.statusItem === originalItem,
+                  self.statusItem?.menu?.item(withTitle: expected) != nil,
+                  NSApp.mainMenu?.items.contains(where: { $0.submenu?.item(withTitle: expected) != nil }) == true,
+                  self.card.title == target("CKYTODO 小组件", "CKYTODO Widget"),
+                  self.xml?.contains("<Language>\(target.rawValue)</Language>") == true else {
+                self.failTest("Language was not synchronized across settings, menus, widget and disk.")
+            }
+            let widget = "return CKHost.state.options.language === '\(target.rawValue)'"
+            self.evaluate(widget, in: self.cardView) { value in
+                guard value as? Bool == true else { self.failTest("Language not propagated to the desktop widget.") }
+                if target == .en { self.checkLanguage(.zh); return }
+                self.evaluate("document.querySelector('#sheet [data-close]').click(); return true", in: self.mainView) { _ in
+                    self.runExtraChecks()
+                }
             }
         }
     }
@@ -216,7 +251,7 @@ extension MacHost {
         do {
             _ = try PlannerFiles.readData(root, limit: 512)
             failTest("A directory was accepted as an import file.")
-        } catch MacError.message(_) { /* expected */ }
+        } catch MacError.message(_, _) { /* expected */ }
         let emptyDirectory = root.appendingPathComponent("existing-folder")
         try fm.createDirectory(at: emptyDirectory, withIntermediateDirectories: false)
         do {
