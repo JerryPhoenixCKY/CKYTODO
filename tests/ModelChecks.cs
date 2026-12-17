@@ -27,16 +27,26 @@ namespace Dayfold.Tests
                 Console.WriteLine("PASS  Backup rotation, recovery, preserved unreadable data");
                 InStore(directory, "first", FirstSaveAndMissingPrimary);
                 InStore(directory, "blocked", BlockedFiles);
+                InStore(directory, "reader", BriefReader);
                 InStore(directory, "conflict", ConflictingDirectory);
                 InStore(directory, "manual", ManualRecovery);
+                InStore(directory, "restore-generations", RestoreGenerations);
+                InStore(directory, "restore-identical", IdenticalGenerations);
+                Console.WriteLine("PASS  Pre-restore generations, identical backup deduplication and live-file export protection");
                 InStore(directory, "formats", DocumentLimits);
                 Console.WriteLine("PASS  First-save backup, file locks, manual recovery, version and XML limits");
                 InStore(directory, "options", PreferencesRoundTrip);
+                InStore(directory, "personalization", Personalization);
+                Console.WriteLine("PASS  Personalization defaults, backup migration and individual preference recovery");
                 InStore(directory, "schedules", ScheduleBackups);
                 TaskDefaultsAndReminders();
                 Console.WriteLine("PASS  Legacy preferences, deep copies, settings backups, task defaults and reminder controls");
                 InStore(directory, "sidebar", SidebarOrder);
                 Console.WriteLine("PASS  Workspace/list ordering, inbox membership, legacy migration, no-op writes and backup recovery");
+                InStore(directory, "widths", SidebarWidths);
+                Console.WriteLine("PASS  Independent sidebar widths, bounds, reset, legacy and damaged backups");
+                InStore(directory, "widget-order", WidgetOrder);
+                Console.WriteLine("PASS  Widget row ordering, hidden slots, stale drops and XML recovery");
                 return 0;
             }
             catch (Exception exception)
@@ -55,6 +65,106 @@ namespace Dayfold.Tests
         private static void Require(bool condition, string description)
         {
             if (!condition) throw new InvalidOperationException(description);
+        }
+
+        private static void WidgetOrder(Store store)
+        {
+            var state = AppState.Fresh();
+            state.Lists.Single(l => l.Id == "work").Due = March1;
+            foreach (string key in new[] { "work", "Work", "hidden", "x:<&>" })
+                state.Tasks.Add(new TodoItem { Id = key, Title = "Same title", Due = March1 });
+            var original = state.Tasks.Select(t => t.Id).ToArray();
+            var automatic = new[] { "task:work", "list:work", "task:hidden", "task:Work" };
+            var o = state.Options;
+            Require(o.WidgetOrder.Length == 0 && WidgetOrdering.Apply(automatic, null).SequenceEqual(automatic),
+                "empty order preserves automatic preview");
+            Require(WidgetOrdering.Move(state, automatic, "task:Work", "task:work", false), "move matching task title to top");
+            var first = new[] { "task:Work", "task:work", "list:work", "task:hidden" };
+            Require(o.WidgetOrder.SequenceEqual(first) && WidgetOrdering.Apply(automatic, o.WidgetOrder).SequenceEqual(first),
+                "case-sensitive IDs and list/task namespaces");
+            Require(!WidgetOrdering.Move(state, automatic, "task:work", "list:work", true), "reject stale preview");
+            Require(!WidgetOrdering.Move(state, first, "task:work", "task:Work", true) &&
+                !WidgetOrdering.Move(state, first, "list:work", "list:work", false) &&
+                !WidgetOrdering.Move(state, new[] { "task:work", "missing" }, "missing", "task:work", false) &&
+                !WidgetOrdering.Move(state, new[] { "task:work", "task:work", "task:Work" }, "task:Work", "task:work", false) &&
+                o.WidgetOrder.SequenceEqual(first), "invalid or no-op drops leave preferences unchanged");
+            var filtered = WidgetOrdering.Apply(new[] { "list:work", "task:Work" }, o.WidgetOrder);
+            Require(WidgetOrdering.Move(state, filtered, "task:Work", "list:work", true), "move filtered row down");
+            Require(o.WidgetOrder.SequenceEqual(new[] { "list:work", "task:work", "task:Work", "task:hidden" }),
+                "unshown rows keep their positions");
+            var fresh = new[] { "task:Work", "task:x:<&>", "list:work" };
+            var shown = WidgetOrdering.Apply(fresh, o.WidgetOrder);
+            Require(shown.SequenceEqual(new[] { "list:work", "task:x:<&>", "task:Work" }) &&
+                WidgetOrdering.Move(state, shown, shown[1], shown[0], false), "new item keeps its automatic slot until dragged");
+            Require(WidgetOrdering.Apply(fresh, o.WidgetOrder).SequenceEqual(new[] { shown[1], shown[0], shown[2] }) &&
+                state.Tasks.Select(t => t.Id).SequenceEqual(original) && state.Tasks.All(t => t.Due == March1 && !t.Done),
+                "widget order does not reorder or modify tasks");
+            var expected = (string[])o.WidgetOrder.Clone();
+            state.Copy().Options.WidgetOrder[0] = "changed";
+            store.Save(state);
+            Require(store.Load().Options.WidgetOrder.SequenceEqual(expected), "widget order deep copy and restart");
+
+            var file = Path.Combine(store.DirectoryPath, "order.ckytodo");
+            var xml = new XmlDocument { XmlResolver = null };
+            xml.Load(store.DataFile);
+            var node = xml.SelectSingleNode("/Dayfold/Options/WidgetOrder");
+            node.InnerXml = "<string>bad</string><string>task:work</string><string>task:work</string>" +
+                "<string>task:gone</string><string>list:inbox</string><string>list:work</string>";
+            xml.Save(file);
+            Require(Store.Read(file).Options.WidgetOrder.SequenceEqual(new[] { "task:work", "list:work" }), "repair bad keys independently");
+            node.ParentNode.RemoveChild(node);
+            xml.Save(file);
+            Require(Store.Read(file).Options.WidgetOrder.Length == 0, "backups predating widget ordering");
+            state.Toggle("work", March1);
+            Require(!WidgetOrdering.Move(state, expected, "task:work", "list:work", true), "reject completed row");
+            state.RemoveList("work");
+            store.Save(state);
+            Require(store.Load().Options.WidgetOrder.SequenceEqual(expected.Where(k => k != "task:work" && k != "list:work")),
+                "drop completed and deleted entries only");
+        }
+
+        private static void SidebarWidths(Store store)
+        {
+            var state = AppState.Fresh();
+            state.Tasks.Add(new TodoItem { Title = "保留任务" });
+            var o = state.Options;
+            Require(o.SidebarWidthDip == 0 && o.AsideWidthDip == 0, "new profiles use automatic widths");
+            o.SidebarWidthDip = 236; o.AsideWidthDip = 312;
+            o.ResetPersonalization();
+            o.ShowTaskAside = false;
+            store.Save(state);
+            var saved = new Store(store.DirectoryPath).Load().Options;
+            Require(saved.SidebarWidthDip == 236 && saved.AsideWidthDip == 312 && !saved.ShowTaskAside,
+                "both widths survive a personalization reset, hiding the right pane and restarting");
+
+            var xml = new XmlDocument { XmlResolver = null };
+            var file = Path.Combine(store.DirectoryPath, "widths.ckytodo");
+            foreach (string field in new[] { "SidebarWidthDip", "AsideWidthDip" })
+            {
+                foreach (string bad in new[] { null, "invalid", "123456789123", "2.5e2", "250.4", "0x100" })
+                {
+                    xml.Load(store.DataFile);
+                    var node = xml.SelectSingleNode("/Dayfold/Options/" + field);
+                    if (bad == null) node.ParentNode.RemoveChild(node);
+                    else node.InnerText = bad;
+                    xml.Save(file);
+                    var read = Store.Read(file);
+                    Require(read.Options.SidebarWidthDip == (field == "SidebarWidthDip" ? 0 : 236) &&
+                        read.Options.AsideWidthDip == (field == "AsideWidthDip" ? 0 : 312) &&
+                        !read.Options.ShowTaskAside && read.Tasks.Single().Title == "保留任务",
+                        "repair only missing or malformed " + field);
+                }
+            }
+            int[,] sizes = { { 166, 480, 166, 480 }, { 360, 228, 360, 228 }, { 165, 320, 0, 320 },
+                { 361, 300, 0, 300 }, { 210, 227, 210, 0 }, { 240, 481, 240, 0 }, { 0, 0, 0, 0 } };
+            for (int i = 0; i < sizes.GetLength(0); ++i)
+            {
+                o.SidebarWidthDip = sizes[i, 0]; o.AsideWidthDip = sizes[i, 1];
+                Store.Write(file, state, false);
+                var read = Store.Read(file).Options;
+                Require(read.SidebarWidthDip == sizes[i, 2] && read.AsideWidthDip == sizes[i, 3],
+                    "sidebar dimensions validate independently at each boundary");
+            }
         }
 
         private static void SidebarOrder(Store store)
@@ -345,6 +455,16 @@ namespace Dayfold.Tests
             daily.RepeatUntil = "2026-12-20";
             Require(TaskRecurrence.Preview(daily, 8).SequenceEqual(new[] { monday, monday.AddDays(3), monday.AddDays(6) }),
                 "date limit includes a timed deadline on the last day");
+            foreach (var invalid in new[] { "2026-12-99", "bad" })
+            {
+                var draft = daily.Copy();
+                draft.RepeatUntil = invalid;
+                Require(TaskRecurrence.Preview(draft, 3).SequenceEqual(new[] { monday }),
+                    "malformed end dates cannot turn a draft into an unlimited series");
+            }
+            var unbounded = new TodoItem { Repeat = "daily", Due = monday, RepeatInterval = Int32.MaxValue };
+            Require(TaskRecurrence.Preview(unbounded, 2).SequenceEqual(new[] { monday, monday.AddDays(999) }),
+                "bound a draft interval before doing date arithmetic");
             var monthly = Recurring(state, "monthly", new DateTime(2027, 1, 10));
             monthly.RepeatMonthDay = 31;
             Require(TaskRecurrence.Preview(monthly, 4).SequenceEqual(new[] { monthly.Due.Value, new DateTime(2027, 1, 31),
@@ -455,6 +575,33 @@ namespace Dayfold.Tests
             throw new InvalidOperationException("Expected " + typeof(T).Name + " for " + operation);
         }
 
+        private static void RestoreGenerations(Store store)
+        {
+            var state = store.Load();
+            state.Tasks.Add(new TodoItem { Title = "之前" }); store.Save(state);
+            state.Tasks[0].Title = "现在"; store.Save(state);
+            var next = AppState.Fresh();
+            next.Tasks.Add(new TodoItem { Title = "导入" });
+            var prior = store.DataFile + ".bak";
+            Expect<IOException>(() => store.Export(store.DataFile.ToUpperInvariant(), next, false), "export to primary");
+            Expect<IOException>(() => store.Export(prior, next, true), "offline export to automatic backup");
+            Require(store.Load().Tasks.Single().Title == "现在" && Store.Read(prior).Tasks.Single().Title == "之前", "live files unchanged");
+            store.ArchiveBeforeRestore(state);
+            store.Save(next);
+            next.Tasks[0].Title = "导入后修改"; store.Save(next);
+            var archived = Directory.GetFiles(store.DirectoryPath).Where(p => p != store.DataFile && p != prior)
+                .Select(p => Store.Read(p).Tasks.Single().Title).ToArray();
+            Require(archived.Length == 2 && archived.Contains("之前") && archived.Contains("现在"), "both snapshots survive later rotations");
+        }
+
+        private static void IdenticalGenerations(Store store)
+        {
+            var state = store.Load();
+            state.Tasks.Add(new TodoItem { Title = "初次保存" }); store.Save(state);
+            store.ArchiveBeforeRestore(state);
+            Require(Directory.GetFiles(store.DirectoryPath).Length == 3, "identical contents need one archive");
+        }
+
         private static void FirstSaveAndMissingPrimary(Store store)
         {
             AppState state = store.Load();
@@ -469,6 +616,27 @@ namespace Dayfold.Tests
             Require(saved.SequenceEqual(File.ReadAllBytes(backup)), "recovering a missing primary keeps previous backup");
             store.Load();
             Require(store.RecoveryNotice == null, "later ordinary loads clear the recovery notice");
+        }
+
+        private static void BriefReader(Store store)
+        {
+            var state = store.Load();
+            state.Tasks.Add(new TodoItem { Title = "原内容" });
+            store.Save(state);
+            state.Tasks[0].Title = "刚保存的内容";
+            using (var reader = File.OpenRead(store.DataFile))
+            {
+                var release = new System.Threading.Thread(delegate() {
+                    System.Threading.Thread.Sleep(25);
+                    reader.Dispose();
+                });
+                release.Start();
+                try { store.Save(state); }
+                finally { release.Join(); }
+            }
+            Require(store.Load().Tasks.Single().Title == "刚保存的内容" &&
+                Store.Read(store.DataFile + ".bak").Tasks.Single().Title == "原内容",
+                "transient read lock rotates only once");
         }
 
         private static void BlockedFiles(Store store)
@@ -586,6 +754,98 @@ namespace Dayfold.Tests
                 "missing task section recovers the previous generation and preserves the incomplete original");
         }
 
+        private static void CheckPersonalizationDefaults(AppOptions o)
+        {
+            Require(o.Appearance == "lilac" && o.UpcomingRows == 5 && o.WidgetFontScalePercent == 0 &&
+                o.EffectiveWidgetFontScalePercent == o.FontScalePercent &&
+                o.ShowTodayProgress && o.ShowTaskAside && o.SidebarCounts && o.ShowTaskList && o.ShowTaskTags &&
+                !o.HighlightWeekends && !o.ReduceMotion && o.WidgetCalendar && o.WidgetCategories &&
+                o.WidgetPriority && !o.WidgetCompact, "personalization defaults preserve existing layouts");
+        }
+
+        private static void Personalization(Store store)
+        {
+            var state = AppState.Fresh();
+            state.Tasks.Add(new TodoItem { Title = "保留任务", Tags = "#study" });
+            var o = state.Options;
+            o.FontScalePercent = 130;
+            o.Language = "en";
+            o.WidgetRows = 6;
+            CheckPersonalizationDefaults(o);
+            var original = state.Copy();
+            o.Appearance = " MINT ";
+            o.UpcomingRows = 8;
+            o.WidgetFontScalePercent = 115;
+            o.ShowTodayProgress = o.ShowTaskAside = o.SidebarCounts = o.ShowTaskList = o.ShowTaskTags = false;
+            o.HighlightWeekends = o.ReduceMotion = o.WidgetCompact = true;
+            o.WidgetCalendar = o.WidgetCategories = o.WidgetPriority = false;
+            CheckPersonalizationDefaults(original.Options);
+            store.Save(state);
+            var saved = new Store(store.DirectoryPath).Load().Options;
+            Require(saved.Appearance == "mint" && saved.UpcomingRows == 8 && saved.WidgetFontScalePercent == 115 &&
+                saved.EffectiveWidgetFontScalePercent == 115 && saved.FontScalePercent == 130 &&
+                !saved.ShowTodayProgress && !saved.ShowTaskAside && !saved.SidebarCounts &&
+                !saved.ShowTaskList && !saved.ShowTaskTags && saved.HighlightWeekends && saved.ReduceMotion &&
+                !saved.WidgetCalendar && !saved.WidgetCategories && !saved.WidgetPriority && saved.WidgetCompact,
+                "all personalization overrides persist after restart");
+            saved.ResetPersonalization();
+            CheckPersonalizationDefaults(saved);
+            Require(saved.Language == "en" && saved.FontScalePercent == 130 && saved.WidgetRows == 6 &&
+                saved.EffectiveWidgetFontScalePercent == 130, "reset only touches personalization");
+
+            var xml = new XmlDocument { XmlResolver = null };
+            xml.Load(store.DataFile);
+            var options = xml.SelectSingleNode("/Dayfold/Options");
+            Require(options.SelectSingleNode("EffectiveWidgetFontScalePercent") == null, "derived widget size is never persisted");
+            var names = new[] { "Appearance", "UpcomingRows", "WidgetFontScalePercent", "ShowTodayProgress",
+                "ShowTaskAside", "SidebarCounts", "ShowTaskList", "ShowTaskTags", "HighlightWeekends", "ReduceMotion",
+                "WidgetCalendar", "WidgetCategories", "WidgetPriority", "WidgetCompact" };
+            string backup = Path.Combine(store.DirectoryPath, "personalized.ckytodo");
+            foreach (bool missing in new[] { false, true })
+            {
+                foreach (string name in names)
+                {
+                    var node = options.SelectSingleNode(name);
+                    if (missing) options.RemoveChild(node);
+                    else node.InnerText = name == "UpcomingRows" ? "999999999999" : "invalid";
+                }
+                xml.Save(backup);
+                var recovered = Store.Read(backup);
+                CheckPersonalizationDefaults(recovered.Options);
+                Require(recovered.Options.Language == "en" && recovered.Options.FontScalePercent == 130 &&
+                    recovered.Options.WidgetRows == 6 && recovered.Tasks.Single().Title == "保留任务" &&
+                    recovered.Tasks.Single().Tags == "#study", "legacy or damaged preferences preserve task and other settings");
+            }
+
+            string[] themes = { "lilac", "rose", "apricot", "mint" };
+            int[] rows = { 3, 5, 8, 10 };
+            for (int i = 0; i < themes.Length; i++)
+            {
+                o.Appearance = themes[i];
+                o.UpcomingRows = rows[i];
+                store.Save(state);
+                saved = store.Load().Options;
+                Require(saved.Appearance == themes[i] && saved.UpcomingRows == rows[i] && saved.WidgetRows == 6,
+                    "valid palette and upcoming row choices survive restart independently of widget rows");
+            }
+            foreach (int scale in new[] { 0, 85, 100, 115, 130, 150, 110 })
+            {
+                o.WidgetFontScalePercent = scale;
+                store.Save(state);
+                saved = store.Load().Options;
+                int expected = scale == 110 ? 0 : scale;
+                Require(saved.WidgetFontScalePercent == expected && saved.FontScalePercent == 130 &&
+                    saved.EffectiveWidgetFontScalePercent == (expected == 0 ? 130 : expected),
+                    "widget can follow the application or use an independent scale");
+            }
+            o.UpcomingRows = 6;
+            o.Appearance = "unknown";
+            store.Save(state);
+            saved = store.Load().Options;
+            Require(saved.UpcomingRows == 5 && saved.Appearance == "lilac" && !saved.ShowTaskList && saved.ReduceMotion,
+                "unsupported choices fall back individually");
+        }
+
         private static void PreferencesRoundTrip(Store store)
         {
             var state = store.Load();
@@ -597,6 +857,7 @@ namespace Dayfold.Tests
             legacy.Save(store.DataFile);
             state = store.Load();
             AppOptions options = state.Options;
+            CheckPersonalizationDefaults(options);
             Require(options.Language == "zh", "older backups default to Chinese");
             Require(options.FontScalePercent == 100 && options.StartView == "today" && options.TaskSort == "due" && !options.SundayFirst
                 && options.CalendarCompleted && options.CalendarListDeadlines && !options.CompactRows

@@ -27,8 +27,11 @@ class ModelWindowsFixture
         options.FontScalePercent = 150;
         options.CalendarCompleted = options.CalendarListDeadlines = false;
         options.WidgetRows = 8;
+        options.WidgetOrder = new[] { "task:undated", "list:study", "task:reading" };
         options.WidgetWidthDip = 360;
         options.WidgetHeightDip = 420;
+        options.SidebarWidthDip = 236;
+        options.AsideWidthDip = 312;
         options.WidgetScope = "week";
         options.WidgetImportantOnly = true;
         options.WidgetListDeadlines = false;
@@ -39,6 +42,13 @@ class ModelWindowsFixture
         options.RemindersEnabled = false;
         options.AllDayReminderHour = 11;
         options.Language = "en";
+        options.Appearance = "mint";
+        options.UpcomingRows = 8;
+        options.WidgetFontScalePercent = 115;
+        options.ShowTodayProgress = options.ShowTaskAside = options.SidebarCounts = false;
+        options.ShowTaskList = options.ShowTaskTags = false;
+        options.HighlightWeekends = options.ReduceMotion = options.WidgetCompact = true;
+        options.WidgetCalendar = options.WidgetCategories = options.WidgetPriority = false;
         var date = new DateTime(2028, 1, 31);
         state.Lists.First(x => x.Id == "study").Due = date.AddHours(18);
         state.Lists.Reverse();

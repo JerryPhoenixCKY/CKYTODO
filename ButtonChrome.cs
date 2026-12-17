@@ -15,15 +15,16 @@ namespace Dayfold
         internal static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
             "State", typeof(int), typeof(ButtonChrome), new PropertyMetadata(0, StateChanged));
 
-        internal static readonly ControlTemplate Primary = Make(2, 3, "#21112F", "#1C0E2D", "#9957DC");
-        internal static readonly ControlTemplate Command = Make(1, 3, "#30203F", "#30203F", Brand.Accent);
+        internal static readonly ControlTemplate Primary = Make(2, 3, Brand.Ink, Brand.Ink, Brand.Hero);
+        internal static readonly ControlTemplate Command = Make(1, 3, Brand.Ink, Brand.Ink, Brand.Accent);
         internal static readonly ControlTemplate Danger = Make(1, 2, "#70203D", "#571D39", "#681432");
         internal static readonly ControlTemplate Remove = Make(1, 2, "#902748", "#571D39", "#FFBFD1");
-        internal static readonly ControlTemplate Small = Make(1, 2, "#34234B", "#34234B", Brand.Accent);
-        internal static readonly ControlTemplate Tiny = Make(1, 1, "#44305D", "#352345", Brand.Accent);
-        internal static readonly ControlTemplate Check = Make(1, 2, "#412B58", "#352345", Brand.Accent, 21);
-        internal static readonly ControlTemplate WidgetCheck = Make(1, 2, "#412B58", "#352345", Brand.Accent, 19);
-        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", "#441E6A", "#A55DE9");
+        internal static readonly ControlTemplate Small = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent);
+        internal static readonly ControlTemplate Tiny = Make(1, 1, Brand.Ink, Brand.Ink, Brand.Accent);
+        internal static readonly ControlTemplate Check = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent, 21);
+        internal static readonly ControlTemplate WidgetCheck = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent, 19);
+        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", Brand.SideShadow, Brand.Accent);
+        internal static readonly ControlTemplate Selected = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Hero);
         internal static readonly ControlTemplate Inline = Flat(Brand.Accent);
 
         internal static ControlTemplate Flat(string tint)
@@ -64,7 +65,7 @@ namespace Dayfold
                 "<Border x:Name='Shadow' Background='" + shadow + "' Margin='" + (lift + depth) + "," +
                 (lift + depth) + ",0,0' IsHitTestVisible='False'/>";
             string line = depth == 0 ? "{TemplateBinding BorderThickness}" : depth >= 3 ? "2" : "1";
-            const string wash = "<Border x:Name='Wash' Background='TINT' Margin='INSET' Opacity='0' IsHitTestVisible='False'/>";
+            const string wash = "<Border x:Name='Wash' Tag='TINT' Background='TINT' Margin='INSET' Opacity='0' IsHitTestVisible='False'/>";
             var template = (ControlTemplate)XamlReader.Parse(markup.Replace("SHADOW", bottom)
                 .Replace("SQUARE_START", square > 0 ? "<Grid Width='" + square + "' Height='" + square + "'>" : "")
                 .Replace("SQUARE_END", square > 0 ? "</Grid>" : "")
@@ -109,7 +110,9 @@ namespace Dayfold
 
             int state = (int)e.NewValue;
             bool hover = state == 1, down = state == 2;
-            bool animate = state != 3 && plate.IsLoaded && SystemParameters.ClientAreaAnimation &&
+            if (wash.Tag as string == Brand.Hero) wash.Background = Personalization.Current.HeroBrush;
+            if (wash.Tag as string == Brand.Accent) wash.Background = Personalization.Current.AccentBrush;
+            bool animate = state != 3 && !Personalization.ReduceMotion && plate.IsLoaded && SystemParameters.ClientAreaAnimation &&
                 !SystemParameters.HighContrast;
             int ms = !animate ? 0 : down ? 60 : hover ? 145 : 125;
             var margins = plate.Margin;

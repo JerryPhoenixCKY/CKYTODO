@@ -22,6 +22,8 @@ namespace Dayfold.Tests
                     Exercise(main, "addTask");
                     planner.State.Options.FontScalePercent = 150;
                     Exercise(new Preferences(planner, main), "close");
+                    Check(planner.UpdateOptions(o => { o.ReduceMotion = true; o.Appearance = "rose"; }), "apply motion preference");
+                    Exercise(new Preferences(planner, main), "close", true);
                     main.Close();
                 }
                 Console.WriteLine("PASS  Main and dialog button shadows, hover, press, reversal, disabling and stable hit targets");
@@ -29,11 +31,14 @@ namespace Dayfold.Tests
             } catch (Exception error) { Console.Error.WriteLine(error); return 1; }
             finally {
                 app.Shutdown();
-                if (Directory.Exists(folder)) Directory.Delete(folder);
+                if (Directory.Exists(folder)) {
+                    foreach (var file in Directory.GetFiles(folder)) File.Delete(file);
+                    Directory.Delete(folder);
+                }
             }
         }
 
-        static void Exercise(Window window, string field)
+        static void Exercise(Window window, string field, bool reduced = false)
         {
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = SystemParameters.VirtualScreenLeft - 2000;
@@ -72,7 +77,8 @@ namespace Dayfold.Tests
             stable();
             double idle = wash.Opacity;
             plate.SetCurrentValue(state, over.Value);
-            bool animated = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            bool animated = !reduced && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+            if (reduced) Check(!wash.HasAnimatedProperties && wash.Background.ToString() == "#FFFF92BB", "instant themed hover");
             Check(plate.RenderTransform.HasAnimatedProperties == animated, field + " respects system motion preference");
             Settle(); stable();
             var hover = plate.RenderTransform.Value;

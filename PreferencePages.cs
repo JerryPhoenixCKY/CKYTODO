@@ -12,8 +12,11 @@ namespace Dayfold
     {
         void MakeSections()
         {
-            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font") };
-            Action[] pages = { Workspace, Tasks, Desktop, Data };
+            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font"), UiLang.Pick("个性化", "Personalize") };
+            sectionPicker.Style = DialogTheme.Style("Choice");
+            sectionPicker.ItemContainerStyle = DialogTheme.Style("ChoiceItem");
+            AutomationProperties.SetName(sectionPicker, UiLang.Pick("设置页面", "Settings page"));
+            sectionPicker.ItemsSource = names;
             for (int i = 0; i < names.Length; i++) {
                 int page = i;
                 var tab = Button(names[i], () => SelectSection(page, pages[page]));
@@ -26,8 +29,10 @@ namespace Dayfold
         void SelectSection(int selected, Action draw)
         {
             section = selected;
+            sectionPicker.SelectedIndex = selected;
             selectedLanguage = null;
-            syncWidgetSize = null;
+            selectedSwatch = null;
+            syncWidgetOptions = null;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
                 tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
@@ -45,13 +50,16 @@ namespace Dayfold
             Heading(UiLang.Pick("主窗口", "Main window"));
             LanguageChoice();
             var sizes = AppOptions.FontScaleChoices.ToArray();
-            Choice(UiLang.Pick("字体大小", "Text size"), UiLang.Pick("立即调整主窗口、编辑器、设置和桌面小组件。默认 100%。", "Applies to all windows and the widget. Default is 100%."),
+            Choice(UiLang.Pick("字体大小", "Text size"), UiLang.Pick("默认 100%。小组件字号可在「个性化」中单独调整。", "Default is 100%. Set a separate widget size under Personalize."),
                 sizes, sizes.Select(p => p + "%").ToArray(), o => o.FontScalePercent, (o, v) => o.FontScalePercent = v);
             Choice(UiLang.Pick("启动时打开", "Start page"), UiLang.Pick("下次启动应用时生效。", "Applies the next time you open the app."), new[] { "today", "upcoming", "important", "all", "completed", "calendar" },
                 new[] { UiLang.Pick("今天", "Today"), UiLang.Pick("即将截止", "Next 7 days"), UiLang.Pick("重要", "Important"), UiLang.Pick("全部任务", "All tasks"), UiLang.Pick("已完成", "Completed"), UiLang.Pick("日历", "Calendar") }, o => o.StartView, (o, v) => o.StartView = v);
             Choice(UiLang.Pick("默认任务排序", "Default task order"), "", new[] { "due", "priority", "created" }, new[] { UiLang.Pick("截止日期", "Due date"), UiLang.Pick("重要程度", "Priority"), UiLang.Pick("创建时间", "Date created") }, o => o.TaskSort, (o, v) => o.TaskSort = v);
             Toggle(UiLang.Pick("紧凑任务行", "Compact task rows"), UiLang.Pick("缩小任务行间距，在同一屏显示更多事项。", "Show more tasks by reducing the space between rows."), o => o.CompactRows, (o, v) => o.CompactRows = v);
             Heading(UiLang.Pick("日历", "Calendar"));
+            Choice(UiLang.Pick("日历视图", "Calendar view"), UiLang.Pick("与日历页面的选择同步。", "Matches the view selected in Calendar."),
+                new[] { "month", "week", "day" }, new[] { UiLang.Pick("月", "Month"), UiLang.Pick("周", "Week"), UiLang.Pick("日", "Day") },
+                o => o.CalendarView, (o, v) => o.CalendarView = v);
             Choice(UiLang.Pick("每周第一天", "First day of the week"), "", new[] { false, true }, new[] { UiLang.Pick("星期一", "Monday"), UiLang.Pick("星期日", "Sunday") }, o => o.SundayFirst, (o, v) => o.SundayFirst = v);
             Toggle(UiLang.Pick("在日历显示已完成任务", "Show completed tasks"), "", o => o.CalendarCompleted, (o, v) => o.CalendarCompleted = v);
             Toggle(UiLang.Pick("在日历显示清单截止日期", "Show list deadlines"), "", o => o.CalendarListDeadlines, (o, v) => o.CalendarListDeadlines = v);
@@ -84,7 +92,6 @@ namespace Dayfold
                 o => o.WidgetWidthDip, (o, v) => o.WidgetWidthDip = v, sizeLabel);
             var syncHeight = Choice(UiLang.Pick("小组件高度", "Widget height"), "", heights, heights.Select(sizeLabel).ToArray(),
                 o => o.WidgetHeightDip, (o, v) => o.WidgetHeightDip = v, sizeLabel);
-            syncWidgetSize = delegate { syncWidth(); syncHeight(); };
             var reset = Button(UiLang.Pick("恢复自动大小", "Reset widget size"), delegate {
                 if (app.State.Options.WidgetWidthDip == 0 && app.State.Options.WidgetHeightDip == 0) return;
                 if (app.UpdateOptions(o => { o.WidgetWidthDip = 0; o.WidgetHeightDip = 0; })) Report(UiLang.Pick("小组件已恢复自动大小", "Widget size reset"));
@@ -98,6 +105,20 @@ namespace Dayfold
                 o => o.WidgetScope, (o, v) => o.WidgetScope = v);
             Toggle(UiLang.Pick("仅显示重要和紧急任务", "Only show important and urgent tasks"), UiLang.Pick("清单没有重要程度，启用后只显示任务。", "This hides list deadlines because lists have no priority."), o => o.WidgetImportantOnly, (o, v) => o.WidgetImportantOnly = v);
             Toggle(UiLang.Pick("显示清单截止日期", "Show list deadlines"), "", o => o.WidgetListDeadlines, (o, v) => o.WidgetListDeadlines = v);
+            Detail(UiLang.Pick("在小组件中长按任务名称，上下拖动即可调整显示顺序。主窗口的排序保持不变。",
+                "Hold a title on the widget and drag it up or down. This only changes the widget order."));
+            var resetOrder = Button(UiLang.Pick("恢复按截止时间排序", "Reset to due date order"), delegate {
+                if (app.State.Options.WidgetOrder.Length == 0) return;
+                if (app.UpdateOptions(o => o.WidgetOrder = new string[0]))
+                    Report(UiLang.Pick("小组件已按截止时间排序", "Widget sorted by due date"));
+            });
+            resetOrder.HorizontalAlignment = HorizontalAlignment.Left;
+            group.Children.Add(resetOrder);
+            syncWidgetOptions = delegate {
+                syncWidth(); syncHeight();
+                resetOrder.IsEnabled = app.State.Options.WidgetOrder.Length > 0;
+            };
+            syncWidgetOptions();
         }
 
         void LanguageChoice()
@@ -150,7 +171,7 @@ namespace Dayfold
             group.Children.Add(row);
         }
 
-        void Toggle(string label, string help, Func<AppOptions, bool> read, Action<AppOptions, bool> write)
+        CheckBox Toggle(string label, string help, Func<AppOptions, bool> read, Action<AppOptions, bool> write)
         {
             var check = new CheckBox { IsChecked = read(app.State.Options) };
             Setting(check, label, help);
@@ -159,10 +180,11 @@ namespace Dayfold
                 if (app.UpdateOptions(o => write(o, value))) Report(UiLang.Pick("更改已保存", "Changes saved"));
                 check.IsChecked = read(app.State.Options);
             };
+            return check;
         }
 
         Action Choice<T>(string label, string help, T[] values, string[] labels, Func<AppOptions, T> read, Action<AppOptions, T> write,
-            Func<T, string> customLabel = null)
+            Func<T, string> customLabel = null, CheckBox enabledBy = null)
         {
             var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
@@ -178,6 +200,8 @@ namespace Dayfold
             VirtualizingPanel.SetIsVirtualizing(box, true);
             VirtualizingPanel.SetVirtualizationMode(box, VirtualizationMode.Recycling);
             AutomationProperties.SetName(box, label); AutomationProperties.SetHelpText(box, help);
+            if (enabledBy != null)
+                box.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("IsChecked") { Source = enabledBy });
             var customItems = customLabel == null ? null : new ObservableCollection<string>(labels);
             if (customItems != null) box.ItemsSource = customItems;
             T customValue = default(T);

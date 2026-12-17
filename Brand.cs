@@ -11,9 +11,14 @@ namespace Dayfold
     internal static class Brand
     {
         internal const string Accent = "#A882FF";
-        internal const string Ink = "#301A48", Link = "#662999", Paper = "#FCF9FF";
-        // Keep the original plum hue (270°) when adjusting sidebar brightness.
-        internal const string Sidebar = "#663399", SideKey = "#7841AF", SideEdge = "#B17BE7";
+        internal const string Rose = "#FF92BB", Apricot = "#FFAD68", Mint = "#62D9B9", Sky = "#72CDFF";
+        internal const string Ink = "#281735", Link = "#622598", Soft = "#583C6E", Muted = "#6D5082";
+        internal const string Paper = "#FFFCF7", CardPaper = "#FFFFFF", Rail = "#F9F4FF", Rule = "#E6D9ED";
+        internal const string Lavender = "#F0E5FF", Hero = "#D4ADFF", Progress = "#7333B8";
+        internal const string Sidebar = "#EEE0FF", SideKey = "#F4EBFF", SideEdge = "#DECAF2";
+        internal const string SideIcon = "#573276", SideShadow = "#D7BEEB", SideLabel = "#DCC1FF";
+        internal const string SideRule = "#C7A4E5", SideBadge = "#E3CEFC";
+        internal const string TaskGreen = "#B7E875", TaskGreenInk = "#315326";
         static readonly Uri Assets = new Uri("pack://application:,,,/CKYTODO;component/");
         internal static readonly string FontDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CKYTODO", "Fonts");
         static readonly string LocalFont = Path.Combine(FontDirectory, "LemiPixel.ttf");

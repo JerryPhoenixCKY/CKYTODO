@@ -27,9 +27,16 @@ static class CalendarChecks
     }
     static void Main(string[] args)
     {
+        var timetable = CalendarEngine.Read(File.ReadAllText(args[1]),new DateTime(2027,1,1),new DateTime(2028,1,1));
+        var rows = timetable.Select(e => string.Join("\t",e.AllDay ? "date" : "utc",e.Title,e.Location,
+            Stamp(e.Start,!e.AllDay),Stamp(e.End,!e.AllDay))).OrderBy(x=>x,StringComparer.Ordinal);
+        var wanted = File.ReadAllLines(Path.Combine(args[0],"spring-timetable.tsv")).Skip(1).OrderBy(x=>x,StringComparer.Ordinal);
+        Check(wanted.SequenceEqual(rows),"Downloadable spring timetable mismatch. Actual:\n"+string.Join("\n",rows));
+
         string fixture = File.ReadAllText(Path.Combine(args[0],"course.ics"));
         var expected = File.ReadAllLines(Path.Combine(args[0],"expected.tsv")).Skip(1).OrderBy(x=>x,StringComparer.Ordinal);
-        var march = CalendarEngine.Read(fixture,new DateTime(2026,3,2),new DateTime(2026,3,30));
+        var march = CalendarEngine.Read(fixture,new DateTime(2026,3,2,0,0,0,DateTimeKind.Utc).ToLocalTime(),
+            new DateTime(2026,3,30,0,0,0,DateTimeKind.Utc).ToLocalTime());
         var actual = march.Select(e => {
             string type = e.AllDay ? "date" : e.Title == "Floating midnight" ? "local" : "utc";
             return string.Join("\t",type,e.Title,Stamp(e.Start,type=="utc"),Stamp(e.End,type=="utc"));
@@ -72,6 +79,6 @@ static class CalendarChecks
         Invalid(separate+"\rBEGIN:VCALENDAR");
         Invalid(separate+"\r"+Event("DTSTART;TZID=示例时区:20270208T090000"));
         Invalid(separate.Replace("BEGIN:STANDARD","BEGIN:DAYLIGHT").Replace("END:STANDARD","END:DAYLIGHT"));
-        Console.WriteLine("iCalendar Windows passed: 18 March occurrences, DST, civil duration, exceptions, bounds, malformed inputs.");
+        Console.WriteLine("iCalendar Windows passed: downloadable timetable ("+timetable.Count+" occurrences), DST, civil duration, exceptions, bounds, malformed inputs.");
     }
 }

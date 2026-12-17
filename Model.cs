@@ -39,6 +39,10 @@ namespace Dayfold
         public string Id { get; set; }
         public string Title { get; set; }
         public string Color { get; set; }
+        internal static bool ValidColor(string value)
+        {
+            return value != null && value.Length == 7 && value[0] == '#' && value.Skip(1).All(Uri.IsHexDigit);
+        }
         public DateTime? Due { get; set; }
         public bool HasDueTime { get; set; }
         [XmlIgnore] public bool Timed { get { return Due.HasValue && (HasDueTime || Due.Value.TimeOfDay != TimeSpan.Zero); } }
@@ -142,10 +146,10 @@ namespace Dayfold
         public static AppState Fresh()
         {
             var state = new AppState();
-            state.Lists.Add(new TodoList { Id = "inbox", Title = "收集箱", Color = "#788374" });
-            state.Lists.Add(new TodoList { Id = "work", Title = "工作", Color = "#578392" });
-            state.Lists.Add(new TodoList { Id = "study", Title = "学习", Color = "#947CAB" });
-            state.Lists.Add(new TodoList { Id = "life", Title = "生活", Color = "#C78A53" });
+            state.Lists.Add(new TodoList { Id = "inbox", Title = "收集箱", Color = Brand.Accent });
+            state.Lists.Add(new TodoList { Id = "work", Title = "工作", Color = Brand.Sky });
+            state.Lists.Add(new TodoList { Id = "study", Title = "学习", Color = Brand.Mint });
+            state.Lists.Add(new TodoList { Id = "life", Title = "生活", Color = Brand.Apricot });
             return state;
         }
 
@@ -318,6 +322,44 @@ namespace Dayfold
 
         public void Save(AppState state) { Write(DataFile, state, true); }
 
+        public void Export(string path, AppState state, bool offline)
+        {
+            var target = Path.GetFullPath(path);
+            if (String.Equals(target, DataFile, StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(target, DataFile + ".bak", StringComparison.OrdinalIgnoreCase))
+                throw new IOException(UiLang.Pick("请另选导出位置，保留当前数据文件和自动备份。",
+                    "Choose a different location to keep the current data and automatic backup intact."));
+            Write(target, offline ? state.OfflineCopy() : state, false);
+        }
+
+        // A normal save rotates the primary over .bak. Preserve the older generation
+        // before a user-initiated restore, even if it cannot currently be parsed.
+        public void ArchiveBeforeRestore(AppState current)
+        {
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+            string prefix = Path.Combine(DirectoryPath, UiLang.Pick("恢复前-", "BeforeRestore-") + stamp);
+            string previous = DataFile + ".bak";
+            string snapshot = prefix + ".ckytodo";
+            WriteFile(snapshot, current, null, true);
+            if (!RegularFileExists(previous)) return;
+            using (var source = File.OpenRead(previous))
+            {
+                if (source.Length == new FileInfo(snapshot).Length)
+                {
+                    using (var copy = File.OpenRead(snapshot))
+                    using (var digest = System.Security.Cryptography.SHA256.Create())
+                        if (digest.ComputeHash(source).SequenceEqual(digest.ComputeHash(copy))) return;
+                    source.Position = 0;
+                }
+                string archive = prefix + UiLang.Pick("-自动备份.bak", "-Auto.bak");
+                using (var output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    source.CopyTo(output);
+                    output.Flush(true);
+                }
+            }
+        }
+
         public static AppState Read(string path)
         {
             // Resolve only the chosen filesystem path. The XML reader never opens a URI.
@@ -399,8 +441,7 @@ namespace Dayfold
             {
                 if (list == null || string.IsNullOrWhiteSpace(list.Id) || string.IsNullOrWhiteSpace(list.Title) || !listIds.Add(list.Id))
                     throw new InvalidDataException(UiLang.Pick("备份中的清单名称或编号无效。", "Invalid list name or ID in the backup."));
-                if (normalize && (list.Color == null || !System.Text.RegularExpressions.Regex.IsMatch(list.Color, @"^#[0-9A-Fa-f]{6}$")))
-                    list.Color = "#788374";
+                if (normalize && !TodoList.ValidColor(list.Color)) list.Color = Brand.Accent;
             }
             if (!listIds.Contains("inbox")) throw new InvalidDataException(UiLang.Pick("备份缺少收集箱。", "The backup is missing the inbox."));
             if (state.ScheduleSources == null || state.ScheduleSources.Count > 32)
@@ -430,6 +471,7 @@ namespace Dayfold
                 else t.Steps.RemoveAll(s => s == null || string.IsNullOrWhiteSpace(s.Title));
                 t.Notes = t.Notes ?? ""; t.Tags = t.Tags ?? "";
             }
+            WidgetOrdering.Normalize(state);
             if (normalize && (Double.IsInfinity(state.WidgetX) || Double.IsInfinity(state.WidgetY) ||
                 Math.Abs(state.WidgetX) > int.MaxValue || Math.Abs(state.WidgetY) > int.MaxValue ||
                 Double.IsNaN(state.WidgetX) != Double.IsNaN(state.WidgetY)))
@@ -458,7 +500,7 @@ namespace Dayfold
                     output.Flush(true);
                 }
                 if (createOnly) File.Move(temp, target);
-                else if (RegularFileExists(target)) File.Replace(temp, target, priorCopy);
+                else if (RegularFileExists(target)) ReplaceFile(temp, target, priorCopy);
                 else
                 {
                     // A user who has only saved once still has an independent recovery copy.
@@ -480,6 +522,20 @@ namespace Dayfold
                 try { File.Delete(temp); File.Delete(temp + ".bak"); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private static void ReplaceFile(string temp, string target, string priorCopy)
+        {
+            // A short-lived reader can deny replacement momentarily. Only retry
+            // sharing violations while the original staged write is still present.
+            const int sharingViolation = unchecked((int)0x80070020);
+            for (int retry = 0; ; retry++) {
+                try { File.Replace(temp, target, priorCopy); return; }
+                catch (IOException ex) {
+                    if (ex.HResult != sharingViolation || retry >= 3 || !File.Exists(temp)) throw;
+                    System.Threading.Thread.Sleep(12 << retry);
+                }
             }
         }
 

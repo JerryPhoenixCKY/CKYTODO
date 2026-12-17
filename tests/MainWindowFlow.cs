@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -29,11 +30,13 @@ namespace Dayfold.Tests
             try {
                 var seed = AppState.Fresh();
                 var today = DateTime.Today;
+                CheckPersonalization(store, today);
                 var deadline = today.AddHours(12);
                 seed.Lists.First(l => l.Id == "work").Due = today;
                 seed.Lists.First(l => l.Id == "life").Title = "LAB";
                 seed.Tasks.Add(new TodoItem { ListId = "life", Title = "TOEFL", Due = today.AddDays(1) });
-                seed.Tasks.Add(new TodoItem { Id = "long", ListId = "inbox", Title = LongTitle, Notes = "working-needle", Due = deadline, HasDueTime = true, Priority = 2 });
+                seed.Tasks.Add(new TodoItem { Id = "long", ListId = "inbox", Title = LongTitle, Notes = "working-needle", Due = deadline, HasDueTime = true, Priority = 2,
+                    Steps = { new TodoStep { Title = "准备文献", Done = true }, new TodoStep { Title = "核对图表 📚" } } });
                 for (int i = 0; i < 380; i++) seed.Tasks.Add(new TodoItem { Title = "样例 " + i, ListId = "study", Tags = "#sample" });
                 store.Save(seed);
                 using (var planner = new Planner(store)) {
@@ -61,6 +64,8 @@ namespace Dayfold.Tests
                     queryBox.Text = "study"; Layout();
                     CheckFont(queryBox, 's', "Space Mono", "typed search query");
                     Check(HasText("Study") && HasText("样例 0"), "localized list name also finds its tasks");
+                    queryBox.Text = "  INBOX   图表   working-needle  "; Layout();
+                    Check(HasText(LongTitle) && HasText("Step · 核对图表 📚") && HasText("Steps 1/2"), "localized list, step and note search");
                     Click("Calendar");
                     Check(HasText("Sun") && HasText("Work"), "English calendar and list names");
                     Click("Today");
@@ -82,6 +87,11 @@ namespace Dayfold.Tests
                     foreach (string query in new[] { "#sample", "unfinished", "working-needle" }) search.Text = query;
                     Layout();
                     Check(HasText(LongTitle) && HasText("“working-needle”  ·  1 项结果"), "latest queued query and notes search");
+                    Check(HasText("备注 · working-needle") && HasText("子步骤 1/2"), "search context and step progress");
+                    search.Text = "图表   文献"; Layout();
+                    Check(HasText(LongTitle) && HasText("子步骤 · 核对图表 📚"), "two terms may match different steps");
+                    search.Text = "图表 #sample"; Layout();
+                    Check(!HasText(LongTitle) && HasText("没有找到匹配的条目"), "all terms must belong to the same task");
                     search.Text = "#sample";
                     Click("今日待办");
                     Check(search.Text == "" && HasText("今日进度"), "navigation supersedes pending search");
@@ -115,9 +125,10 @@ namespace Dayfold.Tests
                     CheckSchedules(planner, store.DirectoryPath, today);
                     CheckCalendarLayout(planner);
                     CheckTodayProgress(planner);
+                    CheckCompletionUndo(planner, store);
                     window.Close();
                 }
-                Console.WriteLine("PASS  Workspace indexes, search, navigation, state replacement, calendar filters and active deadline stamps, shrinking and expanding month/week/day grids, overlap and midnight, Today progress counts and illustration, 150% layouts");
+                Console.WriteLine("PASS  Custom task layout and accent, hidden tag search, weekend tint, workspace indexes, navigation, calendar filters and active deadline stamps, month/week/day grids, overlap and midnight, Today progress counts and illustration, 150% layouts");
                 return 0;
             }
             catch (Exception e) { Console.Error.WriteLine(e); return 1; }
@@ -128,6 +139,54 @@ namespace Dayfold.Tests
                     foreach (var file in Directory.GetFiles(store.DirectoryPath)) File.Delete(file);
                     Directory.Delete(store.DirectoryPath);
                 }
+            }
+        }
+
+        static void CheckPersonalization(Store store, DateTime today)
+        {
+            var seed = AppState.Fresh();
+            seed.Lists.First(l => l.Id == "work").Color = "#A882FF";
+            for (int i = 0; i < 12; i++)
+                seed.Tasks.Add(new TodoItem { Title = "待办 " + i, Tags = "#keep", ListId = "work", Due = today.AddDays(i) });
+            store.Save(seed);
+            using (var planner = new Planner(store)) {
+                window = new MainWindow(planner) { Width = 1180, Height = 760, Left = -16000, Top = -16000,
+                    WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+                window.Show(); Layout();
+                Func<int> previewCount = () => Walk((DependencyObject)Field("aside")).OfType<Button>()
+                    .Count(b => AutomationProperties.GetName(b).StartsWith("编辑 待办 "));
+                Func<bool> badge = () => Walk(ButtonNamed("今日待办")).OfType<TextBlock>().Any(t => t.Text == "1");
+                Func<bool> chip = () => Walk(ButtonNamed("编辑 待办 0")).OfType<TextBlock>().Any(t => t.Text == "工作");
+                Check(previewCount() == 5 && badge() && chip() && HasText("#keep"), "default row details");
+                Check(planner.UpdateOptions(o => {
+                    o.Appearance = "rose"; o.UpcomingRows = 10; o.HighlightWeekends = true;
+                    o.ShowTaskTags = o.ShowTaskList = o.SidebarCounts = false;
+                }), "customize task page");
+                Layout();
+                Check(previewCount() == 10 && !badge() && !chip() && !HasText("#keep"), "customized row details and preview size");
+                Check(ButtonNamed("今日待办").Background.ToString() == "#FFFF92BB" &&
+                    ((Button)Field("addTask")).Background.ToString() == "#FFFF92BB" &&
+                    planner.State.Lists.First(l => l.Id == "work").Color == "#A882FF", "accent preserves list colors");
+                Check(planner.UpdateOptions(o => o.ShowTodayProgress = o.ShowTaskAside = false), "focus mode");
+                Layout();
+                Check(Field("aside") == null && ((Grid)Field("page")).ColumnDefinitions.Count == 1 &&
+                    !HasText("今日进度") && HasText("待办 0"), "hidden panes release space");
+                var search = Walk(window).OfType<TextBox>().First(b => AutomationProperties.GetName(b) == "搜索任务、清单或标签");
+                search.Text = "keep";
+                var pending = Field("searchRefresh");
+                search.Text = "#keep";
+                Check(pending != null && ReferenceEquals(pending, Field("searchRefresh")), "even small lists batch search edits before rendering");
+                Layout();
+                Check(HasText("待办 7") && !HasText("#keep"), "hidden tags remain searchable");
+                Click("日历");
+                Check(((Grid)Field("page")).ColumnDefinitions.Count == 2 &&
+                    Walk(Element("MonthGrid")).OfType<Border>().Count(b => b.Background != null && b.Background.ToString() == "#FFFFF0F5") >= 7,
+                    "month agenda remains visible, both weekend days tinted");
+                Click("今日待办");
+                Check(planner.UpdateOptions(o => o.ResetPersonalization()), "reset task layout");
+                Layout();
+                Check(previewCount() == 5 && badge() && chip() && HasText("#keep") && HasText("今日进度"), "default layout restored");
+                window.Close();
             }
         }
 
@@ -278,6 +337,22 @@ namespace Dayfold.Tests
                     "date jump keeps the selected calendar view");
                 target = target.AddMonths(3);
             }
+            var select = typeof(MainWindow).GetMethod("SelectDate", Private);
+            foreach (int year in new[] { 2027, 2028 }) {
+                select.Invoke(window, new object[] { new DateTime(year - 1, 12, 31) });
+                WaitForCalendar();
+                Click("下个月"); Click("下个月"); WaitForCalendar();
+                DateTime february = new DateTime(year, 2, DateTime.DaysInMonth(year, 2));
+                Check((DateTime)Field("selected") == february, "month navigation stops at February's last date");
+                Click("下个月"); WaitForCalendar();
+                Check((DateTime)Field("selected") == new DateTime(year, 3, 31), "restore day 31 after February");
+                Click("上个月"); Click("上个月"); WaitForCalendar();
+                Check((DateTime)Field("selected") == new DateTime(year, 1, 31), "month navigation is reversible");
+                Click("下个月"); WaitForCalendar();
+                select.Invoke(window, new object[] { february }); WaitForCalendar();
+                Click("下个月"); WaitForCalendar();
+                Check((DateTime)Field("selected") == february.AddMonths(1), "choosing the clamped date resets the preferred day");
+            }
         }
 
         static void CheckDateStamp(DateTime day, bool active)
@@ -409,6 +484,29 @@ namespace Dayfold.Tests
                     var task = ButtonNamed("编辑 提交草图");
                     task.BringIntoView(); Layout();
                     Check(Inside(task, scroller), view + " scrolled task is fully reachable at 150 percent");
+                    if (view == "周") {
+                        var select = typeof(MainWindow).GetMethod("SelectDate", Private);
+                        select.Invoke(window, new object[] { monday.AddDays(6) }); WaitForCalendar();
+                        var horizontal = (ScrollViewer)Field("timelineHorizontal");
+                        Check(horizontal.ScrollableWidth > 0 && Inside(ButtonNamed("查看2月28日的日程"), horizontal),
+                            "selecting Sunday reveals its column in a narrow week");
+                        foreach (var axis in new[] { Walk(Element("TimelineDates")).OfType<TextBlock>().Single(t => t.Text == "时间"),
+                            Walk(Element("TimelineAllDay")).OfType<TextBlock>().Single(t => t.Text == "全天"),
+                            Element("TimelineHour09") })
+                            Check(Math.Abs(Bounds(axis, horizontal).Left + axis.ActualWidth/2 - 25) < 2,
+                                "the hour scale stays pinned while viewing the last weekday");
+                        horizontal.ScrollToLeftEnd(); Layout(); window.RefreshView(); WaitForCalendar();
+                        Check(((ScrollViewer)Field("timelineHorizontal")).HorizontalOffset == 0,
+                            "a background refresh respects manual horizontal scrolling");
+                        Click("下一周"); WaitForCalendar();
+                        Check(Inside(ButtonNamed("查看3月7日的日程"), (ScrollViewer)Field("timelineHorizontal")),
+                            "week navigation follows the selected weekday");
+                        Click("回到今天"); WaitForCalendar();
+                        horizontal = (ScrollViewer)Field("timelineHorizontal");
+                        horizontal.ScrollToRightEnd(); Layout();
+                        Check(Math.Abs(Bounds(Element("TimelineClock"),horizontal).Left - 2) < 2, "the current time stays on the pinned scale");
+                        select.Invoke(window, new object[] { monday }); WaitForCalendar();
+                    }
                 }
             }
         }
@@ -459,13 +557,13 @@ namespace Dayfold.Tests
 
         static void CheckTaskFonts(string selected)
         {
-            // At 270° red is halfway between green and blue. Keep that hue
-            // independent of the sidebar's brightness and saturation.
-            foreach (var brush in new[] { ((Border)Field("sideFrame")).Background, ButtonNamed("LAB").Background }) {
-                var color = ((SolidColorBrush)brush).Color;
-                Check(color.B > color.R && color.R > color.G && Math.Abs(2 * color.R - color.G - color.B) <= 2,
-                    "purple sidebar and list rows");
-            }
+            Check(((Border)Field("sideFrame")).Background.ToString() == "#FFEEE0FF" &&
+                ButtonNamed("LAB").Background.ToString() == "#FFF4EBFF", "light lilac sidebar and list rows");
+            var add = (Button)Field("addTask");
+            Check(add.Background.ToString() == "#FFA882FF" &&
+                Walk(add).OfType<TextBlock>().Any(t => t.Foreground.ToString() == "#FF281735"),
+                "new task uses ink on brand purple");
+            Check(ButtonNamed(selected).Background.ToString() == "#FFA882FF", "selected navigation uses brand purple");
             foreach (var name in new[] { selected, "LAB" }) {
                 var button = ButtonNamed(name);
                 var label = CheckTitleFits(button, name);
@@ -511,6 +609,77 @@ namespace Dayfold.Tests
             CheckProgress(1, 8);
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] keys);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys);
+
+        static bool UndoKey(UIElement target)
+        {
+            // Thread-local keyboard state, only routed to the isolated test window.
+            var prior = new byte[256];
+            Check(GetKeyboardState(prior), "read keyboard state");
+            try {
+                var keys = new byte[256];
+                keys[0x11] = keys[0xa2] = 128;
+                Check(SetKeyboardState(keys), "hold control");
+                var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window),
+                    Environment.TickCount, Key.Z) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                target.RaiseEvent(key);
+                return key.Handled;
+            } finally { SetKeyboardState(prior); }
+        }
+
+        static void CheckCompletionUndo(Planner planner, Store store)
+        {
+            var state = AppState.Fresh();
+            state.Options.FontScalePercent = 150;
+            state.Options.WidgetOrder = new[] { "task:lecture", "task:report" };
+            state.Tasks.Add(new TodoItem { Id = "lecture", Title = "复习课堂笔记", ListId = "study", Due = DateTime.Today, Repeat = "daily",
+                Steps = { new TodoStep { Title = "核对实验数据", Done = true }, new TodoStep { Title = "整理课堂笔记" } } });
+            state.Tasks.Add(new TodoItem { Id = "report", Title = "交报告", ListId = "study", Due = DateTime.Today });
+            typeof(Planner).GetMethod("Restore", Private).Invoke(planner, new object[] { state });
+            window.Width = 680; window.Height = 510; Layout();
+            var undo = (Button)Field("undoButton");
+            var search = (TextBox)Field("search");
+            var add = (Button)Field("addTask");
+            Click("完成 复习课堂笔记");
+            Check(planner.State.Tasks.Count == 3 && planner.State.Options.WidgetOrder.Length == 1, "repeat and widget order updated");
+            Check(undo.IsVisible && search.ActualWidth > 35 && Inside(undo, (FrameworkElement)window.Content) &&
+                Bounds(search, window).Right < Bounds(undo, window).Left && Bounds(undo, window).Right < Bounds(add, window).Left,
+                "narrow toolbar keeps search, undo and new task separate");
+            window.Width = 1180; window.Height = 760; Layout();
+            CheckTitleFits(undo, "撤销");
+            Click("撤销");
+            var restored = store.Load();
+            var task = restored.Tasks.Single(t => t.Id == "lecture");
+            Check(!undo.IsVisible && !task.Done && task.Completed == null && task.Steps[0].Done && restored.Tasks.Count == 2 &&
+                restored.Options.WidgetOrder.SequenceEqual(new[] { "task:lecture", "task:report" }),
+                "undo restores task, steps and widget order without leaving a repeat");
+            Click("完成 交报告");
+            var stamp = planner.State.Tasks.Single(t => t.Id == "report").Completed;
+            Click("重新打开 交报告");
+            UndoKey(search);
+            Check(undo.IsVisible && !planner.State.Tasks.Single(t => t.Id == "report").Done, "typing undo does not change a task");
+            Check(UndoKey(window), "Ctrl+Z reverses the last row toggle");
+            Layout();
+            Check(stamp.HasValue && store.Load().Tasks.Single(t => t.Id == "report").Completed == stamp, "undo reopen preserves the completion time");
+            Click("完成 复习课堂笔记");
+            var stale = (Func<bool>)Field("undoToggle");
+            planner.ToggleImportant("report"); Layout();
+            Check(!undo.IsVisible && !stale() && store.Load().Tasks.Single(t => t.Id == "report").Priority == 1,
+                "stale undo cannot overwrite another write");
+            Click("重新打开 交报告"); Click("全部任务");
+            Check(!undo.IsVisible && !((DispatcherTimer)Field("undoTimer")).IsEnabled, "navigation dismisses undo");
+            Click("完成 交报告");
+            var timer = (DispatcherTimer)Field("undoTimer");
+            Check(timer.IsEnabled && timer.Interval == TimeSpan.FromSeconds(8), "undo has an eight second lifetime");
+            timer.Interval = TimeSpan.FromMilliseconds(1);
+            System.Threading.Thread.Sleep(20);
+            Layout();
+            Check(!undo.IsVisible && !timer.IsEnabled && planner.State.Tasks.Single(t => t.Id == "report").Done,
+                "undo expiry does not revert the saved change");
+            Console.WriteLine("PASS  Multi-field search, step context, narrow undo, recurrence rollback and stale-action protection");
+        }
+
         static void CheckProgress(int done, int total)
         {
             var card = Element("TodayProgressCard");
@@ -518,6 +687,8 @@ namespace Dayfold.Tests
             var art = Element("TodayProgressArt");
             var track = (Border)Element("TodayProgressTrack");
             var fill = Element("TodayProgressFill");
+            Check(Walk(card).OfType<Border>().Any(b => b.Background != null && b.Background.ToString() == "#FFD4ADFF") &&
+                ((Border)fill).Background.ToString() == "#FF7333B8", "lilac progress card and deep purple meter");
             var ratio = total == 0 ? 0.0 : (double)done / total;
             string pct = Math.Round(ratio * 100, MidpointRounding.AwayFromZero) + "%";
             var percent = Walk(card).OfType<TextBlock>().Single(t => t.Text == pct);

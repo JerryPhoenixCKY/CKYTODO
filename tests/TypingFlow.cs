@@ -58,10 +58,10 @@ namespace Dayfold.Tests
                         await Until(() => GetForegroundWindow() == handle, "test window foreground");
                         TextBox title = Field("任务名称");
                         Require(title.IsKeyboardFocused, "initial title focus");
-                        if (imeOnly) { await ChineseIme(title); dialog.Close(); }
+                        if (imeOnly) { await ChineseIme(title); CloseDraft(); }
                         else await TestFields(title, refreshOnly);
                     }
-                    catch (Exception e) { error = e; if (dialog != null && dialog.IsVisible) dialog.Close(); }
+                    catch (Exception e) { error = e; if (dialog != null && dialog.IsVisible) CloseDraft(); }
                 }));
                 planner.EditTask();
                 if (error != null) throw error;
@@ -105,7 +105,7 @@ namespace Dayfold.Tests
             await Until(() => title.Text == burst, "228-character native input burst");
             Console.WriteLine("Delivered {0} characters in {1} ms; concurrent refresh/layout took {2} ms (12,000 tasks due today, 354 lists).",
                 burst.Length, elapsed.ElapsedMilliseconds, refresh.ElapsedMilliseconds);
-            if (refreshOnly) { dialog.Close(); return; }
+            if (refreshOnly) { CloseDraft(); return; }
             KeyStroke(0x08);
             await Until(() => title.Text == burst.Substring(0, burst.Length - 1), "title backspace");
             KeyStroke(0x0D);
@@ -198,6 +198,14 @@ namespace Dayfold.Tests
         {
             var field = Field(name); field.BringIntoView(); field.Focus();
             Require(field.IsKeyboardFocused, name + " keyboard focus"); return field;
+        }
+        static void CloseDraft()
+        {
+            dialog.Close();
+            if (!dialog.IsVisible) return;
+            dialog.UpdateLayout();
+            Walk(dialog).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "DiscardConfirm")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         static TextBox Field(string name) { return Walk(dialog).OfType<TextBox>().First(f => AutomationProperties.GetName(f) == name); }
         static IEnumerable<DependencyObject> Walk(DependencyObject node)

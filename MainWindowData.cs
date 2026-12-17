@@ -15,6 +15,7 @@ namespace Dayfold
         sealed class TaskPage
         {
             public int Count;
+            public TaskQuery Search;
             public readonly List<Section> Sections = new List<Section>();
 
             public void Add(string title, IEnumerable<Entry> rows)
@@ -23,6 +24,58 @@ namespace Dayfold
                 if (list.Count == 0) return;
                 Count += list.Count;
                 Sections.Add(new Section { Title = title, Rows = list });
+            }
+        }
+
+        sealed class TaskQuery
+        {
+            readonly string[] terms;
+            public TaskQuery(string text)
+            {
+                terms = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+
+            public bool Matches(Entry row) { return Match(row, false) != null; }
+            public string Preview(Entry row) { return Match(row, true); }
+
+            // Null means no match. Build excerpts only for rows on the visible page.
+            string Match(Entry row, bool preview)
+            {
+                var task = row.Task;
+                string context = "";
+                string name = row.List == null ? null : UiLang.ListName(row.List);
+                foreach (string term in terms) {
+                    if (Has(name, term) || (row.List != null && name != row.List.Title && Has(row.List.Title, term))) continue;
+                    if (task == null) return null;
+                    if (Has(task.Title, term) || Has(task.Tags, term)) continue;
+                    if (Has(task.Notes, term)) {
+                        if (preview && context.Length == 0) context = UiLang.Pick("备注", "Notes") + " · " + Excerpt(task.Notes, term);
+                        continue;
+                    }
+                    TodoStep match = null;
+                    foreach (var step in task.Steps)
+                        if (Has(step.Title, term)) { match = step; break; }
+                    if (match == null) return null;
+                    if (preview && context.Length == 0) context = UiLang.Pick("子步骤", "Step") + " · " + Excerpt(match.Title, term);
+                }
+                return context;
+            }
+
+            static bool Has(string value, string term)
+            {
+                return value != null && value.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+
+            static string Excerpt(string text, string term)
+            {
+                int at = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+                int start = Math.Max(0, at - 10), end = Math.Min(text.Length, start + 64);
+                if (start > 0 && char.IsLowSurrogate(text[start])) start--;
+                if (end < text.Length && char.IsLowSurrogate(text[end])) end++;
+                var slice = text.Substring(start, end - start);
+                return (start > 0 ? "…" : "") + string.Join(" ", slice.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))
+                    + (end < text.Length ? "…" : "");
             }
         }
 
@@ -76,7 +129,7 @@ namespace Dayfold
                 .GroupBy(e => e.Due.Value.Date).ToDictionary(g => g.Key,
                     g => g.OrderBy(e => e.Done).ThenBy(e => e.Due).ThenBy(e => e.Task == null ? 0 : 1).ThenBy(e => e.Title).ToList());
             monthCounts = dated.GroupBy(d => FirstOfMonth(d.Key)).ToDictionary(g => g.Key, g => g.Sum(d => d.Value.Count));
-            upcomingPreview = entries.Where(e => !e.Done && e.Due.HasValue && !e.Overdue).OrderBy(e => e.Due).ThenBy(e => e.Title).Take(5).ToList();
+            upcomingPreview = entries.Where(e => !e.Done && e.Due.HasValue && !e.Overdue).OrderBy(e => e.Due).ThenBy(e => e.Title).Take(options.UpcomingRows).ToList();
             workspaceCounts.Clear();
             foreach (string key in options.WorkspaceOrder)
                 if (key != "calendar") workspaceCounts[key] = ViewEntries(key, null).Count(e => e.Task != null);
@@ -113,6 +166,7 @@ namespace Dayfold
             TaskPage result;
             if (query.Length == 0 && taskPages.TryGetValue(key, out result)) return result;
             if (query.Length > 0 && query == lastQuery) return lastResults;
+            result = new TaskPage();
             List<Entry> sorted;
             if (query.Length == 0) sorted = SortRows(ViewEntries(view, listId));
             else {
@@ -121,11 +175,9 @@ namespace Dayfold
                         (l.Timed ? l.Due.Value <= indexedAt : l.Due.Value.Date < indexedAt.Date) });
                     searchOrder = SortRows(entries.Where(e => e.Task != null).Concat(listRows));
                 }
-                var matchingIds = new HashSet<string>(app.State.Lists.Where(l => Has(UiLang.ListName(l), query) || Has(l.Title, query)).Select(l => l.Id));
-                sorted = searchOrder.Where(e => e.Task == null ? matchingIds.Contains(e.List.Id) :
-                    matchingIds.Contains(e.Task.ListId) || Has(e.Title, query) || Has(e.Task.Notes, query) || Has(e.Task.Tags, query)).ToList();
+                result.Search = new TaskQuery(query);
+                sorted = searchOrder.Where(result.Search.Matches).ToList();
             }
-            result = new TaskPage();
             if (query.Length > 0) {
                 result.Add(UiLang.Pick("清单", "Lists"), sorted.Where(e => e.Task == null));
                 result.Add(UiLang.Pick("待办任务", "Open tasks"), sorted.Where(e => e.Task != null && !e.Done));

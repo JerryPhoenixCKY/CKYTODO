@@ -28,7 +28,7 @@
         if (isWidget || !state) return;
         const opts = state.options;
         const config = { visible: state.widgetVisible, x: state.widgetX, y: state.widgetY, width: opts.widgetWidthDip,
-            height: opts.widgetHeightDip, fontScale: opts.fontScalePercent, language: opts.language };
+            height: opts.widgetHeightDip, fontScale: opts.widgetFontScalePercent || opts.fontScalePercent, language: opts.language };
         const key = JSON.stringify(config);
         if (key !== lastConfig) { lastConfig = key; native("widgetConfig", config); }
     }
@@ -54,7 +54,7 @@
                 const xml = model.toXML(draft);
                 if (xml === previousXML && !options.restore) return;
                 const saved = await submit(xml, { restore: Boolean(options.restore) });
-                if (saved) return;
+                if (saved) return options.snapshot ? saved.snapshot : undefined;
                 // A recovery or restore targets a particular file. A concurrent edit invalidates that decision.
                 if (options.restore) throw new Error(t("数据刚刚发生变化，请重新选择备份以恢复。", "The data changed. Select your backup again to restore it."));
             }
@@ -65,9 +65,9 @@
         if (event.revision < revision) return;
         // The first validation error can precede a usable planner snapshot.
         if (!state && event.language === "en") startupLanguage = "en";
-        revision = event.revision;
         const xml = event.xml ?? null;
-        if (state && !locked && previousXML === xml) return;
+        if (state && !locked && previousXML === xml && revision === event.revision) return;
+        revision = event.revision;
         const backup = event.backup ?? null;
         try {
             if (xml !== null) state = model.parseXML(xml);
@@ -160,7 +160,10 @@
         case "state": case "conflict": {
             receiveState(event);
             if (waiting && waiting.id === event.id) {
-                const request = waiting; waiting = null; request.resolve(event.type === "state");
+                const request = waiting; waiting = null;
+                // Capture this acknowledgement's state before another native
+                // publication can advance the store and resume the caller.
+                request.resolve(event.type === "state" && { snapshot: !locked && event.revision === revision ? state : null });
             }
             break;
         }

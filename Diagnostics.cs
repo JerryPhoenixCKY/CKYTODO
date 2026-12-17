@@ -9,12 +9,19 @@ namespace Dayfold
     internal static class Diagnostics
     {
         static readonly object Sync = new object();
-        internal static readonly string LogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CKYTODO", "logs", "application.log");
+        internal static string LogPath { get; private set; }
+
+        // Only the installed app owns the user's log. Isolated editor and storage
+        // probes intentionally exercise failed writes without reporting app errors.
+        internal static void UseApplicationLog()
+        {
+            LogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CKYTODO", "logs", "application.log");
+        }
 
         internal static void Record(string context, Exception error)
         {
-            if (error == null) return;
+            if (error == null || LogPath == null) return;
             try
             {
                 var detail = new StringBuilder().Append(DateTime.UtcNow.ToString("o")).Append("  ")

@@ -27,14 +27,26 @@
         <button type="button" data-action="settings"><span aria-hidden="true">⚙</span><span data-en-text="Settings">设置</span><kbd>⌘ ,</kbd></button>
       </footer>
     </aside>
+    <div id="sidebar-splitter" class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sidebar"
+         aria-label="左侧导航宽度" data-en-aria-label="Navigation width" hidden
+         title="拖动调整左栏宽度，双击还原。也可用左右方向键调整，Home 还原。"
+         data-en-title="Drag to resize navigation. Double-click to reset, or use the arrow keys and Home."></div>
     <button class="scrim" aria-label="收起导航" data-en-aria-label="Close navigation" data-action="drawer"></button>
     <main>
       <header class="toolbar">
         <button type="button" class="drawer-button square" data-action="drawer" aria-label="展开导航" data-en-aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
         <div class="searchbox"><span aria-hidden="true">⌕</span><input type="search" id="query" aria-label="搜索任务、清单或标签" data-en-aria-label="Search tasks, lists or tags" placeholder="搜索任务、清单或标签" data-en-placeholder="Search tasks, lists or tags" autocomplete="off" spellcheck="false"><kbd>⌘ F</kbd></div>
+        <button type="button" class="accent-action undo-task" data-action="undoTask" hidden>
+          <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 2 2.5 6.5 7 11M3 6.5h8a4.25 4.25 0 0 1 0 8.5H7"/></svg>
+          <span data-en-text="Undo">撤销</span>
+        </button>
         <button type="button" class="primary" data-action="newTask"><span aria-hidden="true">＋</span><span data-en-text=" New Task"> 新建任务</span></button>
       </header>
       <section id="page" aria-label="工作区" data-en-aria-label="Workspace"></section>
+      <div id="aside-splitter" class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="aside-panel"
+           aria-label="右侧日历与日程宽度" data-en-aria-label="Calendar and agenda width" hidden
+           title="拖动调整右栏宽度，双击还原。也可用左右方向键调整，Home 还原。"
+           data-en-title="Drag to resize the calendar and agenda. Double-click to reset, or use the arrow keys and Home."></div>
     </main>
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>

@@ -78,6 +78,32 @@ function seeded(view) {
     return JSON.stringify(state);
 }
 
+async function undoRevision() {
+    const store = new Store();
+    const main = store.connect("index"), card = store.connect("widget");
+    const options = { snapshot: true };
+    const commit = main.CKHost.change(s => { s.options.widgetRows = 5; }, options);
+    store.commit(await store.takeWrite());
+    const first = main.CKHost.state;
+    // Another publication may arrive before the successful save promise resumes.
+    main.CKReceive({type:"state", revision:++store.revision, xml:store.xml});
+    assert.equal(await commit, first);
+    assert.notEqual(main.CKHost.state, first, "a new revision invalidates undo even for an identical restore");
+    store.boot(card);
+    const saved = main.CKHost.state;
+    const widgetChange = setRows(card, 8);
+    const undo = main.CKHost.change(s => {
+        if (main.CKHost.state !== saved) return false;
+        s.options.widgetRows = 4;
+    });
+    const next = await store.takeWrite(), rollback = await store.takeWrite();
+    assert(store.commit(next));
+    assert(!store.commit(rollback));
+    await Promise.all([widgetChange,undo]);
+    assert.equal(store.writes.length, 0, "a conflicted undo never retries against newer data");
+    assert.equal(main.CKHost.state.options.widgetRows, 8);
+}
+
 async function concurrency() {
     const store = new Store();
     const main = store.connect("index"), card = store.connect("widget");
@@ -341,7 +367,7 @@ async function batchReminders() {
 }
 
 (async () => {
-    for (const run of [concurrency, language, recovery, importRace, reminders, batchReminders, offlineExport]) {
+    for (const run of [concurrency, undoRevision, language, recovery, importRace, reminders, batchReminders, offlineExport]) {
         const watchdog = setTimeout(() => {
             console.error("TIMEOUT  " + run.name);
             process.exit(1);

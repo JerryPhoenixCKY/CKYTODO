@@ -162,6 +162,8 @@ expect($("#delete-confirm").open && $("#delete-object").textContent===task.title
 $("#delete-confirm [data-cancel-delete]").click();
 expect($("#sheet").open && $("#task-notes").value==="继续编辑的草稿" && document.activeElement.matches("[data-delete]"),"cancel restores the editor");
 $("#sheet [data-close]").click();
+expect($("#delete-confirm").open && $("#delete-heading").textContent==="放弃更改？","protect unsaved notes");
+$("#delete-confirm [data-confirm-delete]").click();
 CKMain.action("editList",list.id);
 $("#sheet [data-delete]").click();
 expect($("#delete-impact").textContent.includes("会移入"),"list deletion explains where tasks go");

@@ -116,6 +116,422 @@
         assert.notEqual(reduced.bg,rest.bg);
         await mouse("mouseMoved");await view.send("Emulation.setEmulatedMedia",{features:[]});
     }
+    async function checkPalette(main,widget){
+        const swatches=(view,selectors)=>view.js(`(${JSON.stringify(selectors)}).map(selector=>{
+            const css=getComputedStyle(document.querySelector(selector));
+            return [css.backgroundColor,css.color];
+        })`);
+        const primary=["rgb(168, 130, 255)","rgb(40, 23, 53)"];
+        for(const scheme of ["light","dark"]){
+            for(const view of [main,widget]){
+                await view.send("Emulation.setEmulatedMedia",{features:[
+                    {name:"prefers-color-scheme",value:scheme},{name:"prefers-reduced-motion",value:"reduce"}
+                ]});
+            }
+            const dark=scheme==="dark",hero=dark?"rgb(195, 157, 230)":"rgb(212, 173, 255)";
+            const [side,list,selected,add,card]=await swatches(main,
+                [".sidebar",".nav-row[data-id='study']",".nav-row[aria-current=page]",".toolbar .primary",".progress-card"]);
+            assert.deepEqual(side,dark?["rgb(67, 34, 99)","rgb(252, 249, 255)"]:["rgb(238, 224, 255)",primary[1]],scheme+" sidebar");
+            assert.deepEqual(list,dark?["rgb(85, 46, 124)","rgb(252, 249, 255)"]:["rgb(244, 235, 255)",primary[1]],scheme+" list");
+            assert.deepEqual(selected,primary,scheme+" selection");
+            assert.deepEqual(add,primary,scheme+" new task");
+            assert.deepEqual(card,[hero,primary[1]],scheme+" progress");
+            const [sheet,header,plus]=await swatches(widget,["#card","header","#add"]);
+            if(!dark)assert.equal(sheet[0],"rgb(255, 252, 247)","cream widget");
+            assert.deepEqual(header,card,scheme+" widget date and progress card match");
+            assert.deepEqual(plus,add,scheme+" matching add buttons");
+        }
+        for(const view of [main,widget])await view.send("Emulation.setEmulatedMedia",{features:[]});
+    }
+    async function resizeMain(main,width,height) {
+        await main.send("Page.bringToFront");
+        await main.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:2,mobile:false});
+        // A viewport override returns before Chromium dispatches the resize event.
+        await main.js("new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))");
+        assert.deepEqual(await main.js("[innerWidth,innerHeight]"),[width,height]);
+    }
+    async function checkSidebarControls(main) {
+        await resizeMain(main,810,480);
+        const nav='document.querySelector("#navigation")';
+        const point=await main.js(`(el=>{
+            const r=el.getBoundingClientRect();el.scrollTop=0;
+            return {x:r.left+r.width/2,y:r.top+r.height/2};
+        })(${nav})`);
+        assert.ok(await main.js(`(el=>el.scrollHeight>el.clientHeight && el.offsetWidth===el.clientWidth &&
+            getComputedStyle(el).scrollbarWidth==="none")(${nav})`),"overflowing sidebar has no visible scrollbar or gutter");
+        await main.send("Input.dispatchMouseEvent",{type:"mouseWheel",...point,deltaX:0,deltaY:60});
+        await until(()=>main.js(nav+".scrollTop>0"),"wheel scrolls the sidebar");
+        await main.js(`${nav}.scrollTop=0;document.querySelector("#widget-button").focus()`);
+        for(const type of ["keyDown","keyUp"])await main.send("Input.dispatchKeyEvent",{type,key:"Tab",code:"Tab",windowsVirtualKeyCode:9,modifiers:8});
+        await until(()=>main.js(`(el=>el.contains(document.activeElement) && el.scrollTop>0)(${nav})`),"Shift+Tab reveals a clipped list");
+        await main.js(`(el=>{
+            el.scrollTop=0;
+            const source=el.querySelector(".nav-row"),dataTransfer=new DataTransfer();
+            source.dispatchEvent(new DragEvent("dragstart",{bubbles:true,dataTransfer}));
+            el.dispatchEvent(new DragEvent("dragover",{bubbles:true,dataTransfer,clientY:el.getBoundingClientRect().bottom-4}));
+        })(${nav})`);
+        await until(()=>main.js(nav+".scrollTop>0"),"edge drag scrolls the sidebar");
+        await main.js(`${nav}.dispatchEvent(new DragEvent("dragend",{bubbles:true}))`);
+        for(const on of [false,true]) {
+            await main.click("#widget-button .switch");
+            await until(()=>main.js(`CKHost.state.widgetVisible===${on} && document.querySelector("#widget-button").ariaPressed==="${on}"`),"widget toggle");
+            assert.deepEqual(await main.js(`(el=>{
+                const box=getComputedStyle(el),knob=getComputedStyle(el,"::before");
+                return [el.offsetWidth,el.offsetHeight,box.borderRadius,box.borderWidth,box.paddingInline,
+                    knob.width,knob.height,knob.borderRadius,knob.backgroundColor,box.backgroundColor,box.justifyContent.endsWith("end"),
+                    el.getBoundingClientRect().right<=document.querySelector("#sidebar").getBoundingClientRect().right];
+            })(document.querySelector("#widget-button .switch"))`),
+            [26,14,"0px","0px","3px","8px","8px","0px","rgb(40, 23, 53)",on?"rgb(218, 250, 148)":"rgb(188, 148, 221)",on,true],
+            "borderless square widget switch fits the narrowest sidebar");
+        }
+    }
+    async function checkSplitters(main) {
+        const initial=await main.state();
+        const sizes=()=>main.js('["#sidebar",".pane",".rail"].map(s=>document.querySelector(s)?.offsetWidth||0)');
+        const point=id=>main.js(`(()=>{const el=document.querySelector("#${id}-splitter"),r=el.getBoundingClientRect();
+            return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);
+        const mouse=(type,at,clickCount=1)=>main.send("Input.dispatchMouseEvent",{type,...at,
+            ...(type==="mouseMoved"?{}:{button:"left",clickCount})});
+        const key=async name=>{
+            for(const type of ["keyDown","keyUp"])await main.send("Input.dispatchKeyEvent",{type,key:name,code:name});
+        };
+        async function drag(id,dx,cancel=false) {
+            const p=await point(id), end={...p,x:p.x+dx}, before=revision;
+            await mouse("mouseMoved",p);
+            assert.ok(await main.js(`(()=>{const el=document.elementFromPoint(${p.x},${p.y}),line=getComputedStyle(el,"::before");
+                return el.id==="${id}-splitter" && getComputedStyle(el).cursor==="col-resize" &&
+                    line.backgroundColor!=="rgba(0, 0, 0, 0)" && parseFloat(line.width)<=3 &&
+                    getComputedStyle(el,"::after").content==="none";})()`),"hit the slim "+id+" divider without a grip");
+            const start=await sizes();
+            await mouse("mousePressed",p);
+            await mouse("mouseMoved",{...p,x:p.x+Math.round(dx/2),buttons:1,button:"left"});
+            await main.js("CKView.render()");
+            await mouse("mouseMoved",{...end,buttons:1,button:"left"});
+            const preview=await sizes();
+            assert.notDeepEqual(preview,start,"layout follows pointer before release");
+            assert.equal(revision,before,"no write during preview");
+            if(cancel)await key("Escape");
+            await mouse("mouseReleased",end);
+            if(!cancel)await until(()=>revision>before,"splitter save on release");
+            assert.deepEqual(await sizes(),cancel?start:preview);
+            assert.equal(revision,before+(cancel?0:1));
+        }
+        await resizeMain(main,1320,805);
+        const auto=await sizes();
+        assert.deepEqual(auto,[200,851,269],"default proportions");
+        await drag("sidebar",64);
+        await drag("aside",-64);
+        const manual=await sizes();
+        assert.equal(manual[0],264);assert.equal(manual[2],317);
+        assert.equal((await main.state()).options.asideWidthDip,317);
+        assert.equal((await main.state()).options.sidebarWidthDip,264);
+        await main.js("window.beforeSplitReload=true");
+        await main.send("Page.reload");
+        await until(()=>main.js('!window.beforeSplitReload && CKHost.state?.options.asideWidthDip===317').catch(()=>false),"saved widths reload");
+        assert.deepEqual(await sizes(),manual);
+        await main.fill("#query","keep");
+        await drag("aside",50,true);
+        assert.equal(await main.js('document.querySelector("#query").value'),"keep","cancel does not clear search");
+        await main.fill("#query","");
+        await main.click('.nav-row[data-id="calendar"]');
+        assert.deepEqual(await sizes(),manual,"agenda uses the same width");
+        await resizeMain(main,955,740);
+        assert.ok((await sizes())[1]>=460,"two sides leave the center usable");
+        await resizeMain(main,810,740);
+        assert.ok(await main.js('document.querySelector("#aside-splitter").hidden && !document.querySelector("#sidebar-splitter").hidden'));
+        await resizeMain(main,660,740);
+        assert.ok(await main.js('[...document.querySelectorAll(".splitter")].every(el=>el.hidden)'));
+        await resizeMain(main,1320,805);assert.deepEqual(await sizes(),manual);
+        await main.click('.nav-row[data-id="today"]');
+        await main.js("CKHost.change(s=>{s.options.fontScalePercent=150;s.options.showTaskAside=false;})");
+        assert.ok(await main.js('document.querySelector("#aside-splitter").hidden'));
+        assert.deepEqual(await sizes(),[396,924,0]);
+        await drag("sidebar",48);
+        assert.equal((await main.state()).options.sidebarWidthDip,296,"drag in scaled logical coordinates");
+        await main.js("CKHost.change(s=>{s.options.fontScalePercent=100;s.options.showTaskAside=true;})");
+        await main.js('document.querySelector("#aside-splitter").focus()');
+        await key("ArrowRight");
+        await until(()=>main.js("CKHost.state.options.asideWidthDip===309"),"right divider keyboard direction");
+        failNext=true;
+        await key("ArrowLeft");
+        await until(()=>main.js('document.querySelector(".toast").textContent.includes("测试写入失败") && document.querySelector(".rail").offsetWidth===309'),"failed width rolls back");
+        await key("Home");
+        await until(()=>main.js("CKHost.state.options.asideWidthDip===0"),"Home resets a single side");
+        assert.equal((await sizes())[0],296);
+        const pos=await point("sidebar");
+        for(const n of [1,2]){
+            await mouse("mousePressed",pos,n);await mouse("mouseReleased",pos,n);
+        }
+        await until(()=>main.js("CKHost.state.options.sidebarWidthDip===0"),"double-click resets the other side");
+        assert.deepEqual(await sizes(),auto);
+        await drag("sidebar",420);await drag("aside",-500);
+        assert.deepEqual(await sizes(),[360,480,480],"largest widths maintain center space");
+        await drag("sidebar",-350);await drag("aside",400);
+        assert.deepEqual(await sizes(),[166,926,228],"dragging past either limit keeps both sides usable");
+        await checkSidebarControls(main);
+        await main.js("CKHost.change(s=>{s.options.sidebarWidthDip=s.options.asideWidthDip=0;})");
+        assert.deepEqual(await main.state(),initial,"no unrelated state changed by splitter interactions");
+        await main.send("Emulation.clearDeviceMetricsOverride");
+    }
+    async function checkWidgetSort(main,widget) {
+        const initial=await main.state(),edits=()=>commands.filter(c=>c.name==="mainAction").length;
+        const order=()=>widget.js('[...document.querySelectorAll("#rows .edit")].map(b=>b.dataset.type+":"+b.dataset.id).join(",")');
+        const expectOrder=expected=>until(async()=>await order()===expected,"widget order "+expected);
+        const point=(index,fraction=.5)=>widget.js(`(()=>{
+            const b=document.querySelectorAll("#rows .edit")[${index}].getBoundingClientRect();
+            return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height*${fraction})};
+        })()`);
+        const mouse=(type,at)=>widget.send("Input.dispatchMouseEvent",{type,...at,
+            ...(type==="mouseMoved"?{}:{button:"left",clickCount:1})});
+        const moving=()=>widget.js('Boolean(document.querySelector("#rows.sorting .moving"))');
+        const press=async(index,hold=true)=>{
+            const start=await point(index);
+            await mouse("mouseMoved",start);await mouse("mousePressed",start);
+            if(hold)await until(moving,"long press to reorder");
+            return start;
+        };
+        const move=at=>mouse("mouseMoved",{...at,button:"left",buttons:1});
+        const release=async at=>{
+            await mouse("mouseReleased",at);await widget.js("CKHost.flush()");
+            assert.equal(await moving(),false);
+        };
+        await resizeMain(widget,340,520);
+        await main.js(`CKHost.change(s=>{
+            const day=CKModel.localISO().slice(0,10);
+            for(const [id,time] of [["a","09"],["b","11"],["c","12"],["d","13"]]){
+                s.tasks.push({...CKModel.newTask(s,"study",day),id,title:id,due:day+"T"+time+":00:00",hasDueTime:true});
+            }
+            Object.assign(s.lists.find(l=>l.id==="study"),{due:day+"T10:00:00",hasDueTime:true});
+        })`);
+        const automatic="task:a,list:study,task:b,task:c",sorted="list:study,task:b,task:a,task:c";
+        await expectOrder(automatic);
+        const before=revision,opened=edits(),end=await point(2,.85);
+        await press(0);await move(end);
+        assert.ok(await widget.js('document.querySelectorAll("#rows .row")[2].classList.contains("insert-after")'));
+        assert.equal(revision,before,"preview never saves");
+        await release(end);await expectOrder(sorted);
+        assert.equal(revision,before+1,"drop saves once");
+        await widget.js("window.previousPage=true");await widget.send("Page.reload");
+        await until(()=>widget.js("!window.previousPage && Boolean(window.CKHost?.state)").catch(()=>false),"widget reload");
+        await expectOrder(sorted);
+        await main.js("CKHost.change(s=>{s.options.widgetListDeadlines=false;})");
+        await expectOrder("task:b,task:a,task:c,task:d");
+        await main.js("CKHost.change(s=>{s.options.widgetListDeadlines=true;})");
+        await expectOrder(sorted);
+        const stable=revision,top=await point(0,.15);
+        await press(2);await move(top);
+        assert.ok(await widget.js('Boolean(document.querySelector(".insert-before"))'));
+        for(const type of ["keyDown","keyUp"])await widget.send("Input.dispatchKeyEvent",{type,key:"Escape",code:"Escape"});
+        assert.equal(await moving(),false);await release(top);
+        await press(0);await move(end);await release({x:end.x,y:5});
+        await press(0,false);await move(end);await release(end);
+        await release(await press(1));
+        assert.equal(revision,stable,"cancel, outside, early motion and stationary holds never save");
+        assert.equal(edits(),opened,"no editor opens on drop or cancellation");
+        failNext=true;
+        await press(1);await move(top);await release(top);
+        assert.equal(revision,stable,"failed write keeps the last saved order");
+        await expectOrder(sorted);
+        assert.match(await widget.read("#error"),/测试写入失败/);
+        await press(1);await move(top);await release(top);
+        await expectOrder("task:b,list:study,task:a,task:c");
+        assert.ok(await widget.js('document.querySelector("#error").hidden'),"successful retry clears the error");
+        await press(0);await move(end);
+        await main.js("CKHost.change(s=>{s.options.widgetRows=5;})");
+        await until(async()=>!await moving(),"state update cancels stale drag");
+        await release(end);
+        await expectOrder("task:b,list:study,task:a,task:c,task:d");
+        await resizeMain(widget,340,310);
+        await press(0);
+        const edge=await widget.js('({x:140,y:Math.floor(document.querySelector("section").getBoundingClientRect().bottom)-4})');
+        await move(edge);
+        await until(()=>widget.js('document.querySelector("section").scrollTop>35'),"auto-scroll while holding at bottom");
+        await release({x:140,y:5});
+        await resizeMain(widget,340,520);
+        assert.equal(edits(),opened);
+        await release(await press(0,false));
+        await until(()=>main.js('document.querySelector("#sheet").open && !!document.querySelector("#task-notes")'),"short click opens editor");
+        await main.click(".editor-actions [data-close]");
+        const reset=await main.state();reset.options.widgetOrder=[];
+        await main.click('[data-action="settings"]');await main.click('[data-tab="2"]');
+        await main.click("[data-reset-widget-order]");
+        await expectOrder(automatic+",task:d");
+        await until(()=>main.js('document.querySelector("[data-reset-widget-order]")?.disabled'),"reset disabled");
+        assert.deepEqual(await main.state(),reset,"reset only clears the widget order");
+        await main.click(".editor-actions [data-close]");
+        await resizeMain(widget,220,160);
+        await main.js(`CKHost.change(s=>{
+            const year=new Date().getFullYear()-1;
+            Object.assign(s.options,{language:"en",widgetWidthDip:220,widgetHeightDip:160,widgetFontScalePercent:150});
+            Object.assign(s.tasks.find(t=>t.id==="a"),{priority:1,title:"Prepare technical meeting",due:year+"-12-16T12:34:00"});
+            s.tasks.find(t=>t.id==="b").priority=2;
+        })`);
+        await until(()=>widget.js('document.querySelector(".edit[data-id=a]")?.title.includes("Important")'),"narrow widget with priority");
+        await widget.js("document.fonts.ready.then(()=>true)");
+        assert.ok(await widget.js(`(()=>{
+            const edit=document.querySelector(".edit[data-id=a]"),name=edit.querySelector("b"),due=edit.querySelector("small span");
+            const marker=document.querySelector(".priority"),year=new Date().getFullYear()-1;
+            const range=document.createRange();range.selectNodeContents(due);
+            const box=edit.getBoundingClientRect(),time=range.getBoundingClientRect();
+            return name.clientWidth>90 && name.getBoundingClientRect().right<=marker.getBoundingClientRect().left &&
+                getComputedStyle(marker,"::before").content==='"!"' && getComputedStyle(document.querySelector(".urgent"),"::before").content==='"!!"' &&
+                due.textContent.includes(year+"/12/16 12:34") && time.right<=box.right+1 && time.bottom<=box.bottom+1;
+        })()`),"compact priority badges leave room for the title and full prior-year deadline");
+        await resizeMain(widget,400,350);
+        await until(()=>widget.js('getComputedStyle(document.querySelector(".priority span")).display!=="none"'),"full priority badge returns after resizing");
+        await main.js(`CKHost.change(s=>{Object.assign(s,${JSON.stringify(initial)});})`);
+        await widget.send("Emulation.clearDeviceMetricsOverride");
+    }
+    async function checkTaskUndo(main,widget) {
+        const initial=await main.state(), click=async selector=>{await main.click(selector);await main.js("CKHost.flush()");};
+        const shown=()=>main.js('!document.querySelector(".undo-task").hidden');
+        const shortcut=()=>main.js('!document.activeElement.dispatchEvent(new KeyboardEvent("keydown",{key:"z",metaKey:true,bubbles:true,cancelable:true}))');
+        await main.receive({type:"action",name:"today"});
+        await main.js(`CKHost.change(s=>{
+            const task=CKModel.newTask(s,"study",CKModel.localISO().slice(0,10));
+            s.tasks=[{...task,id:"plain",title:"草图 <A>"},{...task,id:"cycle",title:"复习",repeat:"monthly",steps:[{title:"完成阅读",done:true}]},
+                {...task,id:"closed",title:"归档",done:true,completed:"2020-01-01T12:34:56"}];
+            s.options.widgetOrder=["task:cycle","task:plain"];
+            s.options.fontScalePercent=150;
+        })`);
+        const before=await main.state();
+        await resizeMain(main,400,520);
+        await click("[data-toggle=plain]");
+        assert.ok(await shown());
+        assert.ok(await main.js(`(()=>{
+            const u=document.querySelector(".undo-task"),q=document.querySelector("#query"),add=document.querySelector(".toolbar .primary");
+            return u.title.includes("草图 <A>") && getComputedStyle(u.querySelector("span")).display==="none" &&
+                q.clientWidth>42 && q.getBoundingClientRect().right<u.getBoundingClientRect().left &&
+                u.getBoundingClientRect().right<add.getBoundingClientRect().left && add.getBoundingClientRect().right<=innerWidth;
+        })()`),"compact undo fits between search and New Task at 150%");
+        await main.js('document.querySelector("#query").focus()');
+        assert.equal(await shortcut(),false,"the search field keeps text undo");
+        await main.js("document.activeElement.blur()");
+        await main.receive({type:"action",name:"newTask"});
+        assert.equal(await shortcut(),false,"the editor keeps text undo");
+        await main.click("#sheet [data-close]");
+        await until(()=>main.js('!document.querySelector("#sheet").open'),"editor closed");
+        await click(".undo-task");
+        assert.deepEqual(await main.state(),before,"undo restores the original task and widget order");
+        await click("[data-toggle=cycle]");
+        assert.ok((await main.state()).tasks.some(t=>t.previousOccurrence==="cycle"));
+        await main.js("document.activeElement.blur()");
+        assert.ok(await shortcut());await main.js("CKHost.flush()");
+        assert.deepEqual(await main.state(),before,"undo removes only the newly generated occurrence and restores the rule");
+        await click("[data-toggle=cycle]");
+        const withChild=await main.state();
+        await click("[data-toggle=cycle]");await click(".undo-task");
+        assert.deepEqual(await main.state(),withChild,"undo reopening preserves an existing recurring child");
+        await main.js("CKHost.change(s=>{Object.assign(s,"+JSON.stringify(before)+");})");
+        await click("[data-toggle=closed]");
+        failNext=true;
+        await click(".undo-task");
+        assert.ok(await shown(),"write failure keeps undo available for retry");
+        await click(".undo-task");
+        assert.deepEqual(await main.state(),before,"undo reopening restores the exact completion timestamp");
+        await click("[data-toggle=plain]");await click("[data-toggle=cycle]");
+        await click(".undo-task");
+        assert.equal((await main.state()).tasks[0].done,true,"only the last toggle is reversible");
+        assert.equal(await shown(),false);
+        await click("[data-toggle=plain]");
+        await widget.js('CKHost.change(s=>{s.tasks[0].notes="来自小组件";})');
+        await until(async()=>!(await shown()),"widget update cancels undo");
+        assert.equal(await shortcut(),false);
+        assert.equal((await main.state()).tasks[0].notes,"来自小组件");
+        await click("[data-toggle=plain]");
+        await main.receive({type:"action",name:"today"});
+        assert.equal(await shown(),false,"navigation clears undo");
+        await click("[data-toggle=plain]");
+        const expired=await main.state();
+        await main.js("window.undoTestNow=Date.now;Date.now=()=>undoTestNow()+8100");
+        try { assert.equal(await shortcut(),false,"an expired undo does nothing, even with a delayed timer"); }
+        finally { await main.js("Date.now=window.undoTestNow;delete window.undoTestNow"); }
+        assert.equal(await shown(),false);
+        assert.deepEqual(await main.state(),expired);
+        await main.js("CKHost.change(s=>{Object.assign(s,"+JSON.stringify(initial)+");})");
+        await main.send("Emulation.clearDeviceMetricsOverride");
+    }
+    async function checkPersonalization(main,widget) {
+        const wait=expression=>until(()=>main.js(expression),expression);
+        const settings=async()=>{
+            await main.click('[data-action="settings"]');
+            await main.click('[data-tab="4"]');
+        };
+        const set=async(key,value)=>{
+            const field=`[data-pref="${key}"]`;
+            if(await main.js(`document.querySelector('${field}').type==="checkbox"`))await main.click(field);
+            else await main.js(`(()=>{const el=document.querySelector('${field}');el.value="${value}";el.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+            await wait(`CKHost.state.options.${key}===${JSON.stringify(value)}`);
+        };
+        const close=()=>main.click(".editor-actions [data-close]");
+        const initial=await main.state();
+        await resizeMain(main,1320,820);
+        await main.js(`CKHost.change(s=>{
+            const today=CKModel.localISO().slice(0,10);
+            s.tasks=Array.from({length:9},(_,i)=>({...CKModel.newTask(s,"study",today),title:"T"+i,tags:"#<img>",priority:1}));
+        })`);
+        const before=await main.state();
+        assert.equal(await main.read(".meta .tags"),"#<img>");
+        assert.equal(await main.js('document.querySelectorAll(".aside-sect .rail-card").length'),5);
+        await until(()=>widget.js('Boolean(document.querySelector(".row .priority"))'),"widget priority");
+        const normal=await widget.js('document.querySelector(".row").offsetHeight');
+        await settings();
+        assert.equal(await main.read('[data-tab="4"]'),"Personalize");
+        assert.equal(await main.js('document.querySelectorAll(".swatches button").length'),4);
+        assert.equal(await main.read('.swatches [aria-pressed="true"]'),"Lilac");
+        await set("reduceMotion",true);
+        for(const [name,accent,hero] of [
+            ["rose","rgb(255, 146, 187)","rgb(255, 208, 224)"],
+            ["apricot","rgb(255, 173, 104)","rgb(255, 216, 168)"],
+            ["mint","rgb(98, 217, 185)","rgb(184, 241, 223)"]
+        ]) {
+            await main.click(`.swatches [data-appearance="${name}"]`);
+            await wait(`document.activeElement.dataset.appearance==="${name}" && document.activeElement.ariaPressed==="true"`);
+            await until(()=>widget.js(`document.documentElement.dataset.appearance==="${name}"`),"widget theme "+name);
+            for(const [view,button,banner] of [[main,".toolbar .primary",".progress-card"],[widget,"#add","header"]]){
+                assert.deepEqual(await view.js(`(()=>{
+                    const add=getComputedStyle(document.querySelector("${button}"));
+                    return [add.backgroundColor,getComputedStyle(document.querySelector("${banner}")).backgroundColor,parseFloat(add.transitionDuration)];
+                })()`),[accent,hero,0]);
+            }
+        }
+        await set("widgetCompact",true);
+        await until(()=>widget.js(`document.querySelector(".row").offsetHeight<${normal}`),"compact rows");
+        await set("widgetFontScalePercent",115);
+        for(const key of ["widgetCategories","widgetPriority","widgetCalendar","showTodayProgress","showTaskList","showTaskTags","sidebarCounts"])await set(key,false);
+        await set("upcomingRows",8);
+        await set("highlightWeekends",true);
+        await close();
+        await main.receive({type:"action",name:"newList",payload:{}});
+        assert.equal(await main.read("#color-name"),"Mint · #62D9B9","new list uses the current accent");
+        await close();
+        assert.equal(await main.js('document.querySelectorAll(".aside-sect .rail-card").length'),8);
+        assert.equal(await main.js('document.querySelectorAll(".progress-card,.nav-row small,.meta .cat,.meta .tags").length'),0);
+        assert.equal(await main.js('document.querySelectorAll(".mini .weekend").length'),12);
+        await until(()=>widget.js('!document.querySelector("#dots").offsetWidth && !document.querySelector(".edit i,.priority") && document.documentElement.style.fontSize==="17.25px"'),"widget display preferences");
+        assert.equal(await main.js('document.documentElement.style.fontSize'),"16px");
+        assert.equal(commands.filter(m=>m.name==="widgetConfig").at(-1).payload.fontScale,115);
+        await settings();await set("showTaskAside",false);
+        assert.ok(await main.js('document.querySelector("[data-pref=upcomingRows]").disabled'));
+        await main.click('[data-tab="0"]');await set("calendarView","day");await set("sundayFirst",true);
+        await close();
+        assert.ok(await main.js('!document.querySelector(".rail") && document.querySelector(".pane").offsetWidth===document.querySelector("#page").clientWidth'));
+        await main.click('.nav-row[data-id="calendar"]');
+        assert.ok(await main.js('document.querySelector(".rail") && document.querySelector("[data-calendar-view=day]").ariaPressed==="true"'));
+        await main.click('[data-calendar-view="month"]');
+        await wait('Boolean(document.querySelector(".calendar-pane .day.weekend"))');
+        assert.ok(await main.js(`[...document.querySelectorAll(".calendar-pane .day")].every(day=>
+            day.classList.contains("weekend")===[0,6].includes(new Date(day.dataset.date+"T12:00:00").getDay()))`));
+        assert.equal(await main.js('getComputedStyle(document.querySelector(".day.has-deadline .digit")).backgroundColor'),"rgb(183, 232, 117)");
+        await settings();await main.click("[data-reset-personalization]");
+        await wait('CKHost.state.options.appearance==="lilac"');
+        assert.deepEqual(await main.state(),{...before,options:{...before.options,sundayFirst:true}});
+        await until(()=>widget.js('document.querySelector("#dots").offsetWidth && document.querySelector(".edit i") && Boolean(document.querySelector(".priority")) && document.documentElement.style.fontSize==="15px"'),"widget defaults restored");
+        await close();
+        await main.click('.nav-row[data-id="today"]');
+        await main.js(`CKHost.change(s=>{s.tasks=${JSON.stringify(initial.tasks)};s.options.sundayFirst=false;})`);
+        await main.send("Emulation.clearDeviceMetricsOverride");
+    }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
         const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
@@ -130,23 +546,22 @@
         assert.match(await widget.js('getComputedStyle(document.querySelector("#date")).fontFamily'),/^CKYLemi/);
         await pressFeedback(main,".toolbar .primary","light");
         await pressFeedback(widget,"#add","dark");
+        await checkSplitters(main);
+        await checkWidgetSort(main,widget);
+        await checkTaskUndo(main,widget);
         // Start in Chinese, switch in the open settings panel, then restore the
         // original language. None of this changes a task, list or imported event.
         assert.equal((await main.state()).options.language,"zh");
+        assert.deepEqual((await main.state()).lists.map(l=>l.color),["#A882FF","#72CDFF","#62D9B9","#FFAD68"]);
+        assert.equal(await main.js('(()=>{const s=CKModel.fresh();s.lists[0].color="bad";return CKModel.normalize(s).lists[0].color;})()'),"#A882FF");
         await main.js(`CKHost.change(s=>{
             s.tasks.push({...CKModel.newTask(s,"study",CKModel.localISO().slice(0,10)),id:"lang-task",title:"今天 <Task>"});
-            s.lists.push({id:"lang-list",title:"工作",color:"#a882ff"});
+            s.lists.push({id:"lang-list",title:"工作",color:"#64Aa98"});
         })`);
         const preLanguage=await main.state();
         await wait('document.querySelector(".row-title")?.textContent.includes("Task")');
         await fontUsed(main,".row-title","Space Grotesk","Bold");
-        const sidebarColors=await main.js(`[".sidebar",".nav-row[data-id='study']"].map(s=>
-            getComputedStyle(document.querySelector(s)).backgroundColor)`);
-        for(const rgb of sidebarColors){
-            const [r,g,b]=rgb.match(/\d+/g).map(Number);
-            // 270° purple, including the darker Mac palette.
-            assert.ok(b>r && r>g && Math.abs(2*r-g-b)<=2,"purple sidebar and list rows: "+rgb);
-        }
+        await checkPalette(main,widget);
         await main.click('[data-action="settings"]');
         failNext=true;
         await main.click('[data-language="en"]');
@@ -175,8 +590,24 @@
         await main.js("window.previousLanguageSession=true");
         await main.send("Page.reload");
         await until(()=>main.js('!window.previousLanguageSession && document.documentElement.lang==="en" && document.querySelector("#page h1")?.textContent==="Today"').catch(()=>false),"English restores after reload");
+        await checkPersonalization(main,widget);
+        await act("editList",{id:"lang-list"});
+        assert.equal(await main.read("#color-name"),"#64AA98");
+        assert.equal(await main.js('document.querySelectorAll(".list-swatches :checked").length'),0);
+        assert.equal(await main.js('document.querySelector("#revert-color").disabled'),true);
+        await main.click('.list-swatches [value="#FFD761"]');
+        assert.equal(await main.read("#color-name"),"Honey · #FFD761");
+        await main.click("#revert-color");
+        assert.equal(await main.read("#color-name"),"#64AA98");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        assert.deepEqual((await main.state()).lists,preLanguage.lists,"custom color and original spelling survive a no-op save");
         await act("editList",{id:"study"});
         assert.equal(await main.js('document.querySelector("#list-title").value'),"Study");
+        assert.equal(await main.js('document.querySelector(".list-swatches :checked").ariaLabel'),"Mint");
+        await main.fill("#list-color","#0102fe");
+        assert.equal(await main.read("#color-name"),"#0102FE");
+        assert.equal(await main.js('document.querySelectorAll(".list-swatches :checked").length'),0);
+        await main.click('.list-swatches [value="#62D9B9"]');
         await main.click("[data-save]");
         await wait('!document.querySelector("#sheet").open');
         assert.deepEqual((await main.state()).lists,preLanguage.lists);
@@ -187,6 +618,11 @@
         assert.ok(/Mon|Tue|Wed|Thu|Fri|Sat|Sun/.test(await main.read("#repeat-preview")));
         assert.equal(await main.read("#repeat-unit"),"week");
         await main.click("[data-close]");
+        assert.equal(await main.read("#delete-heading"),"Discard changes?");
+        assert.equal(await main.read("[data-cancel-delete]"),"Keep editing");
+        assert.ok(await main.js('document.activeElement.matches("[data-cancel-delete]")'));
+        await main.click("[data-confirm-delete]");
+        assert.ok(await main.js('!document.querySelector("#sheet").open'));
         await main.click('.nav-row[data-id="calendar"]');
         await main.click('[data-calendar-view="week"]');
         await wait('document.querySelector(".week-days")?.getAttribute("aria-label")==="Week schedule"');
@@ -203,9 +639,25 @@
         await main.click(".editor-actions [data-close]");
         await main.js('CKHost.change(s=>{s.lists=s.lists.filter(l=>l.id!=="lang-list"); s.tasks=[];s.options.calendarView="month";})');
         await act("today");
+        await act("newList");
+        await main.click('[name="list-swatch"][value="#62D9B9"]');
+        await main.click(".editor-actions [data-close]");
+        assert.equal(await main.read("#delete-heading"),"放弃更改？");
+        await main.click("[data-cancel-delete]");
+        await main.click("#revert-color");await main.click(".editor-actions [data-close]");
+        assert.ok(await main.js('!document.querySelector("#sheet").open'),"reverted color closes silently");
         await act("newList");await main.fill("#list-title","示例项目");await main.fill("#field-date",today);await main.fill("#field-time","19:00");
+        assert.equal(await main.read("#color-name"),"香芋紫 · #A882FF");
+        assert.equal(await main.js('document.querySelectorAll(".list-swatches input").length'),10);
+        assert.equal(await main.js('new Set(Array.from(document.querySelectorAll(".list-swatches input"),el=>el.offsetTop)).size'),1);
+        for(const {hex,zh} of await main.js("CKModel.listColors")){
+            await main.click(`.list-swatches [value="${hex}"]`);
+            assert.equal(await main.read("#color-name"),zh+" · "+hex);
+            assert.equal(await main.js('document.querySelector("#list-color").value'),hex.toLowerCase());
+        }
         await main.click("[data-save]");await wait('!document.querySelector("#sheet").open&&CKHost.state.lists.some(l=>l.title==="示例项目")');
         const listId=(await main.state()).lists.find(l=>l.title==="示例项目").id;
+        assert.equal((await main.state()).lists.find(l=>l.id===listId).color,"#889EFF");
         await main.click(`.nav-row[data-group="list"][data-id="${listId}"]`);await act("newTask");
         assert.equal(await main.js('document.activeElement.id'),"task-title");
         await main.send("Input.insertText",{text:"测试中文输入 task"});
@@ -276,8 +728,7 @@
             })()`);assert.ok(fits,selector+" fills remaining calendar height");
         }
         async function resize(width,height){
-            await main.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:2,mobile:false});
-            await wait("innerHeight==="+height);
+            await resizeMain(main,width,height);
         }
         async function checkCurrentTime() {
             await main.click('[data-action="calendarToday"]');
@@ -302,6 +753,18 @@
         await main.click('[data-action="jumpDate"]');await main.fill("#jump-value","2027-02-22");
         await main.click('#date-jump button[type=submit]');await wait('document.querySelector(".day.selected")?.dataset.date==="2027-02-22"');
         assert.equal(await main.js("CKHost.state.options.calendarView"),"month");
+        const selectedDay=()=>main.js('document.querySelector(".calendar-pane .day.selected").dataset.date');
+        for(const [year,end] of [[2027,28],[2028,29]]) {
+            await act("calendarDay",{day:(year-1)+"-12-31"});
+            const turn=step=>main.click('.calendar-pane [data-month="'+step+'"]');
+            await turn(1);await turn(1);
+            const february=year+"-02-"+end;
+            assert.equal(await selectedDay(),february);
+            await turn(1);assert.equal(await selectedDay(),year+"-03-31","restore day 31 after February");
+            await turn(-1);await turn(-1);assert.equal(await selectedDay(),year+"-01-31","month navigation is reversible");
+            await turn(1);await main.click('.calendar-pane [data-date="'+february+'"]');await turn(1);
+            assert.equal(await selectedDay(),year+"-03-"+end,"explicit date selection resets the preferred day");
+        }
         await main.click('[data-action="calendarToday"]');
         await main.click('[data-action="importSchedule"]');
         await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources").open && !document.querySelector("[data-action=importSchedule]").disabled');
@@ -400,7 +863,12 @@
         await main.click('[data-action="scheduleSources"]');await main.js("window.confirm=()=>true");
         await main.click("#sources [data-remove]");await wait('CKHost.state.scheduleSources.length===1 && !document.querySelector("#sources [data-file]").disabled');
         await main.click("#sources [data-dismiss]");
+        await main.fill("#query","  示例项目  TASK  REVIEW   第一步 会议  ");
+        await wait('document.querySelector(".row-excerpt")?.textContent==="子步骤 · 第一步"');
+        assert.equal(await main.js('document.querySelectorAll(".task-row").length'),1,"all search terms can match different fields of one task");
+        await main.fill("#query","第二步 不存在的关键词");await wait('!!document.querySelector(".pane .empty")');
         await main.fill("#query","会议纪要");await wait('document.querySelector(".row-title")?.textContent==="测试中文输入 task"');
+        assert.equal(await main.js('document.querySelector(".row-excerpt")?.textContent'),"备注 · 会议纪要");
         const widgetList=`.edit[data-type="list"][data-id="${listId}"]`,widgetTask=`.edit[data-type="task"][data-id="${first.id}"]`;
         const taskHint=await widget.js(`document.querySelector(${JSON.stringify(widgetTask)}).title`);
         assert.ok(taskHint.includes(first.title) && taskHint.includes(first.due.slice(0,16).replace("T"," ")) &&
@@ -443,6 +911,16 @@
         }
         await act("editTask",first.id);
         await main.fill("#task-title","未保存的名称");await main.fill("#task-notes","取消删除仍可继续编辑");
+        await main.js('document.querySelector("#task-notes").focus()');
+        await keyPress("Escape",27);
+        await wait('document.querySelector("#delete-confirm").open');
+        assert.equal(await main.read("#delete-heading"),"放弃更改？");
+        assert.equal(await main.read("#delete-object"),"未保存的名称");
+        await keyPress("Enter",13);
+        await wait('!document.querySelector("#delete-confirm").open && document.querySelector("#sheet").open');
+        assert.equal(await main.js('document.activeElement.id'),"task-notes");
+        assert.equal(await main.js('document.querySelector("#task-notes").value'),"取消删除仍可继续编辑");
+        assert.deepEqual((await main.state()).tasks.find(t=>t.id===first.id),edited);
         await main.click("[data-delete]");
         assert.equal(await main.read("#delete-object"),edited.title);
         assert.match(await main.read("#delete-impact"),/2 个子步骤/);
@@ -496,12 +974,23 @@
         assert.ok(await main.js("testDragSource.isConnected"));
         await main.js(`(()=>{const target=document.querySelector('.nav-row[data-id="page-35"]');target.dispatchEvent(new DragEvent('drop',{bubbles:true,clientY:target.getBoundingClientRect().bottom,dataTransfer:testDragTransfer}));})()`);
         await wait('CKHost.state.lists.at(-1).id==="inbox"');
-        await main.send("Emulation.setDeviceMetricsOverride",{width:660,height:500,deviceScaleFactor:2,mobile:false});
+        await resizeMain(main,660,500);
         await main.js("matchMedia('(max-width:720px)').matches");await main.click(".drawer-button");assert.ok(await main.js('document.querySelector(".shell").classList.contains("drawer-open")'));
         await main.click('.nav-row[data-id="calendar"]');assert.ok(await main.js('document.documentElement.scrollWidth<=innerWidth+1'));
         await main.click('[data-calendar-view="week"]');await wait('Boolean(document.querySelector(".time-grid-scroll.week-days"))');
         await fillsPane(".time-grid-scroll");
         assert.ok(await main.js('document.querySelector(".time-grid-scroll").scrollWidth>document.querySelector(".time-grid-scroll").clientWidth'));
+        const lastWeekColumn=await main.js('document.querySelector(".time-head .week-day:last-child").dataset.date');
+        const chosenInView=()=>main.js(`(()=>{
+            const grid=document.querySelector(".time-grid-scroll"), heading=grid.querySelector('.week-day[aria-pressed="true"]');
+            const cell=heading.getBoundingClientRect(),axis=grid.querySelector(".time-head .time-label").getBoundingClientRect();
+            return cell.left>=axis.right-1 && cell.right<=grid.getBoundingClientRect().left+grid.clientLeft+grid.clientWidth+1;
+        })()`);
+        await main.js('document.querySelector(".time-grid-scroll").scrollLeft=0');
+        await act("calendarDay",{day:lastWeekColumn});
+        assert.ok(await chosenInView(),"jumping to the last day reveals its column");
+        await main.click('[data-period="1"]');
+        assert.ok(await chosenInView(),"week navigation follows the selected weekday");
         assert.ok(await main.js(`(()=>{const head=document.querySelector(".time-head").getBoundingClientRect(),table=document.querySelector(".time-grid-scroll").getBoundingClientRect();
             return head.height<45 && table.bottom-head.bottom>160;})()`),"compact headers leave space for the timetable");
         await main.js('document.querySelector(".time-grid-scroll").scrollLeft=139');
@@ -547,7 +1036,11 @@
         await main.fill("#task-repeat","yearly");await main.fill("#repeat-end","count");await main.fill("#repeat-count","3");
         assert.deepEqual(await stamps(),["2030-05-06 全天","2030-05-31 全天","2031-05-30 全天"]);
         await main.fill("#repeat-count","1");assert.match(await main.read("#repeat-preview"),/最后一期/);
-        await main.click("#sheet [data-close]");await resize(660,500);
+        await main.click("#sheet [data-close]");
+        assert.equal(await main.read("#delete-heading"),"放弃更改？");
+        await main.click("[data-confirm-delete]");
+        assert.deepEqual((await main.state()).tasks.find(t=>t.id===series.id),series,"discarding leaves the saved recurrence intact");
+        await resize(660,500);
         await widget.send("Emulation.setDeviceMetricsOverride",{width:220,height:160,deviceScaleFactor:2,mobile:false});
         await main.js('CKHost.change(s=>{Object.assign(s.options,{widgetScope:"all",widgetHeightDip:160,fontScalePercent:150});})');
         await until(()=>widget.js('CKHost.state.options.widgetHeightDip===160'),"fixed widget height");
@@ -605,9 +1098,16 @@
         assert.equal(await main.read(".progress-count strong"),"1");assert.equal(await main.read(".progress-count b"),"3");
         assert.ok(await main.js('document.querySelector(".progress-meter progress").position===1/3'));
         await main.click('input[data-toggle="art-1"]');await wait('document.querySelector(".progress-meter b")?.textContent==="67%"');
-        await main.send("Emulation.setDeviceMetricsOverride",{width:400,height:520,deviceScaleFactor:2,mobile:false});
+        await resizeMain(main,400,520);
         await wait('getComputedStyle(document.querySelector(".progress-art")).display==="none"');
         assert.ok(await main.js('document.querySelector(".progress-copy").scrollWidth<=document.querySelector(".progress-card").clientWidth'));
+        await act("newList");
+        assert.ok(await main.js(`(()=>{
+            const grid=document.querySelector(".list-swatches"),colors=[...grid.children];
+            return new Set(colors.map(c=>c.offsetTop)).size===2 && colors.every(c=>Math.abs(c.offsetWidth-c.offsetHeight)<=1)
+                && grid.scrollWidth<=grid.clientWidth+1;
+        })()`),"compact list palette fits two rows of square swatches");
+        await main.click(".editor-actions [data-close]");
         // At 150% the language choice remains reachable even on a small screen.
         await act("settings");
         await main.click('[data-language="en"]');
@@ -621,11 +1121,18 @@
         })()`),"language buttons fit in a narrow settings panel");
         await until(()=>widget.js('document.documentElement.lang==="en"'),"narrow widget in English");
         assert.ok(await widget.js('document.querySelector("#hide").getBoundingClientRect().right<=innerWidth'));
+        await main.click('[data-tab="4"]');
+        assert.ok(await main.js(`[".settings-tabs",".sheet-body"].every(selector=>{
+            const el=document.querySelector(selector);
+            return el.scrollWidth<=el.clientWidth+1 && el.clientHeight>0;
+        })`),"personalization settings fit the narrow panel at 150%");
+        await main.click('[data-tab="0"]');
         await main.click('[data-language="zh"]');
         await wait('document.documentElement.lang==="zh-Hans"');
+        assert.equal(await main.read('[data-tab="4"]'),"个性化");
         await main.click(".editor-actions [data-close]");
         assert.equal(exception.join("\n"),"");
-        console.log("PASS: pointer edges, press feedback, reduced motion, bundled fonts, language switch and persistence, task and list CRUD, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, backup, sidebar drag, narrow Retina layout and desktop-card actions.");
+        console.log("PASS: pointer edges, press feedback, reduced motion, bundled fonts, language switch and persistence, task and list CRUD, list palette and custom color recovery, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, personalization and scoped reset, backup, sidebar drag, splitters with keyboard, cancel, reset and persistence, narrow Retina layout, desktop-card actions and long-press widget ordering with auto-scroll, cancel, retry and reset.");
     }
     run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{
         // Edge may relaunch under a different PID. Quit this test profile's

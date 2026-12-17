@@ -28,6 +28,10 @@ namespace Dayfold.Tests
             var folder = Path.Combine(Path.GetTempPath(), "Dayfold-DesktopFlow-" + Guid.NewGuid().ToString("N"));
             var store = new Store(folder);
             var state = AppState.Fresh();
+            Check(state.Lists.Select(l => l.Color).SequenceEqual(new[] { "#A882FF", "#72CDFF", "#62D9B9", "#FFAD68" }),
+                "new profiles use four distinct list colors");
+            state.Lists.Single(l => l.Id == "life").Color = "#788374";
+            state.Lists.Single(l => l.Id == "study").Color = "#62d9b9";
             state.WidgetVisible = false;
             state.ScheduleSources.Add(new ScheduleSource { Id = "semester", Name = "测试课表", Content =
                 "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:lecture\r\nDTSTART:" +
@@ -48,8 +52,13 @@ namespace Dayfold.Tests
                     planner.ShowMain();
                     window.UpdateLayout();
                     var day = DateTime.Today;
+                    CheckListPalette(planner, store);
+                    CheckUnsavedDrafts(planner, store);
                     WithDialog(delegate { planner.EditList(); }, w => {
                         Field(w, "清单名称").Text = "日历验证清单";
+                        Check(Get<RadioButton>(w, "香芋紫").IsChecked == true, "new list starts on the current theme");
+                        Get<RadioButton>(w, "蜂蜜黄").IsChecked = true;
+                        Check(Field(w, "清单色号").Text == "#FFD761", "preset fills color code");
                         Field(w, "截止日期").Text = day.ToString("yyyy-MM-dd");
                         Field(w, "截止时间").Text = "17:45";
                         Click(w, "明天");
@@ -60,7 +69,7 @@ namespace Dayfold.Tests
                         Click(w, "创建清单");
                     });
                     var list = planner.State.Lists.Single(l => l.Title == "日历验证清单");
-                    Check(list.Due == day.AddHours(17).AddMinutes(45), "list deadline");
+                    Check(list.Due == day.AddHours(17).AddMinutes(45) && list.Color == "#FFD761", "list deadline and color");
                     WithDialog(delegate { planner.EditTask(null, list.Id, day); }, w => {
                         Field(w, "任务名称").Text = "独立截止的任务";
                         Field(w, "截止时间").Text = "00:00";
@@ -91,6 +100,7 @@ namespace Dayfold.Tests
                     Click(window, "下个月"); Click(window, "回到今天");
                     Click(window, "重要任务");
                     Field(window, "搜索任务、清单或标签").Text = "#复查";
+                    window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
                     window.UpdateLayout();
                     Check(Descendants(window).OfType<TextBlock>().Any(t => t.Text == task.Title), "tag search");
                     Click(window, "清空搜索");
@@ -116,6 +126,7 @@ namespace Dayfold.Tests
                         Check(Field(w, "截止时间").Text == "00:00", "explicit midnight reopened");
                         Field(w, "任务名称").Text = "取消的修改";
                         w.DialogResult = false;
+                        ConfirmDiscard(w);
                     });
                     Check(planner.State.Tasks.Any(t => t.Title == task.Title), "cancel keeps data");
                     WithDialog(delegate { planner.OpenSettings(); }, w => {
@@ -188,6 +199,94 @@ namespace Dayfold.Tests
                 saved.ScheduleSources.Single().Content == original.ScheduleSources.Single().Content, "independent course task follows defaults");
         }
 
+        static void ConfirmDiscard(Window w)
+        {
+            Identified<Button>(w, "DiscardConfirm").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        static void CheckUnsavedDrafts(Planner planner, Store store)
+        {
+            WithDialog(() => planner.EditTask(), w => {
+                var title = Field(w, "任务名称");
+                title.Text = "未完成的草稿";
+                SendDialogKey(title, Key.Escape);
+                var keep = Identified<Button>(w, "DiscardCancel");
+                Check(keep.IsKeyboardFocused || FocusManager.GetFocusedElement(w) == keep, "keep editing by default");
+                SendDialogKey(keep, Key.Enter);
+                Check(w.IsVisible && title.Text == "未完成的草稿" && title.IsEnabled, "Enter keeps the draft");
+                title.Text = "";
+                Click(w, "＋ 添加子步骤");
+                var step = Field(w, "子步骤名称");
+                step.Text = "题目尚未填写";
+                w.Close();
+                SendDialogKey(Identified<Button>(w, "DiscardCancel"), Key.Escape);
+                Check(w.IsVisible && step.Text == "题目尚未填写", "only a step changed");
+                step.Text = "";
+                w.Close();
+            });
+            WithDialog(() => planner.EditTask(), w => {
+                Get<ComboBox>(w, "重复周期").SelectedIndex = 2;
+                w.Close();
+                ConfirmDiscard(w);
+            });
+            Check(!store.Load().Tasks.Any(), "discarding a draft creates no task");
+            Console.WriteLine("PASS  Protect unsaved drafts on Escape and close, default to editing, ignore reverted fields");
+        }
+
+        static void CheckListPalette(Planner planner, Store store)
+        {
+            Check(planner.UpdateOptions(o => { o.Appearance = "rose"; o.FontScalePercent = 150; }), "test large rose palette");
+            WithDialog(() => planner.EditList(), w => {
+                Check(Get<RadioButton>(w, "樱花粉").IsChecked == true, "new list uses selected accent");
+                w.Width = 410; w.UpdateLayout();
+                var colors = Descendants(w).OfType<RadioButton>().Where(b => b.GroupName == "ListColor").ToList();
+                Check(colors.Count == 10 && colors.Select(b => b.Background.ToString()).Distinct().Count() == 10,
+                    "ten distinct swatches");
+                Check(colors.Select(b => b.TranslatePoint(new Point(), w).Y).Distinct().Count() == 2 &&
+                    colors.All(b => b.ActualWidth > 26 && b.TranslatePoint(new Point(b.ActualWidth, 0), w).X <= w.ActualWidth),
+                    "narrow 150 percent palette fits two rows");
+                foreach (var button in colors) {
+                    button.IsChecked = true;
+                    Check(colors.Count(b => b.IsChecked == true) == 1 && button.Background.ToString() == "#FF" + Field(w, "清单色号").Text.Substring(1),
+                        "one selected swatch matches its code");
+                }
+                Get<RadioButton>(w, "青柠绿").IsChecked = true;
+                Click(w, "取消");
+                ConfirmDiscard(w);
+            });
+            Check(planner.UpdateOptions(o => { o.Appearance = "lilac"; o.FontScalePercent = 100; }), "restore preferences");
+            WithDialog(() => planner.EditList("life"), w => {
+                var field = Field(w, "清单色号");
+                Check(field.Text == "#788374" && Descendants(w).OfType<RadioButton>().Count(b => b.GroupName == "ListColor") == 10,
+                    "legacy colors do not displace palette choices");
+                Get<RadioButton>(w, "薄荷绿").IsChecked = true;
+                Click(w, "还原");
+                Check(field.Text == "#788374" && !Get<Button>(w, "还原").IsEnabled, "revert to legacy color");
+                Click(w, "保存更改");
+            });
+            Check(store.Load().Lists.Single(l => l.Id == "life").Color == "#788374", "legacy color remains unchanged");
+            WithDialog(() => planner.EditList("life"), w => {
+                var field = Field(w, "清单色号");
+                field.Text = "#ffeegg";
+                Click(w, "保存更改");
+                Check(w.IsVisible && store.Load().Lists.Single(l => l.Id == "life").Color == "#788374", "invalid input cannot be saved");
+                field.Text = "de95f5";
+                Check(Get<RadioButton>(w, "兰花紫").IsChecked == true, "typed code selects matching preset");
+                field.Text = "7f3eda";
+                Click(w, "保存更改");
+            });
+            WithDialog(() => planner.EditList("life"), w => {
+                Check(Field(w, "清单色号").Text == "#7F3EDA", "custom color survives reopening");
+                Get<RadioButton>(w, "青柠绿").IsChecked = true;
+                Click(w, "取消");
+                SendDialogKey(Identified<Button>(w, "DiscardCancel"), Key.Escape);
+                Click(w, "还原");
+                Click(w, "取消");
+            });
+            Check(store.Load().Lists.Single(l => l.Id == "life").Color == "#7F3EDA", "cancel preserves the saved color");
+            Console.WriteLine("PASS  List palette, 150% narrow layout, active accent, hex validation, legacy colors, revert and cancel");
+        }
+
         static void CheckEnglishEditors(Planner planner, Store store, Window main)
         {
             var original = store.Load();
@@ -203,9 +302,12 @@ namespace Dayfold.Tests
             });
             WithDialog(() => planner.EditList("study"), w => {
                 Check(Field(w, "List name").Text == "Study", "built-in list displays its English name");
+                Check(Get<RadioButton>(w, "Mint").IsChecked == true && Field(w, "List color code").Text == "#62d9b9",
+                    "lowercase saved color matches the localized swatch");
                 Click(w, "Save Changes");
             });
             Check(store.Load().Lists.Single(l => l.Id == "study").Title == "学习", "saving does not translate the stored name");
+            Check(store.Load().Lists.Single(l => l.Id == "study").Color == "#62d9b9", "untouched color keeps its original case");
             WithDialog(() => planner.EditTask(task.Id), w => {
                 Check(Field(w, "Task name").Text == task.Title && Equals(Get<ComboBox>(w, "Repeat").SelectedItem, "Monthly") &&
                     Equals(Get<ComboBox>(w, "Day of week").SelectedItem, "Friday"), "English rules with the original user title");
@@ -224,9 +326,23 @@ namespace Dayfold.Tests
                 SendDialogKey(Identified<Button>(w, "DeleteCancel"), Key.Escape);
                 Click(w, "Cancel");
             });
+            Check(planner.UpdateOptions(o => o.FontScalePercent = 150), "large English editor");
+            WithDialog(() => planner.EditTask(), w => {
+                w.Width = 370; w.Height = 330;
+                Field(w, "Task name").Text = new string('X', 256);
+                Click(w, "Cancel");
+                var panel = Identified<FrameworkElement>(w, "EditorDiscardPrompt");
+                var title = Identified<TextBlock>(w, "DiscardItemName");
+                var viewport = Descendants(panel).OfType<ScrollViewer>().Single(v => v.Content == title);
+                Check(viewport.ViewportHeight >= title.FontSize && VisibleInPrompt(Identified<TextBlock>(w, "DiscardImpact"), panel),
+                    "long draft has space for its first line and warning");
+                Check(VisibleInPrompt(Get<Button>(w, "Keep editing"), panel) &&
+                    VisibleInPrompt(Get<Button>(w, "Discard"), panel), "English discard actions fit at minimum size");
+                ConfirmDiscard(w);
+            });
             Check(store.Load().Tasks.Count == original.Tasks.Count && store.Load().ScheduleSources.Single().Content ==
                 original.ScheduleSources.Single().Content, "switching languages preserves the calendar and tasks");
-            Check(planner.UpdateOptions(o => o.Language = "zh"), "switch back to Chinese");
+            Check(planner.UpdateOptions(o => { o.Language = "zh"; o.FontScalePercent = original.Options.FontScalePercent; }), "switch back to Chinese");
             Click(main, "月视图");
         }
 
@@ -417,12 +533,14 @@ namespace Dayfold.Tests
                     {
                         Check(Field(retry, "备注").Text == draftNotes, "reopened editor retains unsaved input");
                         Check(planner.State.Tasks.Single(t => t.Id == taskId).Notes == originalNotes, "failed save did not publish draft");
+                        retry.Close();
+                        SendDialogKey(Identified<Button>(retry, "DiscardCancel"), Key.Escape);
                         fileLock.Dispose();
                         Check(store.Load().Tasks.Single(t => t.Id == taskId).Notes == originalNotes, "failed save left the persisted task intact");
                         retried = true;
                         Click(retry, "保存更改");
                     }
-                    catch (Exception error) { dialogFailure = error; if (retry.IsVisible) retry.DialogResult = false; }
+                    catch (Exception error) { dialogFailure = error; CloseTestEditor(retry); }
                 };
                 observer.Start(); timer.Start();
                 try
@@ -462,15 +580,23 @@ namespace Dayfold.Tests
                 }
                 catch (Exception ex) {
                     dialogFailure = ex;
-                    if (dialog.IsVisible) dialog.Close();
-                    // A pending delete prompt consumes the first close request.
-                    if (dialog.IsVisible) dialog.Close();
+                    CloseTestEditor(dialog);
                 }
             };
             application.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, advance);
             open();
             if (dialogFailure != null) throw new Exception("Modal editor flow failed", dialogFailure);
             Check(index == steps.Length, "all expected dialogs appeared");
+        }
+
+        static void CloseTestEditor(Window dialog)
+        {
+            for (int i = 0; i < 3 && dialog.IsVisible; i++) {
+                dialog.UpdateLayout();
+                var discard = Descendants(dialog).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "DiscardConfirm");
+                if (discard != null) discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else dialog.Close();
+            }
         }
 
         static void CheckWidgetCalendar(Planner planner, Window main)
@@ -496,6 +622,7 @@ namespace Dayfold.Tests
                 Check(editor.IsVisible && Field(editor, "任务名称").Text == "仍在编辑的草稿" && (DateTime)selected.GetValue(main) == first,
                     "calendar shortcut retains an open editor and its underlying day");
                 Click(editor, "取消");
+                ConfirmDiscard(editor);
             });
             press(lastLink);
             Check((DateTime)selected.GetValue(main) == last && !planner.State.Options.CalendarCompleted, "month-end navigation preserves filters");

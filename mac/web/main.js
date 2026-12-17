@@ -8,6 +8,7 @@
     const titles = () => ({today:tr("今日待办","Today"),upcoming:tr("未来七天","Next 7 Days"),important:tr("重要任务","Important"),all:tr("全部任务","All Tasks"),completed:tr("已完成","Completed"),calendar:tr("日历","Calendar")});
     const icons = {today:"☀",upcoming:"◷",important:"☆",all:"▤",completed:"☑",calendar:"▦"};
     const sortNames = () => ({due:tr("截止时间","Due date"),priority:tr("重要程度","Priority"),created:tr("创建时间","Date created")});
+    const calendarModes = () => [["month",tr("月","Month")],["week",tr("周","Week")],["day",tr("日","Day")]];
     const labels = () => [tr("普通","Normal"),tr("重要","Important"),tr("紧急","Urgent")];
     const dayKey = (date = new Date()) => M.localISO(date).slice(0,10);
     const shift = (key,n) => { const d = new Date(key+"T12:00:00"); d.setDate(d.getDate()+n); return d.getFullYear() >= 1 && d.getFullYear() <= 9999 ? dayKey(d) : ""; };
@@ -25,14 +26,84 @@
     }
     let state, data, renderHandle, toastTimer, lastRenderedMinute, navPage = 0, view = "", listId = "", sort = "", selected = dayKey();
     let month = selected.slice(0,7), page = 0, pendingAction = null;
+    let preferredMonthDay = Number(selected.slice(8)), revealWeekDay = false;
+
+    function setCalendarDate(day) {
+        selected=day;
+        month=day.slice(0,7);
+        preferredMonthDay=Number(day.slice(8));
+        revealWeekDay=true;
+    }
+    function changeMonth(step) {
+        const date=new Date(month+"-01T12:00:00");
+        date.setMonth(date.getMonth()+step);
+        if(date.getFullYear()<1||date.getFullYear()>9999)return;
+        month=dayKey(date).slice(0,7);
+        date.setMonth(date.getMonth()+1,0);
+        // Clamp February without losing the day chosen in a longer month.
+        selected=month+"-"+String(Math.min(preferredMonthDay,date.getDate())).padStart(2,"0");
+        page=0;render();
+    }
     const perPage = 45, navSize = 30;
-    let draggingSidebar=false;
+    let draggingSidebar=false, layoutPanels;
     function toast(message) {
         const el = $(".toast"); el.textContent = message; el.hidden = false;
         clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.hidden = true,3500);
     }
     function fail(error) { render(); toast(error?.message || tr("无法保存更改","Could not save your changes.")); }
     function mutate(fn) { Promise.resolve().then(()=>H.change(fn)).catch(fail); }
+    let undo=null, undoGeneration=0;
+    function dismissUndo() {
+        undoGeneration++;
+        if(!undo)return;
+        clearTimeout(undo.timer);
+        undo=null;
+        const button=$(".undo-task");
+        button.hidden=true;
+        button.removeAttribute("title");
+        button.removeAttribute("aria-label");
+    }
+    async function toggleTask(id,checked) {
+        dismissUndo();
+        const generation=undoGeneration;
+        let prior,order,created;
+        const snapshot=await H.change(s=>{
+            const task=s.tasks.find(t=>t.id===id);
+            // A concurrent widget click may already have applied this intent.
+            if(!task || task.done===checked)return false;
+            prior={...task};
+            order=s.options.widgetOrder.slice();
+            const count=s.tasks.length;
+            M.toggleTask(s,id);
+            created=s.tasks.length>count?s.tasks.at(-1).id:null;
+        },{snapshot:true});
+        if(!snapshot || snapshot!==H.state || generation!==undoGeneration)return;
+        const button=$(".undo-task"), duration=8000;
+        button.title=tr(prior.done?"撤销重新打开":"撤销完成",prior.done?"Undo reopening":"Undo completing")+" · "+prior.title;
+        button.setAttribute("aria-label",button.title);
+        button.disabled=false;
+        button.hidden=false;
+        undo={snapshot,prior,order,created,until:Date.now()+duration,timer:setTimeout(dismissUndo,duration)};
+    }
+    function undoTask() {
+        if(!undo || $(".undo-task").disabled)return false;
+        if(undo.snapshot!==H.state || Date.now()>=undo.until){dismissUndo();return false;}
+        const saved=undo;
+        $(".undo-task").disabled=true;
+        H.change(s=>{
+            // This also runs on every conflict retry. Never roll back newer work.
+            if(saved!==undo || saved.snapshot!==H.state)return false;
+            const index=s.tasks.findIndex(t=>t.id===saved.prior.id);
+            if(index<0)return false;
+            s.tasks[index]=saved.prior;
+            if(saved.created)s.tasks=s.tasks.filter(t=>t.id!==saved.created);
+            s.options.widgetOrder=saved.order;
+        }).catch(error=>{
+            if(undo===saved)$(".undo-task").disabled=false;
+            fail(error);
+        });
+        return true;
+    }
     function index() {
         const lists = new Map(state.lists.map(x=>[x.id,x])), tasks = new Map(), counts = new Map(), dated = new Map();
         const entries = [], deadlineDays = new Set();
@@ -97,7 +168,7 @@
     }
     const button=(name,text,css="")=>`<button type="button" data-action="${name}" class="${css}">${text}</button>`;
     function navButton(group,id,name,mark,count,active) {
-        return `<button type="button" class="nav-row" draggable="true" data-group="${group}" data-id="${esc(id)}"${active?' aria-current="page"':""}>${mark}<span class="cut">${esc(name)}</span>${count ? `<small>${count}</small>` : ""}</button>`;
+        return `<button type="button" class="nav-row" draggable="true" data-group="${group}" data-id="${esc(id)}"${active?' aria-current="page"':""}>${mark}<span class="cut">${esc(name)}</span>${state.options.sidebarCounts && count ? `<small>${count}</small>` : ""}</button>`;
     }
     function pager(action,at,total) {
         if (total<=1) return "";
@@ -121,22 +192,25 @@
     }
     function renderNav(clock) {
         if(draggingSidebar)return;
-        const active=!$("#query").value.trim(),counts=workspaceCounts(clock), names=titles();
+        const active=!$("#query").value.trim(),counts=state.options.sidebarCounts?workspaceCounts(clock):{}, names=titles();
         navPage=Math.min(navPage,Math.max(0,Math.ceil(state.lists.length/navSize)-1));
-        $("#navigation").innerHTML=`<div class="nav-section">${tr("工作空间","Workspace")}</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,names[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
-            `<div class="nav-section">${tr("我的清单","My Lists")}<button type="button" data-action="newList" aria-label="${tr("新建清单","New List")}">＋</button></div>`+
+        $("#navigation").innerHTML=`<div class="nav-section"><span>${tr("工作空间","Workspace")}</span></div>`+state.options.workspaceOrder.map(id=>navButton("view",id,names[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
+            `<div class="nav-section"><span>${tr("我的清单","My Lists")}</span><button type="button" data-action="newList" aria-label="${tr("新建清单","New List")}">＋</button></div>`+
             listNavRows(active)+
             pager("navPage",navPage,Math.ceil(state.lists.length/navSize));
         $("#widget-button").setAttribute("aria-pressed",String(state.widgetVisible));
     }
-    function taskRow(e,clock) {
+    function taskRow(e,clock,search) {
         const o=e.obj, isTask=e.type==="task", id=esc(o.id);
         const marker=isTask ? `<input data-toggle="${id}" type="checkbox" aria-label="${tr("完成","Complete")} ${esc(o.title)}"${o.done?" checked":""}>` : `<span aria-hidden="true">▤</span>`;
         const badge=isTask && o.priority ? `<b class="${o.priority===2?"tag-urgent":"tag-important"}">${labels()[o.priority]}</b>` : "";
-        const metadata=`<span class="cat" style="--dot:${color(e.list?.color)}"><i></i>${esc(isTask?listName(e.list):o.due?tr("清单截止","List due"):tr("清单","List"))}</span>`+
+        const metadata=(!isTask || state.options.showTaskList?`<span class="cat" style="--dot:${color(e.list?.color)}"><i></i>${esc(isTask?listName(e.list):o.due?tr("清单截止","List due"):tr("清单","List"))}</span>`:"")+
             (o.due?`<span class="${late(o,clock)?"danger":""}">${dueLabel(o,clock)}</span>`:"")+badge+
-            (o.steps?.length?`<span>${tr("子步骤","Steps")} ${o.steps.filter(s=>s.done).length}/${o.steps.length}</span>`:"");
-        return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(displayName(e))}</span><span class="meta">${metadata}</span></button>`+
+            (o.steps?.length?`<span>${tr("子步骤","Steps")} ${o.steps.filter(s=>s.done).length}/${o.steps.length}</span>`:"")+
+            (isTask && state.options.showTaskTags && o.tags.trim()?`<span class="tags">${esc(o.tags)}</span>`:"");
+        const context=search?.(e,true);
+        const preview=context?`<span class="row-excerpt" title="${esc(context)}">${esc(context)}</span>`:"";
+        return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(displayName(e))}</span>${preview}<span class="meta">${metadata}</span></button>`+
             (isTask?`<button class="star ${o.priority?"active":""}" data-star="${id}" aria-label="${o.priority?tr("取消重要标记","Remove star"):tr("标为重要","Mark as important")}">${o.priority?"★":"☆"}</button>`:"")+`</article>`;
     }
     function grid(mini=false) {
@@ -151,7 +225,8 @@
             if(!key){ cells+="<span></span>"; continue; }
             const day=calendarEntries(key), entry=day[0];
             const current=key===today, chosen=key===selected, due=data.deadlineDays.has(key);
-            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}${due?" has-deadline":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}${tr("，"+day.length+" 项安排",", "+plural(day.length,"item"))}${due?tr("，有待办截止",", due items"):""}"><b class="digit">${Number(key.slice(8))}</b>`+
+            const weekend=state.options.highlightWeekends && [0,6].includes((i+start)%7);
+            cells+=`<button type="button" class="day ${chosen?"selected":""} ${key.slice(0,7)!==month?"out":""} ${current?"now":""} ${day.length?"mark":""}${due?" has-deadline":""}${weekend?" weekend":""}" data-date="${key}" aria-pressed="${chosen}" ${current?'aria-current="date"':""} aria-label="${key}${tr("，"+day.length+" 项安排",", "+plural(day.length,"item"))}${due?tr("，有待办截止",", due items"):""}"><b class="digit">${Number(key.slice(8))}</b>`+
                 (!mini && entry?`<span class="event" style="--dot:${color(entry.list?.color)}">${entry.type==="list"?tr("清单 · ","List · "):""}${esc(displayName(entry))}</span>`:"")+
                 (!mini && day.length>1?`<span class="more-events">+${day.length-1}${tr(" 项"," more")}</span>`:"")+"</button>";
         }
@@ -333,6 +408,15 @@
             }
         }
     });
+    function revealWeekColumn(table) {
+        const chosen=table.querySelector('.week-day[aria-pressed="true"]');
+        if(!chosen || table.scrollWidth<=table.clientWidth)return;
+        const cell=chosen.getBoundingClientRect();
+        const left=table.querySelector(".time-head .time-label").getBoundingClientRect().right;
+        const right=table.getBoundingClientRect().left+table.clientLeft+table.clientWidth;
+        if(cell.left<left)table.scrollLeft+=cell.left-left;
+        else if(cell.right>right)table.scrollLeft+=cell.right-right;
+    }
     function revealCurrentTime() {
         const marker=$(".now-rule");
         if(!marker)return;
@@ -347,14 +431,14 @@
     }
     function calendar(clock) {
         const mode=state.options.calendarView||"month", start=startOfWeek(selected);
-        const modes=[["month",tr("月","Month")],["week",tr("周","Week")],["day",tr("日","Day")]].map(([id,label])=>
+        const modes=calendarModes().map(([id,label])=>
             `<button data-calendar-view="${id}" aria-pressed="${id===mode}">${label}</button>`).join("");
         const heading=`<div class="calendar-top"><div class="heading"><h1>${tr("日历","Calendar")}</h1><div class="calendar-actions">${button("importSchedule",tr("导入课表","Import"),"accent-action")}${button("scheduleSources",tr("日程来源","Sources"))}</div></div><div class="calendar-modes" role="group" aria-label="${tr("日历视图","Calendar view")}">${modes}</div></div>`;
         const main=mode==="month"?grid():calendarNavigation(mode,start)+timeGrid(mode,start,clock);
         const side=(mode==="day"?`<h2>${tr("选择日期","Pick a date")}</h2>${grid(true)}`:"")+`<div class="agenda-heading"><h2>${tr("当日安排","Agenda")}</h2>${button("backToCalendar",tr("返回日历","Back to calendar"),"back-calendar")}</div>${agenda(clock)}`;
         queueMicrotask(()=>CKSchedules.refreshStale());
         const warning=CKSchedules.warning();
-        return `<div class="pane calendar-pane">${heading}${warning?`<p class="setting-note danger" role="status">${esc(warning)}</p>`:""}${main}</div><aside class="rail">${side}</aside>`;
+        return `<div class="pane calendar-pane">${heading}${warning?`<p class="setting-note danger" role="status">${esc(warning)}</p>`:""}${main}</div><aside class="rail" id="aside-panel">${side}</aside>`;
     }
     function todayProgress(today) {
         const tasks=(data.dated.get(today)||[]).filter(entry=>entry.type==="task");
@@ -369,9 +453,43 @@
             <img class="progress-art" src="today-notebook.svg" width="260" height="155" alt="">
         </section>`;
     }
+    function taskQuery(query) {
+        const terms=[...new Set(query.toLowerCase().split(/\s+/u))],names=new Map();
+        for (const list of state.lists) {
+            names.set(list.id,listName(list).toLowerCase()+"\n"+list.title.toLowerCase());
+        }
+        function excerpt(value,term) {
+            const at=value.toLowerCase().indexOf(term);
+            let start=Math.max(0,at-10),end=Math.min(value.length,start+64);
+            const low=i=>value.charCodeAt(i)>=0xdc00 && value.charCodeAt(i)<=0xdfff;
+            if(start && low(start))start--;
+            if(low(end))end++;
+            return (start?"…":"")+value.slice(start,end).trim().replace(/\s+/gu," ")+(end<value.length?"…":"");
+        }
+        // Only visible rows need an excerpt. Null means the entry did not match.
+        return ({obj,type,list},preview=false)=>{
+            const name=names.get(list?.id)||"";
+            const title=obj.title.toLowerCase(),tags=obj.tags?.toLowerCase();
+            let context="",notes;
+            for(const term of terms){
+                if(name.includes(term))continue;
+                if(type!=="task")return null;
+                if(title.includes(term)||tags?.includes(term))continue;
+                notes??=obj.notes.toLowerCase();
+                if(notes.includes(term)){
+                    if(preview&&!context)context=tr("备注","Notes")+" · "+excerpt(obj.notes,term);
+                    continue;
+                }
+                const step=obj.steps.find(s=>s.title.toLowerCase().includes(term));
+                if(!step)return null;
+                if(preview&&!context)context=tr("子步骤","Step")+" · "+excerpt(step.title,term);
+            }
+            return context;
+        };
+    }
     function taskPage(clock,query) {
-        const q=query.toLocaleLowerCase(),today=clock.slice(0,10);
-        const matches = q ? data.entries.filter(e=>[e.obj.title,listName(e.list),e.obj.notes,e.obj.tags].some(v=>v && v.toLocaleLowerCase().includes(q))) :
+        const q=query,today=clock.slice(0,10),search=q?taskQuery(q):null;
+        const matches = search ? data.entries.filter(e=>search(e)!==null) :
             data.entries.filter(e=>eligible(e,view,clock));
         sortRows(matches,sort);
         const groupLabels={list:tr("清单","Lists"),tasks:tr("待办任务","Tasks"),done:tr("已完成","Completed"),
@@ -392,7 +510,7 @@
         for(const g of groups) {
             if(skip>=g.rows.length){skip-=g.rows.length;continue;}
             const segment=g.rows.slice(skip,skip+remaining);skip=0;remaining-=segment.length;
-            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${groupLabels[g.name]}<span>${g.rows.length}</span></h3><div class="task-rows">${segment.map(e=>taskRow(e,clock)).join("")}</div></section>`;
+            if(segment.length)body+=`<section class="task-group"><h3 class="group-label">${groupLabels[g.name]}<span>${g.rows.length}</span></h3><div class="task-rows">${segment.map(e=>taskRow(e,clock,search)).join("")}</div></section>`;
             if(!remaining)break;
         }
         const list=data.lists.get(listId), title = q?tr("搜索结果","Search results"):view==="list"?listName(list):titles()[view];
@@ -401,19 +519,18 @@
             `${L.date(today,true)} · ${weekday(weekIndex(today))}`:
             view==="list" && list?.due?`${tr("清单截止","List due")} · ${dueLabel(list,clock)}`:
             tr(`${matches.length} 项${view==="all"?"任务":"事项"}`,plural(matches.length,view==="all"?"task":"item"));
-        const progress=todayPage?todayProgress(today):"";
-        if(!data.preview || data.preview.day!==today || (data.preview.until && clock>=data.preview.until) || clock<data.preview.clock){
+        const progress=todayPage && state.options.showTodayProgress?todayProgress(today):"";
+        if(state.options.showTaskAside && (!data.preview || data.preview.day!==today || (data.preview.until && clock>=data.preview.until) || clock<data.preview.clock)){
             const upcoming=data.entries.filter(e=>e.obj.due && !e.obj.done && !late(e.obj,clock));
             upcoming.sort((a,b)=>localCompare(a.obj.due,b.obj.due)||a.obj.title.localeCompare(b.obj.title));
-            data.preview={clock,day:today,until:upcoming.find(e=>M.timed(e.obj))?.obj.due,rows:upcoming.slice(0,5)};
+            data.preview={clock,day:today,until:upcoming.find(e=>M.timed(e.obj))?.obj.due,rows:upcoming.slice(0,state.options.upcomingRows)};
         }
-        const next=data.preview.rows;
         const sortSelect=`<select id="sort" aria-label="${tr("任务排序","Sort tasks")}">${Object.entries(sortNames()).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>${tr("按","By ")}${n}</option>`).join("")}</select>`;
         return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
             (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">${tr("编辑清单","Edit List")}</button>`:"")+`</div>${progress}`+
             `<div class="section-heading"><h2>${q?tr("匹配事项","Results"):todayPage?tr("任务安排","Tasks"):tr("任务","Tasks")}</h2>${sortSelect}</div>`+
             (body||`<div class="empty">${q?tr("没有找到匹配的事项","No matching tasks or lists"):tr("这里暂时没有任务","No tasks here yet")}${button(q?"clear":"newTask",q?tr("清除搜索","Clear search"):tr("新建任务","New Task"),"linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
-            `<aside class="rail task-rail"><h2>${tr("日历速览","At a glance")}</h2>${grid(true)}<section class="aside-sect"><h2>${tr("即将截止","Due soon")}</h2>${next.slice(0,5).map(e=>railItem(e,clock)).join("")||`<p class="sub">${tr("暂无即将截止的事项","No upcoming deadlines")}</p>`}</section></aside>`;
+            (state.options.showTaskAside?`<aside class="rail task-rail" id="aside-panel"><h2>${tr("日历速览","At a glance")}</h2>${grid(true)}<section class="aside-sect"><h2>${tr("即将截止","Due soon")}</h2>${data.preview.rows.map(e=>railItem(e,clock)).join("")||`<p class="sub">${tr("暂无即将截止的事项","No upcoming deadlines")}</p>`}</section></aside>`:"");
     }
     function render(languageChanged=false) {
         if(!state || ($("#sheet").open && languageChanged!==true) || $("#date-jump").open)return;
@@ -440,11 +557,15 @@
         }
         const expanded=new Set(Array.from(document.querySelectorAll("details[data-occurrence][open]"),el=>el.dataset.occurrence));
         $("#page").innerHTML=view==="calendar"&&!q?calendar(c):taskPage(c,q);
+        layoutPanels();
         renderNav(c);lastRenderedMinute=c.slice(0,16);
         if(expanded.size)document.querySelectorAll("details[data-occurrence]").forEach(el=>{el.open=expanded.has(el.dataset.occurrence);});
-        $(".pane").scrollTop=pane; $(".rail").scrollTop=rail;
+        $(".pane").scrollTop=pane;
+        if($(".rail"))$(".rail").scrollTop=rail;
         const table=$(".time-grid-scroll");
         if(table && table.dataset.range===tableOffset?.range){table.scrollTop=tableOffset.top;table.scrollLeft=tableOffset.left;}
+        if(table?.classList.contains("week-days") && (revealWeekDay || table.dataset.range!==tableOffset?.range))revealWeekColumn(table);
+        revealWeekDay=false;
         if($(".now-label"))hourObserver.observe($(".hour-axis"));
         if(focusSelector)$(focusSelector)?.focus({preventScroll:true});
     }
@@ -456,12 +577,13 @@
         $(".drawer-button").setAttribute("aria-expanded",String(shell.classList.contains("drawer-open")));
     }
     function jump(target,id) {
+        dismissUndo();
         view=target;listId=id||"";page=0;$("#query").value="";drawer(false);render();
         for(const el of [$("#page"),$(".pane"),$(".rail")])if(el)el.scrollTop=0;
     }
     function showCalendarDay(day, bringAgenda=false) {
-        selected=day;month=day.slice(0,7);jump("calendar");
-        if(bringAgenda && matchMedia("(max-width:940px)").matches)$(".agenda-heading").scrollIntoView({block:"start"});
+        setCalendarDate(day);jump("calendar");
+        if(bringAgenda && $(".shell").classList.contains("stacked"))$(".agenda-heading").scrollIntoView({block:"start"});
     }
     function action(name,payload) {
         if(!state){pendingAction=[name,payload];return;}
@@ -474,8 +596,9 @@
         case "newList":window.CKEditors.list(null);break;
         case "settings":drawer(false);window.CKEditors.settings();break;
         case "search":$("#query").focus();$("#query").select();break;
-        case "clear":$("#query").value="";page=0;render();break;
-        case "today":selected=dayKey();month=selected.slice(0,7);jump("today");break;
+        case "clear":dismissUndo();$("#query").value="";page=0;render();break;
+        case "undoTask":undoTask();break;
+        case "today":setCalendarDate(dayKey());jump("today");break;
         case "calendarToday":showCalendarDay(dayKey());revealCurrentTime();break;
         case "calendarDay":{
             const day=payload?.day;
@@ -507,6 +630,103 @@
             const moved=arr.splice(a,1)[0];
             arr.splice(b+(after?1:0)-(a<b?1:0),0,moved);
         });
+    }
+    function wireSplitters() {
+        const shell=$(".shell");
+        const left={el:$("#sidebar-splitter"),key:"sidebarWidthDip",min:166,direction:1};
+        const right={el:$("#aside-splitter"),key:"asideWidthDip",min:228,direction:-1};
+        let drag=null;
+        const clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
+        // An automatic 13rem rail can be narrower than the smallest saved width.
+        // Moving its edge outwards must never grow it.
+        const adjusted=(side,start,delta)=>delta<0 && start<=side.min ? start : clamp(start+delta,side.min,side.max);
+        const requested=side=>(drag?.side===side?drag.preview:null)??side.pending?.value??state.options[side.key];
+        function setSize(side,width,max) {
+            side.width=Math.round(width);
+            side.max=Math.floor(max);
+            side.el.setAttribute("aria-valuemin",Math.min(side.width,side.min));
+            side.el.setAttribute("aria-valuemax",Math.max(side.width,side.max));
+            side.el.setAttribute("aria-valuenow",side.width);
+        }
+        function layout() {
+            if(!state)return;
+            const scale=state.options.fontScalePercent/100, space=Math.floor(innerWidth/scale);
+            const narrow=innerWidth<=720 || space<610;
+            const stacked=innerWidth<=940 || space<left.min+460+right.min;
+            shell.classList.toggle("narrow",narrow);
+            shell.classList.toggle("stacked",stacked);
+            if(!narrow && shell.classList.contains("drawer-open"))drawer(false);
+            left.el.hidden=narrow;
+            right.el.hidden=stacked || !$("#aside-panel");
+            if(drag && (drag.side.el.hidden || scale!==drag.scale)){finish(false);return;}
+            // Clamp only the rendered widths. A larger window recovers the user's preferred split.
+            const budget=space-(right.el.hidden?420:460);
+            const preferredRight=requested(right);
+            const nav=clamp(requested(left)||200,left.min,Math.min(360,budget-(right.el.hidden?0:right.min)));
+            const railMax=Math.min(480,budget-nav);
+            const rail=right.el.hidden?0:Math.min(railMax,preferredRight||Math.max(208,(space-nav)*.24));
+            const reserved=right.el.hidden?0:preferredRight?rail:right.min;
+            setSize(left,nav,Math.min(360,budget-reserved));
+            setSize(right,rail,railMax);
+            shell.classList.toggle("slim-nav",!narrow && nav<196);
+            shell.style.setProperty("--nav-size",nav*scale+"px");
+            shell.style.setProperty("--rail-size",rail*scale+"px");
+        }
+        function save(side,value) {
+            const request=side.pending={value};
+            layout();
+            H.change(s=>{
+                if(s.options[side.key]===value)return false;
+                s.options[side.key]=value;
+            }).catch(fail).finally(()=>{
+                if(side.pending===request){side.pending=null;layout();}
+            });
+        }
+        function finish(commit) {
+            if(!drag)return;
+            const {side,id,preview,start}=drag;
+            drag=null;
+            if(side.el.hasPointerCapture(id))side.el.releasePointerCapture(id);
+            side.el.classList.remove("dragging");
+            shell.classList.remove("resizing");
+            if(commit && preview!=null && preview!==start)save(side,preview);
+            else layout();
+        }
+        for(const side of [left,right]) {
+            const el=side.el;
+            el.addEventListener("pointerdown",e=>{
+                if(!e.isPrimary || e.button!==0 || e.ctrlKey || drag || draggingSidebar || el.hidden)return;
+                e.preventDefault();
+                el.focus({preventScroll:true});
+                el.setPointerCapture(e.pointerId);
+                drag={side,id:e.pointerId,x:e.clientX,start:side.width,scale:state.options.fontScalePercent/100};
+                el.classList.add("dragging");
+                shell.classList.add("resizing");
+            });
+            el.addEventListener("pointermove",e=>{
+                if(drag?.side!==side || e.pointerId!==drag.id)return;
+                const delta=Math.round(side.direction*(e.clientX-drag.x)/drag.scale);
+                const next=delta?adjusted(side,drag.start,delta):null;
+                if(next!==drag.preview){drag.preview=next;layout();}
+            });
+            for(const event of ["pointerup","pointercancel","lostpointercapture"])el.addEventListener(event,e=>{
+                if(drag?.side===side && e.pointerId===drag.id)finish(event==="pointerup");
+            });
+            el.addEventListener("dblclick",e=>{if(!drag && e.button===0)save(side,0);});
+            el.addEventListener("keydown",e=>{
+                if(drag || e.altKey || e.metaKey || e.ctrlKey || !["ArrowLeft","ArrowRight","Home"].includes(e.key))return;
+                e.preventDefault();
+                const step=side.direction*(e.key==="ArrowLeft"?-8:8);
+                const next=e.key==="Home"?0:adjusted(side,side.width,step);
+                if(next!==side.width)save(side,next);
+            });
+        }
+        window.addEventListener("keydown",e=>{
+            if(drag && e.key==="Escape"){e.preventDefault();e.stopPropagation();finish(false);}
+        },true);
+        window.addEventListener("blur",()=>finish(false));
+        window.addEventListener("resize",()=>{if(drag)finish(false);else layout();});
+        return layout;
     }
     function wireDrag() {
         const nav=$("#navigation"); let dragged=null,pageTimer,edgeTimer,velocity=0,hoverPage=null;
@@ -556,7 +776,7 @@
             e.preventDefault();
             const field=$("#jump-value");
             if(!field.reportValidity())return;
-            selected=field.value; month=selected.slice(0,7);page=0;pop.close();
+            setCalendarDate(field.value);page=0;pop.close();
         });
         pop.querySelector("[data-dismiss]").onclick=()=>pop.close();
         pop.addEventListener("click",e=>{
@@ -586,7 +806,7 @@
                 return;
             }
             if(d.agendaDate){
-                selected=d.agendaDate;month=selected.slice(0,7);
+                setCalendarDate(d.agendaDate);
                 const index=Number(d.agendaIndex);
                 page=Math.floor(index/perPage);render();
                 const row=$(".agenda-items").children[index%perPage];
@@ -602,18 +822,19 @@
                 return;
             }
             if(d.calendarView){page=0;mutate(s=>{s.options.calendarView=d.calendarView;});return;}
-            if(d.period){const next=shift(selected,Number(d.period)*(state.options.calendarView==="week"?7:1));if(next){selected=next;month=next.slice(0,7);page=0;render();}return;}
-            if(d.month){const date=new Date(month+"-01T12:00:00");date.setMonth(date.getMonth()+Number(d.month));if(date.getFullYear()<1||date.getFullYear()>9999)return;month=dayKey(date).slice(0,7);const last=new Date(date);last.setMonth(last.getMonth()+1,0);selected=month+"-"+String(Math.min(Number(selected.slice(8)),last.getDate())).padStart(2,"0");page=0;render();return;}
+            if(d.period){const next=shift(selected,Number(d.period)*(state.options.calendarView==="week"?7:1));if(next){setCalendarDate(next);page=0;render();}return;}
+            if(d.month){changeMonth(Number(d.month));return;}
             if(d.edit){action(d.edit==="task"?"editTask":"editList",d.id);return;}
-            if(d.toggle){mutate(s=>M.toggleTask(s,d.toggle));return;}
+            if(d.toggle){toggleTask(d.toggle,item.checked).catch(fail);return;}
             if(d.star){mutate(s=>{const obj=s.tasks.find(t=>t.id===d.star);if(obj)obj.priority=obj.priority?0:1;});return;}
-            if(d.action==="page"){page+=Number(d.dir);render();return;}
+            if(d.action==="page"){dismissUndo();page+=Number(d.dir);render();return;}
             if(d.action==="navPage"){navPage+=Number(d.dir);renderNav(nowISO());return;}
             if(d.action)action(d.action);
         });
+        layoutPanels=wireSplitters();
         wireDrag();
         H.onAction(action);
-        $("#query").addEventListener("input",e=>{if(!e.isComposing){page=0;queueRender();}});
+        $("#query").addEventListener("input",e=>{dismissUndo();if(!e.isComposing){page=0;queueRender();}});
         $("#query").addEventListener("compositionend",()=>{page=0;queueRender();});
         $("#page").addEventListener("change",e=>{if(e.target.id==="sort"){sort=e.target.value;page=0;render();}});
         $("#sheet").addEventListener("close",render);
@@ -622,6 +843,11 @@
             if(e.key==="Escape"){if($(".shell").classList.contains("drawer-open"))drawer(false);else if($("#query").value)action("clear");return;}
             if(!e.metaKey || e.altKey || e.ctrlKey)return;
             const key=e.key.toLowerCase();
+            if(key==="z" && !e.shiftKey && !e.repeat && !e.defaultPrevented && !$("dialog[open]")) {
+                const editing=el=>el?.isContentEditable || el?.closest?.("input, textarea, select");
+                if(!editing(e.target) && !editing(document.activeElement) && undoTask())e.preventDefault();
+                return;
+            }
             const name=key==="n"?(e.shiftKey?"newList":"newTask"):key==="f"?"search":key===","?"settings":"";
             if(name){e.preventDefault();action(name);}
         });
@@ -635,21 +861,25 @@
             window.CKSchedules.drawSources();
             if(!old){view=s.options.startView;sort=s.options.taskSort;}
             if(!sort||old?.options.taskSort!==s.options.taskSort)sort=s.options.taskSort;
+            if(undo && undo.snapshot!==s)dismissUndo();
             document.documentElement.style.fontSize=(16*s.options.fontScalePercent/100)+"px";
+            document.documentElement.dataset.appearance=s.options.appearance;
+            document.documentElement.classList.toggle("reduce-motion",s.options.reduceMotion);
             document.body.classList.toggle("compact",s.options.compactRows);
             if(!$("#sheet").open || languageChanged)render(languageChanged);
+            else layoutPanels();
             window.CKEditors?.syncSettings();
             if(pendingAction){const [n,p]=pendingAction;pendingAction=null;action(n,p);}
         });
         let previousDay=dayKey();
         setInterval(()=>{
             if(!state || document.hidden || $("#sheet").open)return;
-            const today=dayKey(); if(previousDay!==today){if(selected===previousDay){selected=today;month=today.slice(0,7);}previousDay=today;}
+            const today=dayKey(); if(previousDay!==today){if(selected===previousDay)setCalendarDate(today);previousDay=today;}
             if(lastRenderedMinute!==nowISO().slice(0,16))queueRender();
         },15000);
         document.addEventListener("visibilitychange",()=>{if(!document.hidden)queueRender();});
     }
     window.CKMain={action};
-    window.CKView={esc,color,dayKey,labels,titles,sortNames,getState:()=>state,toast,render};
+    window.CKView={esc,color,dayKey,labels,titles,sortNames,calendarModes,getState:()=>state,toast,render};
     document.addEventListener("DOMContentLoaded",start);
 })();

@@ -12,7 +12,18 @@ function stamp(date, utc) {
     return getter("FullYear") + "-" + pad(getter("Month")+1) + "-" + pad(getter("Date")) + " " +
         pad(getter("Hours")) + ":" + pad(getter("Minutes"));
 }
-const march = read(fixture, new Date(2026,2,2), new Date(2026,2,30));
+const sample = fs.readFileSync(path.join(__dirname, "../../docs/examples/spring-timetable.ics"), "utf8");
+assert.match(sample, /^(?:[^\r\n]+\r\n)+$/, "The downloadable timetable must use CRLF, including its final line");
+sample.split("\r\n").forEach((line,i) =>
+    assert(Buffer.byteLength(line,"utf8") <= 75, "Timetable line over 75 octets at " + (i+1)));
+const timetable = read(sample, new Date(2027,0,1), new Date(2028,0,1));
+const rows = timetable.map(e => [
+    e.allDay ? "date" : "utc", e.title, e.location, stamp(e.start,!e.allDay), stamp(e.end,!e.allDay)
+].join("\t"));
+const wanted = fs.readFileSync(path.join(__dirname,"spring-timetable.tsv"), "utf8").trim().split(/\r?\n/).slice(1);
+assert.deepEqual(rows.sort(), wanted.sort(), "Downloadable spring timetable");
+
+const march = read(fixture, new Date("2026-03-02T00:00Z"), new Date("2026-03-30T00:00Z"));
 const actual = march.map(e => {
     const type = e.allDay ? "date" : e.title === "Floating midnight" ? "local" : "utc";
     return [type,e.title,stamp(e.start,type==="utc"),stamp(e.end,type==="utc")].join("\t");
@@ -55,4 +66,4 @@ assert.deepEqual(imported.map(e=>stamp(e.start,true)).sort(),["2027-02-08 01:00"
 assert.throws(()=>validate(separate+"\rBEGIN:VCALENDAR"));
 assert.throws(()=>validate(separate+"\r"+event(["DTSTART;TZID=示例时区:20270208T090000"])));
 assert.throws(()=>validate(separate.replace("BEGIN:STANDARD","BEGIN:DAYLIGHT").replace("END:STANDARD","END:DAYLIGHT")));
-console.log("iCalendar JS passed: 18 March occurrences, DST, civil duration, exceptions, bounds, malformed inputs.");
+console.log("iCalendar JS passed: downloadable timetable ("+timetable.length+" occurrences), DST, civil duration, exceptions, bounds, malformed inputs.");

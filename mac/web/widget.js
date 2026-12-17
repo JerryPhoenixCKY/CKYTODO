@@ -4,6 +4,8 @@
     const {t:tr, listName}=L;
     let state,preview=[],today="",lastMeasure="",signature="",flags="";
     let selected=null;
+    const rowKey=e=>e.type+":"+e.obj.id;
+    let cancelSort;
     const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const cmp=(a,b)=>a<b?-1:a>b?1:0;
     function error(e){$("error").hidden=false;$("error").textContent=e?.message||tr("操作失败，请重试。","Something went wrong. Please try again.");}
@@ -48,23 +50,113 @@
         }
         if(!found)selected=null;
     }
+    function wireRowSort() {
+        const rows=$("rows"),pane=rows.closest("section");
+        let press=null,suppressClick=false;
+        function mark() {
+            const p=press;
+            p.target?.classList.remove("insert-before","insert-after");
+            p.target=null;p.speed=0;
+            const bounds=pane.getBoundingClientRect();
+            if(p.x<bounds.left || p.x>=bounds.right || p.y<bounds.top || p.y>=bounds.bottom)return;
+            const edge=Math.min(24,bounds.height/4);
+            p.speed=p.y<bounds.top+edge?-7:p.y>=bounds.bottom-edge?7:0;
+            for(const row of rows.children) {
+                const b=row.getBoundingClientRect();
+                if(p.y>=b.bottom && row.nextElementSibling)continue;
+                const after=p.y>=b.top+b.height/2;
+                if(row===p.row || (after?row.nextElementSibling:row.previousElementSibling)===p.row)return;
+                p.target=row;p.after=after;
+                row.classList.add(after?"insert-after":"insert-before");
+                return;
+            }
+        }
+        function finish(commit=false) {
+            const p=press;if(!p)return;
+            press=null;
+            clearTimeout(p.hold);clearInterval(p.scroll);
+            if(p.capture.hasPointerCapture(p.id))p.capture.releasePointerCapture(p.id);
+            if(!commit || p.held)suppressClick=true;
+            rows.classList.remove("sorting");
+            p.row.classList.remove("moving");
+            p.target?.classList.remove("insert-before","insert-after");
+            if(!commit || !p.target)return;
+            const before=state,visible=preview.map(rowKey);
+            const key=row=>{const d=row.querySelector(".edit").dataset;return d.type+":"+d.id;};
+            const source=key(p.row),target=key(p.target);
+            // Never replay a position measured against a stale widget snapshot.
+            H.change(s=>before===state && M.moveWidgetRow(s,visible,source,target,p.after))
+                .then(()=>{$("error").hidden=true;},error);
+        }
+        const cancel=()=>finish();
+        document.addEventListener("pointerdown",()=>{suppressClick=false;},true);
+        document.addEventListener("click",e=>{
+            if(suppressClick && e.detail){e.preventDefault();e.stopPropagation();}
+        },true);
+        rows.addEventListener("pointerdown",e=>{
+            const row=e.target.closest(".row");
+            if(!row || e.target.closest("input") || !e.isPrimary || e.button!==0 || e.ctrlKey || press || preview.length<2)return;
+            const capture=e.target.closest(".edit")||row;
+            capture.setPointerCapture(e.pointerId);
+            const p=press={row,capture,id:e.pointerId,startX:e.clientX,startY:e.clientY,speed:0};
+            p.hold=setTimeout(()=>{
+                p.held=true;
+                row.classList.add("moving");rows.classList.add("sorting");
+                p.scroll=setInterval(()=>{
+                    if(!p.speed)return;
+                    const previous=pane.scrollTop;
+                    pane.scrollTop+=p.speed;
+                    if(previous!==pane.scrollTop)mark();
+                },35);
+            },350);
+        });
+        function track(e) {
+            const p=press;
+            if(!p || p.id!==e.pointerId)return;
+            const delta=Math.hypot(e.clientX-p.startX,e.clientY-p.startY);
+            if(!p.held){if(delta>6)cancel();return;}
+            if(delta<3 && !p.moved)return;
+            p.moved=true;p.x=e.clientX;p.y=e.clientY;mark();
+        }
+        rows.addEventListener("pointermove",track);
+        rows.addEventListener("pointerup",e=>{
+            if(press?.id!==e.pointerId)return;
+            track(e);finish(true);
+        });
+        for(const event of ["pointercancel","lostpointercapture"])rows.addEventListener(event,e=>{
+            if(press?.id===e.pointerId)cancel();
+        });
+        window.addEventListener("keydown",e=>{if(press && e.key==="Escape"){e.preventDefault();cancel();}});
+        window.addEventListener("blur",cancel);
+        window.addEventListener("resize",cancel);
+        document.addEventListener("visibilitychange",cancel);
+        return cancel;
+    }
     function renderRows(clock) {
         const now=clock.slice(0,10);
         const next=new Date(now+"T12:00:00");next.setDate(next.getDate()+1);
         const tomorrow=next.getFullYear()<=9999?M.localISO(next).slice(0,10):"";
         const newFlags=preview.map(e=>e.obj.due && (M.timed(e.obj)?e.obj.due<clock:e.obj.due.slice(0,10)<now)?"1":"0").join("");
-        const nextSignature=JSON.stringify([L.en,preview]);
+        const {widgetCategories,widgetPriority}=state.options;
+        const nextSignature=JSON.stringify([L.en,widgetCategories,widgetPriority,preview]);
         if(signature===nextSignature && flags===now+newFlags)return;
+        cancelSort();
         signature=nextSignature;flags=now+newFlags;
         $("rows").innerHTML=preview.map((e,i)=>{
-            const o=e.obj,day=o.due?.slice(0,10),late=newFlags[i]==="1", due=!day?tr("无截止日期","No due date"):day===now?tr("今天","Today"):day===tomorrow?tr("明天","Tomorrow"):Number(day.slice(5,7))+"/"+Number(day.slice(8,10));
+            const o=e.obj,day=o.due?.slice(0,10),late=newFlags[i]==="1";
+            const year=day && day.slice(0,4)!==now.slice(0,4)?day.slice(0,4)+"/":"";
+            const due=!day?tr("无截止日期","No due date"):day===now?tr("今天","Today"):day===tomorrow?tr("明天","Tomorrow"):year+Number(day.slice(5,7))+"/"+Number(day.slice(8,10));
             const timeLabel=day?(M.timed(o)?" "+o.due.slice(11,16):tr(" 全天"," All day")):"";
             const name=e.type==="list"?listName(o):o.title;
-            const detail=(day||tr("无截止日期","No due date"))+timeLabel+" · "+e.category;
+            const priority=widgetPriority && o.priority?(o.priority===2?tr("紧急","Urgent"):tr("重要","Important")):"";
+            const detail=(day||tr("无截止日期","No due date"))+timeLabel+(widgetCategories?" · "+e.category:"")+
+                (priority?" · "+priority:"")+
+                (preview.length>1?"\n"+tr("长按并拖动调整顺序","Hold and drag to reorder"):"");
+            const category=widgetCategories?` <span class="list-tag"><i style="--dot:${e.color}"></i>${esc(e.category)}</span>`:"";
             return `<div class="row">`+
               (e.type==="task"?`<input type="checkbox" data-toggle="${esc(o.id)}" aria-label="${tr("完成","Complete")} ${esc(o.title)}">`:`<span class="list-marker" aria-hidden="true">▤</span>`)+
-              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}" title="${esc(name+"\n"+detail)}"><b>${esc(name)}</b><small><span class="${late?"late":day===now?"today":""}">${late?tr("已逾期 ","Overdue "):""}${due}${timeLabel}</span> <i style="--dot:${e.color}"></i>${esc(e.category)}</small></button>`+
-              (o.priority?`<b class="priority ${o.priority===2?"urgent":""}">${o.priority===2?tr("紧急","Urgent"):tr("重要","Important")}</b>`:"")+"</div>";
+              `<button class="edit" type="button" data-type="${e.type}" data-id="${esc(o.id)}" title="${esc(name+"\n"+detail)}"><b>${esc(name)}</b><small><span class="${late?"late":day===now?"today":""}">${late?tr("已逾期 ","Overdue "):""}${due}${timeLabel}</span>${category}</small></button>`+
+              (priority?`<b class="priority ${o.priority===2?"urgent":""}" title="${priority}" data-mark="${o.priority===2?"!!":"!"}"><span>${priority}</span></b>`:"")+"</div>";
         }).join("")||`<p class="empty">${tr("暂无待办","No tasks yet")}</p>`;
         paintSelection();
         measure();
@@ -92,8 +184,16 @@
         }
         for(const t of state.tasks)add(t,"task",lists.get(t.listId));
         if(options.widgetListDeadlines)for(const l of state.lists)if(l.due)add(l,"list",l);
-        document.documentElement.style.fontSize=(15*options.fontScalePercent/100)+"px";
+        if(options.widgetOrder.length) {
+            const byId=new Map(preview.map(e=>[rowKey(e),e]));
+            preview=M.applyWidgetOrder(preview.map(rowKey),options.widgetOrder).map(id=>byId.get(id));
+        }
+        document.documentElement.style.fontSize=(15*(options.widgetFontScalePercent||options.fontScalePercent)/100)+"px";
+        document.documentElement.dataset.appearance=options.appearance;
+        document.documentElement.classList.toggle("reduce-motion",options.reduceMotion);
+        document.documentElement.classList.toggle("compact",options.widgetCompact);
         document.documentElement.classList.toggle("fixed-height",options.widgetHeightDip>0);
+        $("dots").hidden=!options.widgetCalendar;
         $("date").textContent=today.slice(8);
         $("date").setAttribute("aria-label",L.date(today,true)+tr("，打开今天的日历",", open today in Calendar"));
         $("month").textContent=today.slice(0,7).replace("-","/");
@@ -118,7 +218,8 @@
         if(clock.slice(0,10)!==today)rebuild();else renderRows(clock);
     }
     document.addEventListener("DOMContentLoaded",()=>{
-        H.onState(s=>{state=s;L.apply();rebuild();});
+        cancelSort=wireRowSort();
+        H.onState(s=>{cancelSort();state=s;L.apply();rebuild();});
         $("open").onclick=()=>H.command("openMain");
         const openToday=()=>H.command("calendarDay",{day:M.localISO(new Date()).slice(0,10)});
         $("date").onclick=openToday;

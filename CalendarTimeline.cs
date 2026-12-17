@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 namespace Dayfold
 {
@@ -12,7 +13,7 @@ namespace Dayfold
     {
         const double TimeGutter = 50, HourMinHeight = 44, CardMinMinutes = 45;
         TimelineClock timelineClock;
-        bool locateCurrentTime;
+        bool locateCurrentTime, revealWeekDay;
 
         // One overlay follows the same fractional hour axis as the cards. It sits
         // below appointments, so the rule never strikes through their labels.
@@ -28,7 +29,7 @@ namespace Dayfold
             readonly Border point = Surface(Berry, 4);
             double progress;
 
-            public TimelineClock(Grid hours, List<TextBlock> labels, int column, int firstHour, DateTime now)
+            public TimelineClock(Grid hours, Canvas axis, List<TextBlock> labels, int column, int firstHour, DateTime now)
             {
                 this.hours = hours;
                 this.labels = labels;
@@ -38,7 +39,9 @@ namespace Dayfold
                 AutomationProperties.SetAutomationId(tag, "TimelineClock");
                 AutomationProperties.SetAutomationId(line, "TimelineNowLine");
                 tag.Child = time;
-                Children.Add(tag);
+                tag.Width = TimeGutter - 4; tag.Height = 18;
+                Canvas.SetLeft(tag, 2);
+                axis.Children.Add(tag);
                 Children.Add(line);
                 Children.Add(point);
                 SetTime(now);
@@ -55,18 +58,12 @@ namespace Dayfold
                 return true;
             }
 
-            protected override Size MeasureOverride(Size available)
-            {
-                tag.Measure(new Size(TimeGutter - 4, 18));
-                return new Size();
-            }
-
             protected override Size ArrangeOverride(Size size)
             {
                 double y = Math.Round(progress * size.Height);
                 var today = hours.ColumnDefinitions[column];
                 double top = Math.Max(0, Math.Min(size.Height - 18, y - 9));
-                tag.Arrange(new Rect(2, top, TimeGutter - 4, 18));
+                Canvas.SetTop(tag, top);
                 line.Arrange(new Rect(today.Offset, Math.Max(0, Math.Min(size.Height - 2, y - 1)), today.ActualWidth, 2));
                 point.Arrange(new Rect(today.Offset - 3, Math.Max(0, Math.Min(size.Height - 7, y - 3)), 7, 7));
                 for (int i = 0; i < labels.Count; i++) {
@@ -80,10 +77,15 @@ namespace Dayfold
             {
                 double y = line.TranslatePoint(new Point(), vertical).Y + vertical.VerticalOffset;
                 vertical.ScrollToVerticalOffset(Math.Max(0, y - vertical.ViewportHeight / 2));
-                double x = line.TranslatePoint(new Point(), horizontal).X;
-                if (x < 0 || x + line.ActualWidth > horizontal.ViewportWidth)
-                    horizontal.ScrollToHorizontalOffset(horizontal.HorizontalOffset + x + (line.ActualWidth - horizontal.ViewportWidth) / 2);
+                RevealDayColumn(line, horizontal);
             }
+        }
+
+        static void RevealDayColumn(FrameworkElement column, ScrollViewer viewer)
+        {
+            double x = column.TranslatePoint(new Point(), viewer).X;
+            if (x < TimeGutter || x + column.ActualWidth > viewer.ViewportWidth)
+                viewer.ScrollToHorizontalOffset(viewer.HorizontalOffset + x + (column.ActualWidth - viewer.ViewportWidth - TimeGutter) / 2);
         }
 
         static Grid TimeColumns(int days)
@@ -125,12 +127,23 @@ namespace Dayfold
             timelineHorizontal = new ScrollViewer { Content = table, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch, Focusable = false };
+            // Pin the time axis above the moving columns without duplicating the
+            // labels or affecting vertical scrolling and time-slot hit testing.
+            var axisOffset = new TranslateTransform();
+            Action<FrameworkElement> pin = element => {
+                element.RenderTransform = axisOffset;
+                Panel.SetZIndex(element, 2);
+            };
+            timelineHorizontal.ScrollChanged += (sender, e) => {
+                if (e.OriginalSource == sender) axisOffset.X = e.HorizontalOffset;
+            };
             table.SetBinding(WidthProperty,new Binding("ViewportWidth") { Source = timelineHorizontal });
             frame.Child = timelineHorizontal;
             var header = TimeColumns(days.Count);
             AutomationProperties.SetAutomationId(header,"TimelineDates");
             table.Children.Add(header);
             var corner = Surface(Lavender,0);
+            pin(corner);
             corner.Child = CenterText(UiLang.Pick("时间", "Time"),11,Soft); header.Children.Add(corner);
 
             var body = new Grid();
@@ -145,6 +158,7 @@ namespace Dayfold
             AutomationProperties.SetAutomationId(allDay,"TimelineAllDay");
             body.Children.Add(allDay);
             var allDayLabel = Surface(Rail,0,Rule,new Thickness(0,1,0,1));
+            pin(allDayLabel);
             allDayLabel.MinHeight = 28; allDayLabel.Child = CenterText(UiLang.Pick("全天", "All day"),11,Soft);
             allDay.Children.Add(allDayLabel);
 
@@ -155,6 +169,7 @@ namespace Dayfold
             for (int hour=first; hour<end; hour++) {
                 hours.RowDefinitions.Add(new RowDefinition { MinHeight = HourMinHeight });
                 var gutter = Surface(Rail,0,Rule,new Thickness(0,0,0,1));
+                pin(gutter);
                 var label = CenterText(hour.ToString("00")+":00",11,Soft);
                 label.VerticalAlignment = VerticalAlignment.Top; label.Margin = new Thickness(0,4,0,0);
                 AutomationProperties.SetAutomationId(label,"TimelineHour"+hour.ToString("00"));
@@ -163,8 +178,17 @@ namespace Dayfold
             }
             for (int i=0; i<days.Count; i++) {
                 DateTime date = days[i]; bool chosen = date == selected;
-                Put(header,TimeDateHeading(date,weekly),0,i+1);
-                var cell = Surface(chosen && weekly ? "#FAF7FF" : White,0,Rule,new Thickness(1,1,0,1));
+                var heading = TimeDateHeading(date,weekly);
+                Put(header,heading,0,i+1);
+                if (weekly && chosen && revealWeekDay) {
+                    var viewer = timelineHorizontal;
+                    heading.Loaded += delegate {
+                        if (viewer != timelineHorizontal || !revealWeekDay) return;
+                        revealWeekDay = false;
+                        if (!locateCurrentTime) RevealDayColumn(heading, viewer);
+                    };
+                }
+                var cell = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,1,0,1));
                 var notes = new StackPanel { Margin = new Thickness(2), VerticalAlignment = VerticalAlignment.Center };
                 var all = entries[i].Where(e=>e.AllDay).ToList();
                 int shown = narrow && all.Count > 1 ? 0 : Math.Min(2,all.Count);
@@ -178,7 +202,7 @@ namespace Dayfold
                 }
                 cell.Child = notes; Put(allDay,cell,0,i+1);
                 for (int hour=first; hour<end; hour++) {
-                    var slot = Surface(chosen && weekly ? "#FCFAFF" : White,0,Rule,new Thickness(1,0,0,1));
+                    var slot = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,0,0,1));
                     DateTime start = date.AddHours(hour);
                     slot.ToolTip = UiLang.Pick("双击空白处，在这个时段新建任务", "Double-click an empty slot to add a task at that time");
                     slot.MouseLeftButtonDown += (sender,e) => {
@@ -193,7 +217,11 @@ namespace Dayfold
                 Grid.SetRowSpan(lane,end-first); Put(hours,lane,0,i+1);
             }
             if (today >= 0) {
-                var marker = timelineClock = new TimelineClock(hours,labels,today+1,first,now);
+                var axis = new Canvas { IsHitTestVisible = false };
+                pin(axis);
+                Grid.SetRowSpan(axis,end-first);
+                hours.Children.Add(axis);
+                var marker = timelineClock = new TimelineClock(hours,axis,labels,today+1,first,now);
                 Grid.SetRowSpan(marker,end-first);
                 Grid.SetColumnSpan(marker,days.Count + 1);
                 hours.Children.Add(marker);
@@ -228,7 +256,7 @@ namespace Dayfold
                 var date = DateStamp(day, narrow ? name+" "+day.Day : day.ToString("M/d"),13,chosen ? Link : Ink);
                 info.Children.Add(date);
                 var open = Btn(info, delegate {
-                    selected = day; month = FirstOfMonth(day); app.UpdateOptions(o => o.CalendarView = "day");
+                    SetCalendarDate(day); app.UpdateOptions(o => o.CalendarView = "day");
                 },UiLang.En ? "View schedule for " + AgendaDate(day) : "查看"+AgendaDate(day)+"的日程");
                 AutomationProperties.SetItemStatus(open, AutomationProperties.GetItemStatus(date));
                 face.Child = open;
@@ -369,8 +397,8 @@ namespace Dayfold
             copy.Margin = new Thickness(weekly ? 3 : 7,0,2,0); Put(grid,copy,0,1);
             var button = Btn(grid,delegate { OpenCalendarItem(row); },(row.Event==null ? UiLang.Pick("编辑 ", "Edit ") : UiLang.Pick("查看日程 ", "View event "))+row.Title);
             button.ToolTip = row.Title+"\n"+when+" · "+row.Kind+(String.IsNullOrWhiteSpace(location) ? "" : "\n"+location);
-            button.Background = B(row.Event==null ? "#F8F6FA" : "#F0E9FC");
-            button.BorderBrush = B(row.Event==null ? Rule : "#D9CAED"); button.BorderThickness = new Thickness(1);
+            button.Background = B(row.Event==null ? Paper : Lavender);
+            button.BorderBrush = B(row.Event==null ? Rule : Brand.SideEdge); button.BorderThickness = new Thickness(1);
             button.Padding = new Thickness(3,2,2,2); button.VerticalContentAlignment = VerticalAlignment.Stretch;
             if (allDay) button.Margin = new Thickness(0,1,0,1);
             AddCompleteAction(button,row);

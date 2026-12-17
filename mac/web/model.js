@@ -12,6 +12,20 @@
     const dayMs = 86400000;
     const pad = (value, width = 2) => String(value).padStart(width, "0");
     const validColor = value => /^#[0-9a-f]{6}$/i.test(value);
+    const palette = {
+        lilac: { hex: "#A882FF", zh: "香芋紫", en: "Lilac" },
+        orchid: { hex: "#DE95F5", zh: "兰花紫", en: "Orchid" },
+        rose: { hex: "#FF92BB", zh: "樱花粉", en: "Rose" },
+        coral: { hex: "#FF8279", zh: "珊瑚红", en: "Coral" },
+        apricot: { hex: "#FFAD68", zh: "杏子橙", en: "Apricot" },
+        honey: { hex: "#FFD761", zh: "蜂蜜黄", en: "Honey" },
+        lime: { hex: "#B7E875", zh: "青柠绿", en: "Lime" },
+        mint: { hex: "#62D9B9", zh: "薄荷绿", en: "Mint" },
+        sky: { hex: "#72CDFF", zh: "晴空蓝", en: "Sky" },
+        periwinkle: { hex: "#889EFF", zh: "长春花蓝", en: "Periwinkle" }
+    };
+    const listColors = Object.freeze(Object.values(palette).map(Object.freeze));
+    const defaultListColor = appearance => palette[appearance]?.hex ?? palette.lilac.hex;
     const daysInMonth = (year, month) => month === 2
         ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28)
         : [4, 6, 9, 11].includes(month) ? 30 : 31;
@@ -31,20 +45,27 @@
         return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
     }
 
+    const personalizationDefaults = Object.freeze({
+        appearance: "lilac", upcomingRows: 5, widgetFontScalePercent: 0,
+        showTodayProgress: true, showTaskAside: true, sidebarCounts: true, showTaskList: true, showTaskTags: true,
+        highlightWeekends: false, reduceMotion: false,
+        widgetCalendar: true, widgetCategories: true, widgetPriority: true, widgetCompact: false
+    });
+
     function defaults() {
         return {
             startView: "today", workspaceOrder: views.slice(), taskSort: "due", sundayFirst: false,
             calendarCompleted: true, calendarListDeadlines: true, calendarView: "month", compactRows: false, fontScalePercent: 100,
-            widgetRows: 4, widgetWidthDip: 0, widgetHeightDip: 0, widgetScope: "all",
+            widgetRows: 4, widgetOrder: [], widgetWidthDip: 0, widgetHeightDip: 0, sidebarWidthDip: 0, asideWidthDip: 0, widgetScope: "all",
             widgetImportantOnly: false, widgetListDeadlines: true, defaultPriority: 0,
             defaultDue: "none", defaultReminder: -1, defaultListId: "inbox", remindersEnabled: true,
-            allDayReminderHour: 9, language: "zh"
+            allDayReminderHour: 9, language: "zh", ...personalizationDefaults
         };
     }
 
     function fresh() {
-        const lists = [["inbox", "收集箱", "#788374"], ["work", "工作", "#578392"],
-            ["study", "学习", "#947CAB"], ["life", "生活", "#C78A53"]];
+        const lists = [["inbox", "收集箱", palette.lilac.hex], ["work", "工作", palette.sky.hex],
+            ["study", "学习", palette.mint.hex], ["life", "生活", palette.apricot.hex]];
         return { version: 1, lists: lists.map(([id, title, color]) => ({ id, title, color, due: null, hasDueTime: false })),
             tasks: [], scheduleSources: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
     }
@@ -91,16 +112,23 @@
         return number;
     }
 
-    function bool(value) {
+    function bool(value, fallback) {
+        if (fallback !== undefined && typeof value === "string") value = value.trim();
         if (value === true || value === "true" || value === 1 || value === "1") return true;
         if (value === false || value === "false" || value === 0 || value === "0") return false;
+        if (fallback !== undefined) return fallback;
         fail("备份中的开关值无效。", "The backup contains an invalid on/off setting.");
+    }
+
+    function optionalChoice(value, choices, fallback) {
+        if (typeof value === "string" && /^[+-]?\d+$/.test(value.trim())) value = Number(value);
+        return choices.includes(value) ? value : fallback;
     }
 
     const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
     function dimension(value, low, high) {
-        const n = Number(value);
-        return Number.isInteger(n) && n >= low && n <= high ? n : 0;
+        if (typeof value === "string" && /^[+-]?\d+$/.test(value.trim())) value = Number(value);
+        return Number.isInteger(value) && value >= low && value <= high ? value : 0;
     }
     function choice(value, choices) {
         const id = text(value).trim().toLowerCase();
@@ -119,7 +147,44 @@
             repeatCount: bounded("repeatCount", 0, 9999), repeatIndex: bounded("repeatIndex", 1, 3652059) };
     }
 
-    function normalizeOptions(input, listIds) {
+    // Only rearrange previously ranked slots in the limited deadline preview.
+    function applyWidgetOrder(visible, saved) {
+        if (!Array.isArray(visible)) return [];
+        if (!Array.isArray(saved) || !saved.length || visible.length < 2) return visible.slice();
+        const automatic = new Set(visible);
+        if (automatic.size !== visible.length) return visible.slice();
+        const ordered = saved.filter(key => automatic.delete(key));
+        let next = 0;
+        return visible.map(key => automatic.has(key) ? key : ordered[next++]);
+    }
+    function activeWidgetKeys(tasks, lists) {
+        const keys = new Set();
+        for (const task of tasks) if (!task.done) keys.add("task:" + task.id);
+        for (const list of lists) if (list.due) keys.add("list:" + list.id);
+        return keys;
+    }
+    function moveWidgetRow(state, visible, source, target, after) {
+        if (!state || !Array.isArray(visible) || source === target) return false;
+        const from = visible.indexOf(source), anchor = visible.indexOf(target);
+        if (from < 0 || anchor < 0) return false;
+        const to = anchor + Number(after) - Number(from < anchor);
+        if (from === to) return false;
+        const shown = new Set(visible), active = activeWidgetKeys(state.tasks, state.lists);
+        if (shown.size !== visible.length || visible.some(key => !active.has(key))) return false;
+        const saved = Array.isArray(state.options.widgetOrder) ? state.options.widgetOrder : [];
+        if (applyWidgetOrder(visible, saved).some((key, i) => key !== visible[i])) return false;
+
+        const moved = visible.slice();
+        moved.splice(from, 1);
+        moved.splice(to, 0, source);
+        // Preserve positions of saved keys hidden by the current filter.
+        let next = 0;
+        const merged = saved.filter(key => active.delete(key)).map(key => shown.has(key) ? moved[next++] : key);
+        state.options.widgetOrder = merged.concat(moved.slice(next));
+        return true;
+    }
+
+    function normalizeOptions(input, listIds, tasks, lists) {
         const options = defaults();
         for (const key of Object.keys(options)) {
             if (!input || input[key] == null) continue;
@@ -131,7 +196,17 @@
                 options[key] = [...new Set(valid.concat(views))];
                 break;
             }
+            case "widgetOrder": {
+                if (Array.isArray(raw) && raw.length) {
+                    const active = activeWidgetKeys(tasks, lists);
+                    options[key] = raw.filter(item => active.delete(item));
+                }
+                break;
+            }
             case "language": options[key] = raw === "en" ? "en" : "zh"; break;
+            case "appearance": options[key] = choice(raw, ["lilac", "rose", "apricot", "mint"]); break;
+            case "upcomingRows": options[key] = optionalChoice(raw, [3, 5, 8, 10], options[key]); break;
+            case "widgetFontScalePercent": options[key] = optionalChoice(raw, scales, options[key]); break;
             case "startView": options[key] = choice(raw, views); break;
             case "calendarView": options[key] = choice(raw, ["month", "week", "day"]); break;
             case "taskSort": options[key] = choice(raw, ["due", "priority", "created"]); break;
@@ -139,13 +214,15 @@
             case "defaultDue": options[key] = choice(raw, ["none", "today", "tomorrow", "week"]); break;
             case "widgetWidthDip": options[key] = dimension(raw, 220, 1600); break;
             case "widgetHeightDip": options[key] = dimension(raw, 160, 1400); break;
+            case "sidebarWidthDip": options[key] = dimension(raw, 166, 360); break;
+            case "asideWidthDip": options[key] = dimension(raw, 228, 480); break;
             case "widgetRows": options[key] = clamp(integer(raw), 1, 10); break;
             case "defaultPriority": options[key] = clamp(integer(raw), 0, 2); break;
             case "allDayReminderHour": options[key] = clamp(integer(raw), 0, 23); break;
             case "fontScalePercent": options[key] = scales.includes(integer(raw)) ? Number(raw) : 100; break;
             case "defaultReminder": options[key] = reminders.includes(integer(raw)) ? Number(raw) : -1; break;
             case "defaultListId": options[key] = listIds.has(raw) ? raw : "inbox"; break;
-            default: options[key] = bool(raw);
+            default: options[key] = bool(raw, personalizationDefaults[key]);
             }
         }
         return options;
@@ -159,7 +236,7 @@
             const id = required(list && list.id, "清单编号", "list ID");
             if (listIds.has(id)) fail("清单编号重复。", "Two lists have the same ID.");
             listIds.add(id);
-            return { id, title: required(list.title, "清单名称", "list name"), color: validColor(list.color) ? list.color : "#788374",
+            return { id, title: required(list.title, "清单名称", "list name"), color: validColor(list.color) ? list.color : palette.lilac.hex,
                 due: dateField(list.due), hasDueTime: bool(list.hasDueTime ?? false) };
         });
         if (!listIds.has("inbox")) fail("备份缺少收集箱。", "The backup is missing the Inbox.");
@@ -196,7 +273,7 @@
         const haveCoords = coords.every(n => n != null && n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 2147483647);
         return { version: 1, lists, tasks, scheduleSources, widgetVisible: bool(input.widgetVisible ?? true),
             widgetX: haveCoords ? Number(coords[0]) : null, widgetY: haveCoords ? Number(coords[1]) : null,
-            options: normalizeOptions(input.options, listIds) };
+            options: normalizeOptions(input.options, listIds, tasks, lists) };
     }
 
     function newTask(state, listId, day, now = new Date()) {
@@ -381,7 +458,7 @@
             if (el.namespaceURI) continue;
             const key = jsName(el.tagName);
             if (!keys.includes(key) || Object.hasOwn(result, key)) continue;
-            if (key === "workspaceOrder") {
+            if (key === "workspaceOrder" || key === "widgetOrder") {
                 result[key] = direct(el, "string").map(v => v.textContent);
             } else {
                 if (el.childElementCount) fail("备份字段包含意外的子元素。", "The backup contains an unexpected nested field.");
@@ -453,8 +530,8 @@
                 const value = object[key];
                 if (value == null) return "";
                 if (Object.hasOwn(ruleDefaults, key) && value === ruleDefaults[key]) return "";
-                if (key === "workspaceOrder")
-                    return element("WorkspaceOrder", value.map(v => element("string", xmlText(v))).join(""));
+                if (key === "workspaceOrder" || key === "widgetOrder")
+                    return element(xmlName(key), value.map(v => element("string", xmlText(v))).join(""));
                 return element(xmlName(key), xmlText(value));
             }).join("");
         }
@@ -470,7 +547,8 @@
         return source;
     }
 
-    const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList,
+    const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList, applyWidgetOrder, moveWidgetRow,
+        personalizationDefaults, listColors, defaultListColor,
         pendingReminders, reminderAt, timed, localISO, previewRecurrence, reconcileRecurrence };
     globalThis.CKModel = Object.freeze(api);
 })();

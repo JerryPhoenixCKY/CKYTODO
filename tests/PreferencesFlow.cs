@@ -41,11 +41,19 @@ namespace Dayfold.Tests
                     AddTask(planner, "按偏好创建", null, null, "学习", "紧急", DateTime.Today.AddDays(1), "提前 15 分钟");
                     // Use the same portable backup writer/reader as the settings page without
                     // opening a shell file picker or registering this test file in Windows Recent.
-                    Store.Write(export, planner.State, false);
+                    store.Export(export, planner.State, false);
+                    var item = planner.State.Tasks.Single(t => t.Title == "按偏好创建");
+                    Require(planner.UpdateOptions(o => o.WidgetOrder = new[] { "task:" + item.Id }), "save manual widget order");
                     Settings(planner, w =>
                     {
                         ChangeFontScale(w, 130);
                         Tab(w, "桌面与启动");
+                        const string reset = "恢复按截止时间排序";
+                        Require(Find<Button>(w, reset).IsEnabled, "manual order can be reset");
+                        Click(w, reset);
+                        var options = store.Load().Options;
+                        Require(!Find<Button>(w, reset).IsEnabled && options.WidgetOrder.Length == 0 &&
+                            options.WidgetRows == 7 && options.WidgetScope == "week", "only the widget order was reset");
                         Selected(w, "小组件宽度", "360 DIP"); Selected(w, "小组件高度", "420 DIP");
                         Select(w, "小组件宽度", "自动");
                         Require(store.Load().Options.WidgetWidthDip == 0 && planner.State.Options.WidgetHeightDip == 420
@@ -65,6 +73,7 @@ namespace Dayfold.Tests
                     {
                         CheckFontScale(w, 130);
                         Tab(w, "桌面与启动");
+                        Require(!Find<Button>(w, "恢复按截止时间排序").IsEnabled, "automatic order survives restart");
                         Selected(w, "小组件宽度", "397 DIP"); Selected(w, "小组件高度", "335 DIP");
                         Select(w, "小组件高度", "自动");
                         Require(reopened.State.Options.WidgetWidthDip == 397 && reopened.Storage.Load().Options.WidgetHeightDip == 0,
@@ -114,7 +123,7 @@ namespace Dayfold.Tests
                     var explicitTask = recovered.Load().Tasks.Single(x => x.Title == "选中日新建");
                     Require(explicitTask.ListId == "life" && explicitTask.Due == explicitDate, "explicit list and calendar date override defaults");
                 }
-                Console.WriteLine("PASS  Four settings pages, named controls, narrow layout, live saves, restart, backup round-trip and task defaults");
+                Console.WriteLine("PASS  Five settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -144,13 +153,27 @@ namespace Dayfold.Tests
                     Require(w.Title == "CKYTODO Settings" && store.Load().Options.Language == "en", "switch the open settings window");
                     Selected(w, "Text size", "150%");
                     Require(AutomationProperties.GetItemStatus(Find<Button>(w, "English")) == "Selected", "English visibly selected");
-                    Click(w, "Tasks & alerts");
+                    Require(Find<ComboBox>(w, "Settings page").IsVisible, "narrow settings use compact navigation");
+                    Select(w, "Settings page", "Tasks & alerts");
                     Selected(w, "Default list", "Inbox");
                     Selected(w, "Default priority", "Normal");
-                    Click(w, "Desktop");
+                    Select(w, "Settings page", "Desktop");
                     Selected(w, "Widget width", "Auto");
-                    Click(w, "Data & font");
+                    Select(w, "Settings page", "Data & font");
                     Find<Button>(w, "Export backup");
+                    Select(w, "Settings page", "Personalize");
+                    Click(w, "Mint");
+                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "Mint")) == "Selected" &&
+                        Find<Button>(w, "Done").Background.ToString() == "#FF62D9B9", "accent applies to the open dialog at 150%");
+                    Select(w, "Widget text size", "85%");
+                    Select(w, "Upcoming deadlines", "10 items");
+                    Toggle(w, "Show calendar and deadlines panel", false);
+                    Require(!Find<ComboBox>(w, "Upcoming deadlines").IsEnabled, "hidden preview disables its row limit");
+                    Toggle(w, "Show dot calendar", false);
+                    Toggle(w, "Compact widget rows", true);
+                    Toggle(w, "Reduce motion", true);
+                    Select(w, "Settings page", "Workspace");
+                    Select(w, "Calendar view", "Week");
                     Click(w, "Done");
                 });
             }
@@ -163,6 +186,25 @@ namespace Dayfold.Tests
                     Selected(w, "Text size", "150%");
                     Click(w, "简体中文");
                     Require(w.Title == "CKYTODO 设置" && reopened.Storage.Load().Options.Language == "zh", "return to Chinese after restart");
+                    Selected(w, "日历视图", "周");
+                    Tab(w, "个性化");
+                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "薄荷绿")) == "已选择", "localized accent survives restart");
+                    Selected(w, "小组件字体大小", "85%");
+                    Selected(w, "即将截止最多显示", "10 项");
+                    Require(!Find<ComboBox>(w, "即将截止最多显示").IsEnabled && !reopened.State.Options.WidgetCalendar &&
+                        reopened.State.Options.WidgetCompact && reopened.State.Options.ReduceMotion, "persist independent toggles");
+                    Click(w, "仅重置本页设置");
+                    Selected(w, "小组件字体大小", "跟随主应用");
+                    Selected(w, "即将截止最多显示", "5 项");
+                    var defaults = store.Load().Options;
+                    Require(defaults.WidgetCalendar && !defaults.WidgetCompact && !defaults.ReduceMotion && defaults.Appearance == "lilac" &&
+                        defaults.CalendarView == "week" && defaults.FontScalePercent == 150 && defaults.Language == "zh" &&
+                        Find<ComboBox>(w, "即将截止最多显示").IsEnabled, "reset only this page");
+                    Toggle(w, "显示任务标签", false);
+                    Click(w, "仅重置本页设置");
+                    Require(Find<CheckBox>(w, "显示任务标签").IsChecked == true, "refresh controls even if accent unchanged");
+                    Tab(w, "工作区");
+                    Select(w, "日历视图", "月");
                     ChangeFontScale(w, 100);
                     Click(w, "完成");
                 });
@@ -224,8 +266,9 @@ namespace Dayfold.Tests
             Require(Find<CheckBox>(w, "紧凑任务行").IsChecked == true, "toggle state after rebuilding the page");
             Tab(w, "桌面与启动"); Selected(w, "显示日期范围", "接下来 7 天");
             w.Width = 350; w.Height = 380; w.UpdateLayout();
-            Tab(w, "任务与提醒");
+            Select(w, "设置页面", "任务与提醒");
             var scroll = Walk(w).OfType<ScrollViewer>().First(s => s.Content is StackPanel && s.ScrollableHeight > 0);
+            Require(scroll.ActualHeight > 140, "compact navigation leaves room for settings");
             scroll.ScrollToEnd(); w.UpdateLayout();
             var last = Find<ComboBox>(w, "全天任务提醒基准");
             Require(Grid.GetRow(last) == 1, "narrow preference rows place the value below its label");
@@ -298,7 +341,13 @@ namespace Dayfold.Tests
                 {
                     failure = error;
                     // Close only the test application's modal to allow a useful failure diagnostic.
-                    foreach (var modal in application.Windows.Cast<Window>().Where(x => x != owner && x.IsVisible).ToArray()) modal.Close();
+                    foreach (var modal in application.Windows.Cast<Window>().Where(x => x != owner && x.IsVisible).ToArray()) {
+                        modal.Close();
+                        if (!modal.IsVisible) continue;
+                        modal.UpdateLayout();
+                        var discard = Walk(modal).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "DiscardConfirm");
+                        if (discard != null) discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
                 }
             }));
             show();

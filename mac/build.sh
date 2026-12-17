@@ -17,7 +17,7 @@ app="$work/CKYTODO.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources/web/fonts" "$work/CKYTODO.iconset"
 cp "$root/mac/Info.plist" "$contents/Info.plist"
-cp "$root/mac/web/"* "$contents/Resources/web/"
+cp "$root/mac/web/"*.{css,html,js,svg} "$contents/Resources/web/"
 cp "$root/third_party/fonts/SpaceGrotesk-"{Regular,Medium,SemiBold,Bold}.ttf \
    "$root/third_party/fonts/SpaceMono-"{Regular,Bold}.ttf "$contents/Resources/web/fonts/"
 cp "$root/third_party/fonts/"{SpaceGrotesk,SpaceMono}-OFL.txt "$contents/Resources/"

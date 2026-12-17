@@ -20,20 +20,23 @@ namespace Dayfold
         StackPanel group;
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
         readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(18, 8, 14, 4) };
+        readonly ComboBox sectionPicker = new ComboBox { Height = 34, Margin = new Thickness(18, 7, 18, 7),
+            Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine, Visibility = Visibility.Collapsed };
+        readonly Action[] pages;
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Action syncWidgetSize;
+        Action syncWidgetOptions;
         readonly Border header = new Border();
         readonly Button close;
         Button selectedLanguage;
         int section;
-        string displayedLanguage;
+        string displayedLanguage, displayedAppearance;
         Size workArea;
         public Preferences(Planner app, Window owner)
         {
             this.app = app;
             Owner = owner;
             workArea = WindowWorkArea.For(owner);
-            Width = Math.Min(630, workArea.Width);
+            Width = Math.Min(680, workArea.Width);
             Height = Math.Min(640, workArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
@@ -44,7 +47,21 @@ namespace Dayfold
             FontSize = 14;
             var layout = new DockPanel { Background = DialogTheme.Canvas };
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
-            var tabBar = new Border { Child = sections, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
+            pages = new Action[] { Workspace, Tasks, Desktop, Data, Personalize };
+            sectionPicker.SelectionChanged += delegate {
+                int page = sectionPicker.SelectedIndex;
+                if (page >= 0 && page != section) SelectSection(page, pages[page]);
+            };
+            var navigation = new Grid();
+            navigation.Children.Add(sections);
+            navigation.Children.Add(sectionPicker);
+            layout.SizeChanged += delegate {
+                bool compact = layout.ActualWidth < 420 || layout.ActualHeight < 380;
+                sections.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+                sectionPicker.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+                header.Visibility = layout.ActualHeight < 380 ? Visibility.Collapsed : Visibility.Visible;
+            };
+            var tabBar = new Border { Child = navigation, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 0, 0, 1) };
             DockPanel.SetDock(tabBar, Dock.Top); layout.Children.Add(tabBar);
             var footer = new DockPanel { Margin = new Thickness(24, 12, 24, 14) };
             var footerBox = new Border { Child = footer, Background = DialogTheme.Lavender, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -70,18 +87,21 @@ namespace Dayfold
 
         void RefreshOptions()
         {
-            if (displayedLanguage != app.State.Options.Language) BuildLocalizedPage();
+            if (displayedLanguage != app.State.Options.Language || displayedAppearance != app.State.Options.Appearance)
+                BuildLocalizedPage();
             TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
             FitToWorkArea();
-            if (syncWidgetSize != null) syncWidgetSize();
+            if (syncWidgetOptions != null) syncWidgetOptions();
         }
 
         void BuildLocalizedPage()
         {
             displayedLanguage = app.State.Options.Language;
+            displayedAppearance = app.State.Options.Appearance;
             Title = UiLang.Pick("CKYTODO 设置", "CKYTODO Settings");
             header.Child = DialogTheme.Header(UiLang.Pick("设置", "Settings"), "\uE713");
             close.Content = UiLang.Pick("完成", "Done");
+            close.Background = DialogTheme.Purple;
             AutomationProperties.SetName(status, UiLang.Pick("设置状态", "Settings status"));
             status.Visibility = Visibility.Collapsed;
             sections.Children.Clear();
@@ -189,7 +209,7 @@ namespace Dayfold
                 AddExtension = true, FileName = "CKYTODO" + label + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) };
             try {
                 if (dialog.ShowDialog(this) != true) return;
-                Store.Write(dialog.FileName, offline ? app.State.OfflineCopy() : app.State, false);
+                app.Storage.Export(dialog.FileName, app.State, offline);
                 Report(label + UiLang.Pick("已导出。", " exported."));
             }
             catch (Exception ex) { app.Error(UiLang.Pick("备份未能导出", "Could not export the backup"), ex); }
@@ -203,8 +223,7 @@ namespace Dayfold
                 var incoming = Store.Read(dialog.FileName);
                 var prompt = string.Format(UiLang.Pick("用备份中的 {0} 个清单和 {1} 个任务替换当前数据？CKYTODO 会先保留一份恢复前的副本。", "Replace current data with this backup ({0} lists, {1} tasks)? CKYTODO will keep a copy of your current data first."), incoming.Lists.Count, incoming.Tasks.Count);
                 if (MessageBox.Show(this, prompt, UiLang.Pick("恢复备份", "Restore backup"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                string backup = Path.Combine(app.Storage.DirectoryPath, UiLang.Pick("恢复前-", "BeforeRestore-") + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".ckytodo");
-                Store.Write(backup, app.State, false);
+                app.Storage.ArchiveBeforeRestore(app.State);
                 if (app.Restore(incoming)) Report(UiLang.Pick("已恢复备份。恢复前的副本可在数据文件夹内找到。", "Backup restored. The previous copy is in your data folder."));
             }
             catch (Exception ex) { app.Error(UiLang.Pick("备份未能恢复", "Could not restore the backup"), ex); }

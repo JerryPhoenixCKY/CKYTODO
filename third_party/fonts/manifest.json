@@ -1,0 +1,39 @@
+{
+  "upstream": "https://github.com/google/fonts",
+  "fontLicense": "OFL-1.1",
+  "noticeSha256": {
+    "SpaceGrotesk-OFL.txt": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72",
+    "SpaceMono-OFL.txt": "8e4ee42b2553e1e01504e61cb0d46d148cd8c9e5eacaa3622a7df2d4f2955b9f",
+    "../Unicode-LICENSE.txt": "b4c0ae8ef04f7059f96ce5bbe0467f9fe6f6d81bbe13517701dfeb961fb4d0b6"
+  },
+  "sources": {
+    "grotesk": {
+      "path": "ofl/spacegrotesk/SpaceGrotesk[wght].ttf",
+      "gitBlob": "a1b2e6c26093066510a31147e7aec9abdc8d6c5e",
+      "family": "Space Grotesk",
+      "version": "2.000",
+      "generator": "fontTools 4.64.0 varLib.instancer.instantiateVariableFont",
+      "staticTables": ["name", "OS/2", "head"]
+    },
+    "mono": {
+      "path": "ofl/spacemono/SpaceMono-Regular.ttf",
+      "gitBlob": "1cfa3653dc8ddb7aa9f4ef1c9c581e9516137e6e",
+      "family": "Space Mono",
+      "version": "1.003"
+    },
+    "monoBold": {
+      "path": "ofl/spacemono/SpaceMono-Bold.ttf",
+      "gitBlob": "2c4f2682f915d988e7314544ff7c9e38c8c733f5",
+      "family": "Space Mono",
+      "version": "1.003"
+    }
+  },
+  "faces": {
+    "SpaceGrotesk-Regular.ttf": {"source":"grotesk","wght":400,"sha256":"0bd6342dace915208bc8880e844a9ff9d4e16b6c202f5713ce68ce3f437ee08d"},
+    "SpaceGrotesk-Medium.ttf": {"source":"grotesk","wght":500,"sha256":"628cf642877d838194c4faaf40399266ec4b1801f3c6b276e3b5c36fd62b5bd9"},
+    "SpaceGrotesk-SemiBold.ttf": {"source":"grotesk","wght":600,"sha256":"be4d1ce3cce17ee2848b03e97a680e59888769fed232f3fbb4a391a3144c9e96"},
+    "SpaceGrotesk-Bold.ttf": {"source":"grotesk","wght":700,"sha256":"ce01c233cc633ff169b71fc8e021b2402d102e5b25ffbfc63e2f8e42b8b7277c"},
+    "SpaceMono-Regular.ttf": {"source":"mono","wght":400},
+    "SpaceMono-Bold.ttf": {"source":"monoBold","wght":700}
+  }
+}

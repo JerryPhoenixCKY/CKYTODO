@@ -4,7 +4,11 @@
 
 CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings, task deadlines and whole-list deadlines together in month, week or day view. The desktop widget keeps upcoming to-dos visible when you return to the desktop.
 
-**[Download for Windows](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)** · [All releases and SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+**[Download the Windows installer (MSI)](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image (DMG)](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/CKYTODO-macOS-universal.dmg)**
+
+[v1.18.0 release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/SHA256SUMS.txt) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+
+**v1.18.0** adds search across fields and an eight-second window to undo a checkmark. Task and list editors ask before discarding changes. The calendar remembers your chosen day across short months and brings the selected date into view in a narrow week layout.
 
 ![The English calendar and daily agenda show classes, tasks and deadlines together.](docs/screenshots/calendar-en.png)
 
@@ -13,6 +17,8 @@ CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings
 ## Getting started
 
 **Switch to English** on Windows or Mac. Open **设置** (Settings), stay on the first tab **工作区** (Workspace), and choose **English** at the top. The window and widget update immediately. [See the language switch](docs/screenshots/settings.png)
+
+To verify your download, open a terminal in the download folder. Run `Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 CKYTODO-macOS-universal.dmg` on Mac. Compare the result with the entry for your file in the checksum list above.
 
 ### macOS
 
@@ -36,9 +42,17 @@ The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. 
 
 Each task belongs to one list. Give lists a name and color, then add notes, tags, and individually checkable steps to each task. Choose **Normal**, **Important**, or **Urgent** as its priority. The **重要任务** (Important Tasks) view brings together unfinished tasks marked Important or Urgent.
 
+New lists start with the current accent. Choose from [ten presets](docs/screenshots/list-colors-en.png), enter a six-digit hex code on Windows, or use the system color picker on Mac. Select **Revert** before saving to restore the original color. Changing the theme leaves saved list colors intact.
+
 Choose **删除任务** (Delete Task) or **删除清单** (Delete List) in the editor to review the item’s name and what will happen. Deleting a task also removes its steps. Deleting a custom list moves its tasks back to the inbox. Press Esc or choose **取消** (Cancel) to return to your draft. [See the confirmation dialog](docs/screenshots/delete-confirmation.png)
 
-**今日待办** (Today) groups overdue items, items due today, and completed tasks that were due today. **未来七天** (Next Seven Days) helps you plan ahead. Press `Ctrl + F` to search task titles, notes, tags, and list names. Sort a task view by deadline, priority, or creation time.
+**今日待办** (Today) groups overdue items, items due today, and completed tasks that were due today. **未来七天** (Next Seven Days) helps you plan ahead. Sort by deadline, priority, or creation time. Tasks with steps show how many you have completed.
+
+**Search across fields** with `Ctrl + F` on Windows or `⌘ F` on Mac. Separate keywords with spaces. Each word can match a different field, including the title, list name, tags, notes, and steps. For example, searching for `Study calibration` can find a task on the Study list with a step called “Check calibration.” [See the matching excerpts](docs/screenshots/search-en.png)
+
+**Undo a checkmark** within eight seconds of completing or reopening a task in the main task list. Click **Undo** beside **New Task**. This also removes any repeat created by that action and restores the widget order. Switching views, changing the search, or saving another change dismisses Undo.
+
+**Keep an unfinished edit** by choosing **Keep editing**, the default when you press Esc, click Cancel, or close the editor after changing a task or list. Reverting your edits lets you close the editor directly.
 
 ### Import a timetable or subscribe to a calendar
 
@@ -86,11 +100,13 @@ Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hou
 
 ### Desktop widget
 
-The widget sits on the desktop beneath ordinary app windows. A large day number sits on a `#a882ff` header beside a pixel calendar that marks today and this month's deadlines. Tasks appear below in deadline order. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
+The widget sits on the desktop beneath ordinary app windows. The date header matches the lilac progress card in the main window. Beside the large day number, a pixel calendar marks today in purple and days with pending deadlines in green. A green stripe appears on today's purple square when something is due. Tasks appear below in deadline order by default. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
+
+**To reorder widget items**, hold a task or list title for about 0.35 seconds until the row turns purple. Drag up or down and release at the insertion line. Pause near the top or bottom to scroll, or release outside the list to cancel. The widget still selects the earliest deadlines matching your filters and remembers the relative order you chose. The main window and calendar keep their own sorting. To start over, go to **Settings → Desktop → Reset to due date order**.
 
 Click the large date to open today in the calendar. To see another day this month, hover over the month map to read the date and weekday, then click that cell. The main window opens on the selected date in your current month, week or day view. Deadline markers on the widget follow the widget's own filters.
 
-In a narrow widget, hover over a title to read the full title, deadline and task list. Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
+When space is tight, the widget uses `!` for Important and `!!` for Urgent to leave room for titles and deadlines. Hover over a title to read the full title, deadline and task list. Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
 
 <img src="docs/screenshots/widget.png" alt="The desktop widget has a pixel calendar on its purple header. Green markers identify days with outstanding deadlines." width="326">
 
@@ -102,19 +118,21 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
-The sidebar keeps its original purple hue with a brighter `#663399` background and white lettering on `#7841AF` rows. The active row flips to dark lettering on `#A882FF` so you can see which view is open. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
+In light mode, a lilac `#EEE0FF` sidebar frames a cream `#FFFCF7` workspace. Ordinary rows have short, pale shadows. The active row stands out with dark plum `#281735` text on `#A882FF` and a solid shadow. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
 
-Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
+Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The New Task button uses the same purple fill and dark text as the selected sidebar item. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
 A solid shadow sits below and to the right of each raised button. Hover to lift the face, press to push it down and release to let it rise again. The original click target stays in place. Calendar cells respond with color so you can scan across dates without moving the grid. Buttons still change color when your system reduces motion.
 
 ![The pointer hovers over Import, moves to Sources, presses it and moves away.](docs/screenshots/buttons.gif)
 
-A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
+Outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
 ![The Today view shows one of four tasks complete and a progress bar at 25 percent.](docs/screenshots/today-en.png)
 
 Switch between Month, Week and Day with the calendar's segmented control. Click the period heading to jump to a date without leaving that view. In task and list editors, Today and Tomorrow indicate the current selection. Changing the date preserves any time you entered.
+
+Month navigation remembers the day you picked. From January 31, the next two months land on the last day of February and then on March 31. Pick a new day to change that preference. In a narrow week view, jumping to a date brings its column into view. Hour labels stay visible as you scroll sideways.
 
 | When you use the app | How the layout adapts |
 | --- | --- |
@@ -122,12 +140,15 @@ Switch between Month, Week and Day with the calendar's segmented control. Click 
 | Using a small window or large text | A navigation button opens the collapsed sidebar. Long task titles wrap, and you can scroll to the day’s agenda. In a narrow Settings window, controls move below their labels. |
 | Moving between displays with different scaling | The main window, editors, and widget redraw at the destination display’s pixel density. The app’s text size is adjustable separately, including date pickers and drop-down menus. |
 
+Hover over either divider beside the center pane and drag left or right. Release to save that side’s width, press `Esc` to cancel, or double-click to restore automatic sizing. You can also focus a divider with `Tab`, move it with the arrow keys, and reset it with `Home`. Narrow windows temporarily shrink or hide panels. Widen the window to recover your preferred widths.
+
 Drag rows up or down within **工作空间** (Workspace) or **我的清单** (My Lists). Release at the insertion line to place a row. Each group remembers its order. To move through a long list, drag toward the edge to scroll or hover over a paging button to change pages. Press `Esc` to cancel the drag.
 
 | Windows shortcut | Action |
 | --- | --- |
 | `Ctrl + N` / `Ctrl + Shift + N` | Create a task / create a list |
 | `Ctrl + F` | Focus the search box |
+| `Ctrl + Z` | Undo the last checkmark change in the main task list. In a text field, undo typing as usual |
 | `Ctrl + Enter` | Save in the task editor |
 | `Win + D` | Show the Windows desktop and widget |
 
@@ -139,12 +160,17 @@ Choose **简体中文** or **English** under **Workspace → Language**. CKYTODO
 
 | Settings page | What you can change |
 | --- | --- |
-| 工作区 · Workspace | Language, text size (85%, 100%, 115%, 130%, or 150%), startup view, default sort order, compact task rows, first day of the week, and calendar contents |
+| 工作区 · Workspace | Language, text size (85%, 100%, 115%, 130%, or 150%), startup view, default sort order, compact task rows, month/week/day view, first day of the week, and calendar contents |
 | 任务与提醒 · Tasks & alerts (Mac: Tasks) | Default list, priority, due date, and reminder for new tasks, plus the reminders switch and the reference hour for date-only tasks |
-| 桌面与启动 · Desktop | Widget visibility, fixed or automatic width and height, item count, date range, priority filter, list deadlines, and launch at sign-in |
+| 桌面与启动 · Desktop | Widget visibility, fixed or automatic width and height, item count, date range, priority filter, list deadlines, reset to due date order, and launch at sign-in |
 | 数据与字体 · Data & Font | Export or restore a backup, open the local data folder, or import the Lemi pixel font |
+| 个性化 · Personalize | Accent color, reduced motion, today’s progress, calendar panel, upcoming deadlines (3, 5, 8, or 10), sidebar counts, list names, tags, weekend shading, and widget text size, dot calendar, list names, priority badges, and row spacing |
 
-Text size defaults to 100% and applies to the main window, editors, Settings, and widget. Widget dimensions use Windows device-independent pixels (DIPs). In **桌面与启动** (Desktop), choose **恢复自动大小** (Reset widget size) to let the card fit its contents again.
+In **Personalize**, choose Lilac, Rose, Apricot, or Mint for the main window and widget. Your list colors stay intact and green still marks days with deadlines. Hide the calendar panel to give tasks more space. Hidden tags remain searchable. **Reset only this page** restores the defaults for these 14 preferences.
+
+<img src="docs/screenshots/personalize-en.png" alt="Personalize shows four accent previews and controls for motion, progress and the calendar panel." width="560">
+
+Text size defaults to 100%. The widget follows the app unless you choose a separate text size in **Personalize**. Widget dimensions use Windows device-independent pixels (DIPs). In **Desktop**, choose **Reset widget size** to let the card fit its contents again.
 
 <img src="docs/screenshots/settings-en.png" alt="Choose Simplified Chinese or English at the top of Workspace settings." width="560">
 
@@ -182,38 +208,16 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 15, 2026 | [v1.15.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.0) | Added hard shadows and hover and press feedback to buttons in the main window, editors and widget. Motion follows the system preference. |
 | Dec 15, 2026 | [v1.15.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.1) | Brightened the violet sidebar and progress card. Increased the weight of English text, list names and time labels. Adjusted spacing for English navigation and count badges in narrow windows. |
 | Dec 15, 2026 | [v1.15.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.2) | Restored the original purple hue while keeping the brighter sidebar, heavier English text and button motion. |
+| Dec 17, 2026 | [v1.18.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) | Added personalization, list colors, resizable sidebars and drag ordering in the widget. Added search across fields, step progress, checkmark undo and protection for unsaved edits. Improved month navigation, narrow week views and large text in the widget. Windows preserves distinct backup versions before a restore. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
 ## Local data and fonts
 
-On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Restoring saves a copy of the current data first. Older `.dayfold` backups can also be imported.
+On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Before restoring, CKYTODO saves the current data as a `.ckytodo` file and keeps a timestamped `.bak` if the automatic backup contains a different version. Older `.dayfold` backups can also be imported.
 
-English headings and body text use **Space Grotesk**. Search fields, short labels and time displays in English use **Space Mono**. Both fonts are bundled with the Windows and Mac apps and work offline without a system font installation. [Font sources and licenses](third_party/fonts/README.md)
+English headings and body text use **Space Grotesk**. Search fields, short labels and time displays in English use **Space Mono**. Both fonts are bundled with the Windows and Mac apps and work offline without a system font installation. [Font sources and licenses](third_party/fonts/manifest.json)
 
 Chinese text uses the Lemi pixel typeface (乐米像素体) when available and falls back to system fonts for missing glyphs. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data & Font). Restart CKYTODO on Windows to apply it. On Mac it takes effect immediately. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
 
-## Build and test from source
-
-The Mac app uses Swift, AppKit, and the system WebKit. On a Mac with the Xcode command line tools, run the following commands to produce the universal app and disk image in `release/mac/`.
-
-```bash
-bash mac/build.sh
-swift mac/tests/model-check.swift
-bash mac/package.sh
-```
-
-The Windows app uses C#, WPF, and .NET Framework 4.8. Windows Explorer hosts the desktop widget, and WiX Toolset 3.14 builds the MSI. On a Windows machine with .NET Framework 4.8, run these commands in PowerShell from the repository root.
-
-```powershell
-.\build\build.ps1
-.\tests\check.ps1
-```
-
-The executable is written to `release\CKYTODO.exe`. Regression tests cover tasks, recurrence and reminders, backup recovery, calendar views, cross-monitor DPI, the widget, sidebar dragging, and keyboard input. Desktop tests need a signed-in interactive Windows session with Explorer running. The typing test briefly opens an isolated task editor and exercises native keyboard input, including candidate confirmation when Microsoft Pinyin is available. [Browse the tests](tests/)
-
-To build the installer, add the WiX Toolset 3.14 `bin` directory to your PATH and run the following command from the repository root. It produces `release\CKYTODO-Setup.msi`.
-
-```powershell
-.\build\build.ps1 -Package
-```
+[Windows build](build/build.ps1) · [Windows tests](tests/check.ps1) · [Mac build](mac/build.sh) · [Mac package](mac/package.sh) · [Cross-platform checks](.github/workflows/macos.yml)

@@ -400,6 +400,22 @@ namespace Dayfold
                 previewNote.Text = message; return false;
             }
 
+            // Only active controls are part of the draft. Reading raw values also
+            // protects unfinished input without triggering validation on close.
+            internal object Snapshot()
+            {
+                int frequency = Frequency.SelectedIndex;
+                if (frequency == 0) return null;
+                bool byDay = frequency >= 3 && monthMode.SelectedIndex == 0;
+                bool byWeekday = frequency >= 3 && !byDay;
+                return new {
+                    frequency, interval = interval.Text, week = frequency == 2 ? EffectiveWeekMask() : 0,
+                    day = byDay ? monthDay.SelectedIndex : -1, ordinal = byWeekday ? ordinal.SelectedIndex : -1,
+                    weekday = byWeekday ? weekday.SelectedIndex : -1, end = end.SelectedIndex,
+                    limit = end.SelectedIndex == 1 ? until.Text : end.SelectedIndex == 2 ? count.Text : ""
+                };
+            }
+
             internal bool Read(TodoItem target, DateTime? anchor, EditorDialog dialog)
             {
                 int frequency = Frequency.SelectedIndex;

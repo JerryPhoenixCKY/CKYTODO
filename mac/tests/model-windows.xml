@@ -178,8 +178,15 @@ END:VCALENDAR</Content>
     <CompactRows>true</CompactRows>
     <FontScalePercent>150</FontScalePercent>
     <WidgetRows>8</WidgetRows>
+    <WidgetOrder>
+      <string>task:undated</string>
+      <string>list:study</string>
+      <string>task:reading</string>
+    </WidgetOrder>
     <WidgetWidthDip>360</WidgetWidthDip>
     <WidgetHeightDip>420</WidgetHeightDip>
+    <SidebarWidthDip>236</SidebarWidthDip>
+    <AsideWidthDip>312</AsideWidthDip>
     <WidgetScope>week</WidgetScope>
     <WidgetImportantOnly>true</WidgetImportantOnly>
     <WidgetListDeadlines>false</WidgetListDeadlines>
@@ -190,5 +197,19 @@ END:VCALENDAR</Content>
     <RemindersEnabled>false</RemindersEnabled>
     <AllDayReminderHour>11</AllDayReminderHour>
     <Language>en</Language>
+    <Appearance>mint</Appearance>
+    <UpcomingRows>8</UpcomingRows>
+    <WidgetFontScalePercent>115</WidgetFontScalePercent>
+    <ShowTodayProgress>false</ShowTodayProgress>
+    <ShowTaskAside>false</ShowTaskAside>
+    <SidebarCounts>false</SidebarCounts>
+    <ShowTaskList>false</ShowTaskList>
+    <ShowTaskTags>false</ShowTaskTags>
+    <HighlightWeekends>true</HighlightWeekends>
+    <ReduceMotion>true</ReduceMotion>
+    <WidgetCalendar>false</WidgetCalendar>
+    <WidgetCategories>false</WidgetCategories>
+    <WidgetPriority>false</WidgetPriority>
+    <WidgetCompact>true</WidgetCompact>
   </Options>
 </Dayfold>

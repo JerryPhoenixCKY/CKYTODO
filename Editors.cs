@@ -15,11 +15,13 @@ namespace Dayfold
 {
     internal static class DialogTheme
     {
-        internal static readonly Brush Ink = Paint(Brand.Ink), Purple = Paint(Brand.Accent), Link = Paint(Brand.Link),
-            Canvas = Paint(Brand.Paper), Lavender = Paint("#F5EBFF"), Selected = Paint("#E2CCFF"),
-            Line = Paint("#D9C0F5"), FieldLine = Paint("#A980D2"), Muted = Paint("#6A4987"), Error = Paint("#A32D54");
+        internal static readonly Brush Ink = Paint(Brand.Ink), Link = Paint(Brand.Link),
+            Canvas = Paint(Brand.Paper), Lavender = Paint(Brand.Rail), Selected = Paint(Brand.Sidebar),
+            Line = Paint(Brand.Rule), FieldLine = Paint("#9763B9"), Muted = Paint(Brand.Muted), Error = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Mono;
-        private static readonly ResourceDictionary Styles = CreateStyles();
+        internal static Brush Purple { get { return Personalization.Current.AccentBrush; } }
+        private static ResourceDictionary styles;
+        private static string styledAccent;
 
         internal static Brush Paint(string color)
         {
@@ -28,11 +30,22 @@ namespace Dayfold
             return brush;
         }
 
-        internal static Style Style(string key) { return (Style)Styles[key]; }
+        internal static Style Style(string key)
+        {
+            if (styledAccent != Personalization.Current.Accent) {
+                styles = CreateStyles();
+                styledAccent = Personalization.Current.Accent;
+            }
+            return (Style)styles[key];
+        }
 
         private static ResourceDictionary CreateStyles()
         {
-            var parsed = (ResourceDictionary)XamlReader.Parse(StyleMarkup.Replace("ACCENT_COLOR", Brand.Accent));
+            var parsed = (ResourceDictionary)XamlReader.Parse(StyleMarkup
+                .Replace("ACCENT_COLOR", Personalization.Current.Accent).Replace("INK_COLOR", Brand.Ink)
+                .Replace("FOCUS_COLOR", Brand.Link).Replace("MUTED_COLOR", Brand.Muted)
+                .Replace("TINT_COLOR", Brand.Lavender).Replace("HOVER_COLOR", Brand.Sidebar)
+                .Replace("EDGE_COLOR", Brand.Soft));
             var result = new ResourceDictionary();
             foreach (string key in parsed.Keys)
             {
@@ -91,20 +104,20 @@ namespace Dayfold
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.52'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='ChoiceItem' TargetType='ComboBoxItem'>
-    <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='#241637'/>
+    <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='INK_COLOR'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
       <Border x:Name='Item' Background='White' BorderBrush='Transparent' BorderThickness='3,0,0,0' CornerRadius='1' Padding='6,6,9,6'>
         <TextBlock Text='{TemplateBinding Content}' TextTrimming='CharacterEllipsis' ToolTip='{TemplateBinding Content}'/>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='#DCCBFF'/><Setter TargetName='Item' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
-        <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='#241637'/></Trigger>
+        <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='HOVER_COLOR'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Item' Property='BorderBrush' Value='INK_COLOR'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.5'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -113,12 +126,12 @@ namespace Dayfold
     <Setter Property='MaxDropDownHeight' Value='255'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'>
       <Grid>
-        <Border Margin='3,3,0,0' Background='#412B58' IsHitTestVisible='False'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR' IsHitTestVisible='False'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='#5E4477' BorderThickness='1'>
+        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='EDGE_COLOR' BorderThickness='1'>
           <DockPanel IsHitTestVisible='False'>
-            <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='#E9DFFF' BorderBrush='#5E4477' BorderThickness='1,0,0,0'>
-              <Path Data='M0,0 L4,4 L8,0' Stroke='#553383' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='TINT_COLOR' BorderBrush='EDGE_COLOR' BorderThickness='1,0,0,0'>
+              <Path Data='M0,0 L4,4 L8,0' Stroke='INK_COLOR' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
             </Border>
             <ContentPresenter Margin='8,1,3,1' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
           </DockPanel>
@@ -129,32 +142,32 @@ namespace Dayfold
           <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
         <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False' IsOpen='{TemplateBinding IsDropDownOpen}'>
-          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='#553383' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
+          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='FOCUS_COLOR' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
             <ScrollViewer HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
           </Border>
         </Popup>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='#DCCBFF'/><Setter TargetName='Frame' Property='BorderBrush' Value='#7954AA'/></Trigger>
-        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/></Trigger>
-        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='HOVER_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.65'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='Day' TargetType='CalendarDayButton'>
     <Setter Property='FontSize' Value='13'/>
-    <Setter Property='MinWidth' Value='30'/><Setter Property='MinHeight' Value='27'/><Setter Property='Foreground' Value='#241637'/>
+    <Setter Property='MinWidth' Value='30'/><Setter Property='MinHeight' Value='27'/><Setter Property='Foreground' Value='INK_COLOR'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CalendarDayButton'>
       <Border x:Name='Cell' Background='Transparent' BorderThickness='1' BorderBrush='Transparent' CornerRadius='2'>
         <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='#82768A'/></Trigger>
-        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/></Trigger>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='#E4D7FC'/></Trigger>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#241637'/><Setter TargetName='Cell' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='MUTED_COLOR'/></Trigger>
+        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='HOVER_COLOR'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Cell' Property='BorderBrush' Value='INK_COLOR'/><Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='INK_COLOR'/><Setter TargetName='Cell' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -162,14 +175,13 @@ namespace Dayfold
   <Style x:Key='Swatch' TargetType='RadioButton'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
       <Grid Background='Transparent'>
-        <Border Margin='3,3,0,0' Background='#352345'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-          <Border Background='{TemplateBinding Background}' BorderBrush='#412B58' BorderThickness='1'/>
+          <Border Background='{TemplateBinding Background}' BorderBrush='INK_COLOR' BorderThickness='1'/>
           <Border x:Name='Wash' Opacity='0' Background='#7FFFFFFF' Margin='1'/>
-          <Border x:Name='Active' BorderBrush='White' BorderThickness='2' Margin='2' Visibility='Hidden'>
-            <Border BorderBrush='#241637' BorderThickness='2'/>
-          </Border>
-          <Border x:Name='Focus' BorderBrush='#241637' BorderThickness='2' Visibility='Hidden'/>
+          <Path x:Name='Active' Data='M1 6 L6 11 L16 1' Stroke='INK_COLOR' StrokeThickness='3'
+              HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
+          <Border x:Name='Focus' BorderBrush='INK_COLOR' BorderThickness='1' Margin='3' Visibility='Hidden'/>
         </Grid>
       </Grid>
       <ControlTemplate.Triggers>
@@ -182,41 +194,41 @@ namespace Dayfold
     <Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
       <Grid Background='Transparent' HorizontalAlignment='Left' VerticalAlignment='Center' Width='21' Height='21'>
-        <Border Margin='3,3,0,0' Background='#352345'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-          <Border x:Name='Box' BorderThickness='1' BorderBrush='#412B58' Background='White'/>
+          <Border x:Name='Box' BorderThickness='1' BorderBrush='INK_COLOR' Background='White'/>
           <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
-          <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='#241637' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
+          <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='INK_COLOR' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
         </Grid>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Box' Property='Background' Value='#E4D7FC'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Box' Property='Background' Value='HOVER_COLOR'/></Trigger>
         <Trigger Property='IsChecked' Value='True'><Setter TargetName='Box' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Tick' Property='Visibility' Value='Visible'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='#241637'/><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='INK_COLOR'/><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='Setting' TargetType='CheckBox'>
-    <Setter Property='Foreground' Value='#241637'/><Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
       <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='White' CornerRadius='2' Padding='4,7'>
         <DockPanel>
           <Grid DockPanel.Dock='Right' Width='43' Height='25' Margin='9,0,0,0' VerticalAlignment='Center'>
-            <Border Margin='3,3,0,0' Background='#352345'/>
+            <Border Margin='3,3,0,0' Background='INK_COLOR'/>
             <Grid x:Name='Plate' Margin='1,1,2,2'>
-              <Border x:Name='Track' Background='#F1EAFF' BorderBrush='#412B58' BorderThickness='1'/>
+              <Border x:Name='Track' Background='TINT_COLOR' BorderBrush='INK_COLOR' BorderThickness='1'/>
               <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
-              <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='4,0' Background='#69547F'/>
+              <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='4,0' Background='MUTED_COLOR'/>
             </Grid>
           </Grid>
           <ContentPresenter VerticalAlignment='Center' RecognizesAccessKey='True'/>
         </DockPanel>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='#F2ECFC'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='#241637'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='TINT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
+        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='INK_COLOR'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.48'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -230,10 +242,10 @@ namespace Dayfold
         private static readonly Brush Muted = DialogTheme.Muted;
         private static readonly Brush Line = DialogTheme.Line;
         private static readonly Brush Paper = DialogTheme.Canvas;
-        private static readonly Brush Accent = DialogTheme.Purple;
+        private static Brush Accent { get { return DialogTheme.Purple; } }
         private static readonly Brush Tint = DialogTheme.Lavender;
 
-        public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete)
+        public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete, bool retry = false)
         {
             EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑任务", "Edit Task") : UiLang.Pick("新建任务", "New Task"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建任务", "Create Task"), 795, state.Options.FontScalePercent);
             TextBox title = Input(draft.Title, UiLang.Pick("任务名称", "Task name"));
@@ -312,12 +324,15 @@ namespace Dayfold
                         "This task and " + UiLang.Count(count, "step", "steps") + " will be deleted.");
                 dialog.EnableDelete(UiLang.Pick("删除任务", "Delete Task"), draft.Title, impact);
             }
-            return dialog.Open(title, out delete);
+            return dialog.Open(title, out delete, retry, () => new object[] {
+                title.Text, category.SelectedIndex, priority.SelectedIndex, due.DateBox.Text, due.Clock.Text,
+                reminder.SelectedIndex, repeat.Snapshot(), notes.Text, tags.Text
+            }.Concat(steps.Read().Select(s => Tuple.Create(s.Title, s.Done))));
         }
 
-        public static bool List(Window owner, AppState state, TodoList draft, bool existing, out bool delete)
+        public static bool List(Window owner, AppState state, TodoList draft, bool existing, out bool delete, bool retry = false)
         {
-            EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑清单", "Edit List") : UiLang.Pick("新建清单", "New List"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建清单", "Create List"), 458, state.Options.FontScalePercent);
+            EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑清单", "Edit List") : UiLang.Pick("新建清单", "New List"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建清单", "Create List"), 512, state.Options.FontScalePercent);
             string displayName = UiLang.ListName(draft);
             TextBox title = Input(displayName, UiLang.Pick("清单名称", "List name"));
             title.Height = 42;
@@ -327,40 +342,17 @@ namespace Dayfold
             DueField due = new DueField(draft.Due, draft.Timed, WorkspaceOptions.FirstWeekday(state.Options), state.Options.FontScalePercent);
             dialog.Field(UiLang.Pick("清单截止日期与时间", "List due date and time"), due.Panel);
 
-            string[] colors = { Brand.Accent, "#D75239", "#B48726", "#64834E", "#408274", "#507DA6", "#7365A2", "#AA6689", "#727C77" };
-            string[] colorLabels = UiLang.En
-                ? new[] { "Iris", "Vermilion", "Gold", "Green", "Teal", "Blue", "Violet", "Rose", "Gray" }
-                : new[] { "鸢尾紫", "朱红", "金黄", "草绿", "青绿", "湖蓝", "紫罗兰", "蔷薇", "石灰" };
-            string selected = ValidColor(draft.Color) ? draft.Color : colors[0];
-            WrapPanel palette = new WrapPanel();
-            List<string> available = colors.ToList();
-            if (!available.Contains(selected, StringComparer.OrdinalIgnoreCase))
-                available.Insert(0, selected);
-            foreach (string color in available)
-            {
-                string value = color;
-                int index = Array.IndexOf(colors, color);
-                string label = index < 0 ? UiLang.Pick("当前颜色", "Current color") : colorLabels[index];
-                RadioButton swatch = new RadioButton
-                {
-                    Width = 37, Height = 36, Margin = new Thickness(0, 0, 5, 4),
-                    Cursor = Cursors.Hand, ToolTip = label, GroupName = "ListColor",
-                    Background = DialogTheme.Paint(value), Style = DialogTheme.Style("Swatch")
-                };
-                AutomationProperties.SetName(swatch, label);
-                swatch.Checked += delegate { selected = value; };
-                swatch.IsChecked = String.Equals(value, selected, StringComparison.OrdinalIgnoreCase);
-                palette.Children.Add(swatch);
-            }
-            dialog.Field(UiLang.Pick("清单颜色", "List color"), palette);
+            var palette = new ListColorPicker(draft.Color);
+            dialog.Field(UiLang.Pick("清单颜色", "List color"), palette.Panel);
             dialog.OnSave = delegate
             {
                 if (String.IsNullOrWhiteSpace(title.Text)) return dialog.Fail(UiLang.Pick("请输入清单名称。", "Enter a list name."), title);
+                if (palette.Value == null) return dialog.Fail(UiLang.Pick("请输入六位色号，例如 #A882FF。", "Enter a six-digit color, such as #A882FF."), palette.Hex);
                 DateTime? deadline;
                 if (!due.Read(dialog, out deadline)) return false;
                 // Editing a built-in list's color or deadline must not rename it.
                 if (title.Text.Trim() != displayName) draft.Title = title.Text.Trim();
-                draft.Color = selected;
+                draft.Color = palette.Value;
                 draft.Due = deadline;
                 draft.HasDueTime = due.HasTime;
                 return true;
@@ -376,7 +368,9 @@ namespace Dayfold
                     UiLang.Pick("这是一个空清单，删除后会从「我的清单」移除。", "This empty list will be removed from My Lists.");
                 dialog.EnableDelete(UiLang.Pick("删除清单", "Delete List"), displayName, impact);
             }
-            return dialog.Open(title, out delete);
+            return dialog.Open(title, out delete, retry, () => new object[] {
+                title.Text, due.DateBox.Text, due.Clock.Text, palette.Value ?? palette.Hex.Text
+            });
         }
 
         private static string ReminderLabel(int value)
@@ -412,13 +406,6 @@ namespace Dayfold
                 try { reminder.SelectedIndex = due.HasValidDate ? defaultIndex : 0; }
                 finally { automaticChange = false; }
             };
-        }
-
-        private static bool ValidColor(string value)
-        {
-            if (value == null || value.Length != 7 || value[0] != '#') return false;
-            int rgb;
-            return Int32.TryParse(value.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb);
         }
 
         private static TextBox Input(string value, string accessibleName)
@@ -470,11 +457,14 @@ namespace Dayfold
             private readonly DockPanel form = new DockPanel { Background = Paper };
             private readonly Grid actions;
             private readonly Button save, cancel;
-            private bool deleted;
+            private readonly string heading;
+            private bool deleted, discarded;
+            private DeleteConfirmation prompt;
             internal Func<bool> OnSave;
 
             internal EditorDialog(Window owner, string heading, string submit, double desiredHeight, int fontScalePercent)
             {
+                this.heading = heading;
                 Size area = WindowWorkArea.For(owner);
                 double maxWidth = area.Width;
                 double maxHeight = area.Height;
@@ -565,35 +555,26 @@ namespace Dayfold
                     Grid.SetColumnSpan(remove, stack ? 3 : 1);
                 };
                 actions.Children.Add(remove);
-                DeleteConfirmation prompt = null;
+                remove.Click += delegate { Confirm(label, name, impact, remove, false); };
+            }
+
+            private void Confirm(string label, string name, string impact, Control restore, bool discard)
+            {
+                if (prompt != null) return;
                 Action<bool> finish = delegate(bool confirmed)
                 {
                     if (prompt == null) return;
                     layers.Children.Remove(prompt);
                     prompt = null;
                     form.IsEnabled = true;
-                    if (!confirmed) { remove.Focus(); return; }
-                    deleted = true;
-                    Window.DialogResult = true;
+                    if (!confirmed) { restore.Focus(); return; }
+                    if (discard) { discarded = true; Window.Close(); }
+                    else { deleted = true; Window.DialogResult = true; }
                 };
-                remove.Click += delegate
-                {
-                    if (prompt != null) return;
-                    prompt = new DeleteConfirmation(label, name, impact, finish);
-                    form.IsEnabled = false;
-                    layers.Children.Add(prompt);
-                    prompt.FocusCancel();
-                };
-                Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
-                {
-                    if (prompt != null) prompt.HandleKey(e);
-                };
-                Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e)
-                {
-                    if (prompt == null) return;
-                    e.Cancel = true;
-                    finish(false);
-                };
+                prompt = new DeleteConfirmation(label, name, impact, finish, discard);
+                form.IsEnabled = false;
+                layers.Children.Add(prompt);
+                prompt.FocusCancel();
             }
 
             internal bool Fail(string message, Control field)
@@ -642,8 +623,23 @@ namespace Dayfold
                 body.Children.Add(row);
             }
 
-            internal bool Open(TextBox title, out bool delete)
+            internal bool Open(TextBox title, out bool delete, bool retry, Func<IEnumerable<object>> snapshot)
             {
+                var initial = snapshot().ToArray();
+                Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                    if (prompt != null) prompt.HandleKey(e);
+                };
+                Window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
+                    if (discarded || Window.DialogResult == true || Window.Dispatcher.HasShutdownStarted) return;
+                    if (prompt != null) { e.Cancel = true; prompt.Cancel(); return; }
+                    if (!retry && snapshot().SequenceEqual(initial)) return;
+                    e.Cancel = true;
+                    var focus = Keyboard.FocusedElement as Control;
+                    Confirm(UiLang.Pick("放弃更改", "Discard"),
+                        String.IsNullOrWhiteSpace(title.Text) ? heading : title.Text.Trim(),
+                        UiLang.Pick("关闭后，未保存的内容会丢失。", "Closing will lose your unsaved changes."),
+                        focus == null || focus == cancel ? title : focus, true);
+                };
                 FocusManager.SetFocusedElement(Window, title);
                 Window.Loaded += delegate { title.Focus(); title.SelectAll(); };
                 bool accepted = Window.ShowDialog() == true;

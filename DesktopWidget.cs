@@ -19,17 +19,18 @@ namespace Dayfold
     // Progman has no redirectable surface: an ordinary WPF child can still pass
     // hit testing while none of its pixels appear. Use a composed tool window
     // immediately above its desktop owner on those shells.
-    internal sealed class DesktopWidget
+    internal sealed partial class DesktopWidget
     {
         const int CardWidth = 326;
         const int FrameCorner = 1;
-        static readonly Brush Ink = Paint("#241539"), Quiet = Paint("#624985"), Paper = Paint("#FFFEF9"),
-            Purple = Paint(Brand.Accent), Link = Paint(Brand.Link), Lavender = Paint("#EFE6FF"), SelectedFill = Paint("#E7D7FF"),
-            White = Brushes.White, Rule = Paint("#D6C6F4"), FieldLine = Paint("#73589A"), Lilac = Paint("#D2B8FF"),
-            DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
+        static readonly Brush Ink = Paint(Brand.Ink), Quiet = Paint(Brand.Muted), Paper = Paint(Brand.Paper),
+            Link = Paint(Brand.Link), Lavender = Paint(Brand.Lavender), SelectedFill = Paint(Brand.Sidebar),
+            White = Brushes.White, Rule = Paint(Brand.Rule), FieldLine = Paint(Brand.SideIcon),
+            DeadlineFill = Paint(Brand.TaskGreen), DeadlineInk = Paint(Brand.TaskGreenInk),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         readonly Planner app;
         readonly DispatcherTimer timer;
+        Brush accent, hero;
         HwndSource source;
         Border card;
         ScrollViewer agendaScroll;
@@ -66,6 +67,7 @@ namespace Dayfold
             timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromSeconds(3);
             timer.Tick += delegate { MaintainDesktop(DateTime.Now); };
+            rowTimer.Tick += delegate { RowDragTick(); };
         }
 
         public void SetVisible(bool visible)
@@ -146,6 +148,8 @@ namespace Dayfold
 
         void ReleaseWindow()
         {
+            EndRowDrag(false, false);
+            agendaRows.Clear();
             dragging = false;
             if (resize != null) { screenX = resize.Bounds.Left; screenY = resize.Bounds.Top; }
             resize = null;
@@ -242,7 +246,7 @@ namespace Dayfold
                 catch (COMException e) { RecoverHost(e); }
                 return;
             }
-            if (dragging || resize != null) return;
+            if (dragging || resize != null || rowDrag != null) return;
             RefreshClock(now);
             PositionCard(false);
         }
@@ -299,6 +303,7 @@ namespace Dayfold
             public int Priority;
             public bool IsList, Timed;
             public DateTime Created;
+            public string Key { get { return (IsList ? "list:" : "task:") + Id; } }
 
             public bool IsOverdue(DateTime now)
             {
@@ -324,6 +329,9 @@ namespace Dayfold
             public readonly string Heading;
             public readonly bool IsFiltered;
             public readonly DayOfWeek FirstWeekday;
+            public readonly bool ShowCalendar, ShowCategories, ShowPriority, Compact;
+            public readonly int FontScale;
+            public readonly string Appearance;
             public int Count { get; private set; }
             public readonly List<Entry> Preview;
             public readonly HashSet<int> DueDays = new HashSet<int>();
@@ -335,6 +343,12 @@ namespace Dayfold
                 dayCount = options.WidgetScope == "today" ? 1 : options.WidgetScope == "week" ? 7 : 0;
                 importantOnly = options.WidgetImportantOnly;
                 FirstWeekday = WorkspaceOptions.FirstWeekday(options);
+                ShowCalendar = options.WidgetCalendar;
+                ShowCategories = options.WidgetCategories;
+                ShowPriority = options.WidgetPriority;
+                Compact = options.WidgetCompact;
+                FontScale = options.EffectiveWidgetFontScalePercent;
+                Appearance = options.Appearance;
                 IsFiltered = dayCount > 0 || importantOnly || !options.WidgetListDeadlines;
                 Preview = new List<Entry>(rowLimit + 1);
                 string range = dayCount == 1 ? UiLang.Pick("今天截止", "Due today") : dayCount == 7 ? UiLang.Pick("未来 7 天", "Next 7 days") : "";
@@ -352,7 +366,7 @@ namespace Dayfold
                     if (daysAhead < 0 || daysAhead >= dayCount) return;
                 }
                 Count++;
-                if (entry.Due.HasValue && entry.Due.Value.Year == month.Year && entry.Due.Value.Month == month.Month)
+                if (ShowCalendar && entry.Due.HasValue && entry.Due.Value.Year == month.Year && entry.Due.Value.Month == month.Month)
                     DueDays.Add(entry.Due.Value.Day);
                 // Keep only the requested rows while still counting and marking
                 // every matching deadline in the calendar.
@@ -366,6 +380,8 @@ namespace Dayfold
             public bool Matches(Agenda other)
             {
                 return other != null && Count == other.Count && Heading == other.Heading && FirstWeekday == other.FirstWeekday &&
+                    ShowCalendar == other.ShowCalendar && ShowCategories == other.ShowCategories && ShowPriority == other.ShowPriority &&
+                    Compact == other.Compact && FontScale == other.FontScale && Appearance == other.Appearance &&
                     IsFiltered == other.IsFiltered && DueDays.SetEquals(other.DueDays) && Preview.SequenceEqual(other.Preview);
             }
         }
@@ -387,6 +403,16 @@ namespace Dayfold
                     Due = task.Due, Timed = task.Timed, Category = list == null ? UiLang.Pick("任务", "Task") : UiLang.ListName(list),
                     Color = list == null ? null : list.Color, Created = task.Created });
             }
+            if (options.WidgetOrder != null && options.WidgetOrder.Length > 0 && entries.Preview.Count > 1)
+            {
+                var keys = entries.Preview.Select(e => e.Key).ToArray();
+                var ordered = WidgetOrdering.Apply(keys, options.WidgetOrder);
+                if (!keys.SequenceEqual(ordered)) {
+                    var rows = entries.Preview.ToDictionary(e => e.Key);
+                    entries.Preview.Clear();
+                    foreach (var key in ordered) entries.Preview.Add(rows[key]);
+                }
+            }
             return entries;
         }
 
@@ -394,7 +420,7 @@ namespace Dayfold
         {
             if (!requested || stopped || timer.Dispatcher.HasShutdownStarted ||
                 source == null || source.IsDisposed || source.CompositionTarget == null) return;
-            if (dragging || resize != null) { refreshPending = true; return; }
+            if (dragging || resize != null || rowDrag != null) { refreshPending = true; return; }
             RefreshAgenda(DateTime.Now);
         }
 
@@ -404,6 +430,7 @@ namespace Dayfold
             if (now < renderedAt || now > nextDeadline)
             {
                 nextDeadline = DateTime.MaxValue;
+                bool changed = false;
                 foreach (var pair in timedLabels)
                 {
                     var entry = pair.Value;
@@ -413,9 +440,12 @@ namespace Dayfold
                         pair.Key.Text = Deadline(entry, now);
                         pair.Key.Foreground = late ? Overdue : Link;
                         pair.Key.FontWeight = late ? FontWeights.Bold : Brand.MonoWeight;
+                        changed = true;
                     }
                     if (!late && entry.Due.Value < nextDeadline) nextDeadline = entry.Due.Value;
                 }
+                // The overdue prefix can push the time or category onto a new line.
+                if (changed && app.State.Options.WidgetHeightDip == 0) PositionCard(true);
             }
             renderedAt = now;
         }
@@ -431,13 +461,16 @@ namespace Dayfold
                 return;
             }
             renderedAgenda = entries;
+            var palette = Personalization.Palette(entries.Appearance);
+            accent = palette.AccentBrush;
+            hero = palette.HeroBrush;
             selectedRow = null;
             if (selectedId != null && !entries.Preview.Any(IsSelected)) selectedId = null;
             renderedAt = now;
             nextDeadline = DateTime.MaxValue;
             timedLabels.Clear();
             var stack = new DockPanel();
-            var header = BuildHeader(now, entries.DueDays, entries.FirstWeekday);
+            var header = BuildHeader(now, entries);
             agendaHeading = new StackPanel();
             agendaHeading.Children.Add(header);
             DockPanel.SetDock(agendaHeading, Dock.Top);
@@ -446,7 +479,7 @@ namespace Dayfold
             var tally = Label(entries.Count.ToString("D2", UiLang.Culture), 12, Ink, FontWeights.Bold);
             tally.FontFamily = Brand.Digits;
             tally.TextAlignment = TextAlignment.Center;
-            var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), Lilac);
+            var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), hero);
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
             var heading = Label(entries.Heading, 16, Ink, FontWeights.Bold);
@@ -456,6 +489,7 @@ namespace Dayfold
             AutomationProperties.SetAutomationId(agendaSection, "WidgetAgendaSection");
             agendaHeading.Children.Add(agendaSection);
             var rows = new StackPanel();
+            agendaRows.Clear();
             if (entries.Count == 0)
             {
                 rows.Children.Add(BuildEmpty(entries.IsFiltered ? UiLang.Pick("暂无符合条件的待办", "No matching tasks") : UiLang.Pick("暂无待办", "No tasks")));
@@ -468,14 +502,15 @@ namespace Dayfold
             foot.Children.Add(handle);
             var hide = ActionButton(UiLang.Pick("收起", "Hide"), UiLang.Pick("隐藏小组件，可在主窗口或托盘恢复", "Hide the widget. Show it again from CKYTODO or the system tray."), delegate { app.SetWidget(false); }, Ink, true);
             DockPanel.SetDock(hide, Dock.Right);
-            hide.Background = Paper;
+            hide.Background = Lavender;
             hide.BorderBrush = FieldLine; hide.BorderThickness = new Thickness(1);
             hide.Margin = new Thickness(0, 5, 2, 5);
             foot.Children.Add(hide);
             openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
                 UiLang.Pick("查看全部 ", "View all ") + entries.Count + UiLang.Pick(" 项   ↗", "   ↗") : UiLang.Pick("打开 CKYTODO   ↗", "Open CKYTODO   ↗");
             openButton = ActionButton(openCaption, UiLang.Pick("打开 CKYTODO 主窗口", "Open CKYTODO"), app.ShowMain, Ink, true);
-            openButton.Background = Purple;
+            openButton.Background = accent;
+            openButton.Template = ButtonChrome.Selected;
             openButton.BorderBrush = Ink; openButton.BorderThickness = new Thickness(1);
             openButton.FontSize = 12;
             openButton.FontWeight = FontWeights.Bold;
@@ -488,6 +523,10 @@ namespace Dayfold
             double scrollOffset = agendaScroll == null ? 0 : agendaScroll.VerticalOffset;
             agendaScroll = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
+            agendaScroll.Resources.Add(typeof(ScrollBar), MainWindow.PageScroll);
+            // ScrollViewer's theme also reserves the system gutter, even with a slim thumb.
+            agendaScroll.Resources.Add(SystemParameters.VerticalScrollBarWidthKey, 8.0);
+            WireRowDrag(agendaScroll);
             stack.Children.Add(agendaScroll);
             card = new Border { Width = CardWidth, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(2),
                 CornerRadius = new CornerRadius(FrameCorner), Child = stack,
@@ -500,9 +539,9 @@ namespace Dayfold
             if (scrollOffset > 0 && agendaScroll != null) agendaScroll.ScrollToVerticalOffset(scrollOffset);
         }
 
-        UIElement BuildHeader(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
+        UIElement BuildHeader(DateTime now, Agenda entries)
         {
-            var inner = new Grid { Background = Purple };
+            var inner = new Grid { Background = hero };
             inner.ColumnDefinitions.Add(new ColumnDefinition());
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -512,10 +551,10 @@ namespace Dayfold
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
             }, Ink, true);
-            add.Template = ButtonChrome.Tiny;
+            add.Template = ButtonChrome.Selected;
             add.FontSize = 16;
             add.FontWeight = FontWeights.Bold;
-            add.Background = Paper;
+            add.Background = accent;
             add.BorderBrush = Ink; add.BorderThickness = new Thickness(1.5);
             add.Padding = new Thickness(0);
             add.Margin = new Thickness(3, 0, 0, 0);
@@ -535,17 +574,21 @@ namespace Dayfold
             inner.Children.Add(wordmark);
             var lower = dateBand = new Grid();
             lower.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-            lower.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 90 });
             todayLink = CalendarLink("WidgetOpenToday", todayTip, null);
             lower.Children.Add(todayLink);
             var identity = new StackPanel { Orientation = Orientation.Horizontal };
             todayLink.Content = new Viewbox { Child = identity, StretchDirection = StretchDirection.DownOnly,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-            monthPlot = new Viewbox { Child = PaperTicket(PixelMonth(now, dueDays, firstWeekday), new Thickness(5), Paper),
-                MaxWidth = 85, Margin = new Thickness(4, 0, 0, 0), StretchDirection = StretchDirection.DownOnly,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(monthPlot, UiLang.Month(now) + UiLang.Pick("截止分布，选择日期查看日程", " · Choose a day to view its agenda"));
-            Grid.SetColumn(monthPlot, 1); lower.Children.Add(monthPlot);
+            monthPlot = null;
+            if (entries.ShowCalendar)
+            {
+                lower.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 90 });
+                monthPlot = new Viewbox { Child = PaperTicket(PixelMonth(now, entries.DueDays, entries.FirstWeekday), new Thickness(5), Paper),
+                    MaxWidth = 85, Margin = new Thickness(4, 0, 0, 0), StretchDirection = StretchDirection.DownOnly,
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetName(monthPlot, UiLang.Month(now) + UiLang.Pick("截止分布，选择日期查看日程", " · Choose a day to view its agenda"));
+                Grid.SetColumn(monthPlot, 1); lower.Children.Add(monthPlot);
+            }
             dayNumber = Label(now.ToString("dd", UiLang.Culture), 56, Ink, FontWeights.Bold);
             dayNumber.FontFamily = Brand.Digits;
             dayNumber.IsHitTestVisible = false;
@@ -561,7 +604,7 @@ namespace Dayfold
             calendarStrip = new Border { Child = lower };
             AutomationProperties.SetAutomationId(calendarStrip, "WidgetDateBand");
             inner.Children.Add(calendarStrip);
-            var header = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
+            var header = new Border { Background = hero, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
                 Child = inner, Cursor = Cursors.SizeAll, ToolTip = UiLang.Pick("拖动日期区域移动小组件", "Drag the date to move the widget") };
             Point? press = null;
             header.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
@@ -627,14 +670,14 @@ namespace Dayfold
             int rows = (offset + days + 6) / 7;
             var plot = new Canvas { Width = 7 * pitch, Height = rows * pitch, Background = Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = UiLang.Pick("本月截止分布 · 紫色为今天，绿色为截止待办", "Purple marks today. Green marks days with tasks due.") };
+                ToolTip = UiLang.Pick("本月截止分布 · 大方格为今天，绿色为截止待办", "The largest square marks today. Green marks days with tasks due.") };
             for (int day = 1; day <= days; day++)
             {
                 bool today = day == now.Day;
                 bool marked = dueDays.Contains(day);
                 int size = today ? 11 : marked ? 9 : 3;
                 var box = new Border { Width = size, Height = size,
-                    Background = today ? Purple : marked ? DeadlineFill : FieldLine,
+                    Background = today ? accent : marked ? DeadlineFill : FieldLine,
                     BorderBrush = today ? Ink : DeadlineInk, BorderThickness = new Thickness(today || marked ? 1 : 0),
                     IsHitTestVisible = false };
                 if (today && marked)
@@ -696,7 +739,7 @@ namespace Dayfold
             icon.Children.Add(Draw("M 7,10 H 32 L 40,18 V 42 H 7 Z", Ink, Ink, 1.5));
             icon.Children.Add(Draw("M 4,7 H 29 L 37,15 V 39 H 4 Z M 29,7 V 15 H 37",
                 Ink, Lavender, 1.5));
-            icon.Children.Add(Draw("M 12,24 L 17,29 L 27,19", Purple, null, 2.8));
+            icon.Children.Add(Draw("M 12,24 L 17,29 L 27,19", accent, null, 2.8));
             DockPanel.SetDock(icon, Dock.Left);
             body.Children.Add(icon);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -707,8 +750,9 @@ namespace Dayfold
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
-            }, Link, true);
-            add.Background = Lavender;
+            }, Ink, true);
+            add.Template = ButtonChrome.Selected;
+            add.Background = accent;
             add.Padding = new Thickness(6, 3, 6, 3);
             add.FontSize = 11;
             add.FontWeight = FontWeights.SemiBold;
@@ -720,13 +764,29 @@ namespace Dayfold
 
         sealed class AgendaRow : Border
         {
-            internal Button Edit;
-            internal FrameworkElement Bookmark;
+            internal Button Edit, Toggle;
+            internal System.Windows.Shapes.Path Bookmark;
+            internal Border DropLine;
+            internal TextBlock Title, PriorityLabel;
+            internal string PriorityName, PriorityMark;
+
+            internal void Fit(bool shortHeader, bool shortBadge, bool compact)
+            {
+                Title.MaxHeight = (shortHeader ? 1 : 2) * Title.LineHeight;
+                double spacing = shortHeader || compact ? 2 : 5;
+                Edit.Padding = new Thickness(3, spacing, 1, spacing);
+                Toggle.VerticalAlignment = shortBadge || shortHeader ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+                Toggle.Height = shortHeader || shortBadge ? 17 + spacing * 2 : double.NaN;
+                if (PriorityLabel == null) return;
+                PriorityLabel.Text = shortBadge ? PriorityMark : PriorityName;
+                double pad = shortBadge ? 2 : 4;
+                ((Border)PriorityLabel.Parent).Padding = new Thickness(pad, 0, pad, 0);
+            }
 
             internal void MarkSelected(bool selected)
             {
                 Background = selected ? SelectedFill : Brushes.Transparent;
-                BorderBrush = selected ? Link : Brushes.Transparent;
+                BorderBrush = selected ? Bookmark.Fill : Brushes.Transparent;
                 Bookmark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
                 AutomationProperties.SetItemStatus(this, selected ? UiLang.Pick("已选", "Selected") : "");
                 AutomationProperties.SetItemStatus(Edit, selected ? UiLang.Pick("已选", "Selected") : "");
@@ -749,7 +809,7 @@ namespace Dayfold
             var row = new DockPanel { Margin = new Thickness(8, 0, 3, 0) };
             var contents = new Grid();
             contents.Children.Add(row);
-            var bookmark = Draw("M 0,0 H 8 V 17 L 4,14 L 0,17 Z", Link, Purple, 1);
+            var bookmark = Draw("M 0,0 H 8 V 17 L 4,14 L 0,17 Z", Link, accent, 1);
             bookmark.HorizontalAlignment = HorizontalAlignment.Left;
             bookmark.VerticalAlignment = VerticalAlignment.Top;
             bookmark.IsHitTestVisible = false;
@@ -764,12 +824,12 @@ namespace Dayfold
                 else app.ToggleTask(entry.Id);
             }, Ink);
             toggle.Template = ButtonChrome.WidgetCheck;
-            toggle.Background = entry.IsList ? Lilac : White;
+            face.Toggle = toggle;
+            toggle.Background = entry.IsList ? hero : White;
             if (entry.IsList) toggle.Content = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
             AutomationProperties.SetName(toggle, (entry.IsList ? UiLang.Pick("编辑清单 ", "Edit list ") : UiLang.Pick("完成任务 ", "Complete task ")) + entry.Title);
             toggle.Width = 25;
             toggle.Padding = new Thickness(0);
-            toggle.VerticalAlignment = VerticalAlignment.Stretch;
             DockPanel.SetDock(toggle, Dock.Left);
             row.Children.Add(toggle);
             var edit = ActionButton("", entry.Title, delegate { OpenEntry(entry, face); }, Ink);
@@ -777,26 +837,33 @@ namespace Dayfold
                 ? entry.Due.Value.ToString(entry.Timed ? "yyyy-MM-dd HH:mm" : UiLang.Pick("yyyy-MM-dd 全天", "yyyy-MM-dd 'All day'"), UiLang.Culture)
                 : UiLang.Pick("无截止日期", "No due date");
             string detail = fullDate + " · " + entry.Category;
-            double textScale = TextScale.Factor(app.State.Options.FontScalePercent);
+            if (renderedAgenda.ShowPriority && entry.Priority > 0)
+            {
+                face.PriorityName = entry.Priority >= 2 ? UiLang.Pick("紧急", "Urgent") : UiLang.Pick("重要", "Important");
+                face.PriorityMark = entry.Priority >= 2 ? "!!" : "!";
+                detail += " · " + face.PriorityName;
+            }
+            if (renderedAgenda.Preview.Count > 1)
+                detail += "\n" + UiLang.Pick("长按后上下拖动排序", "Hold, then drag up or down to reorder");
+            double textScale = TextScale.Factor(renderedAgenda.FontScale);
             var tooltipText = Label(entry.Title + "\n" + detail, 13 * textScale, Ink, Brand.BodyWeight);
             tooltipText.TextWrapping = TextWrapping.Wrap;
             edit.ToolTip = new ToolTip { Content = tooltipText, MaxWidth = 360, Padding = new Thickness(8, 5, 8, 5),
                 FontFamily = Brand.Font, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(1) };
             AutomationProperties.SetHelpText(edit, detail);
             face.Edit = edit;
-            edit.Padding = new Thickness(3, 5, 1, 5);
             edit.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             var lines = new StackPanel();
             var titleLine = new DockPanel();
-            if (entry.Priority > 0)
+            if (face.PriorityName != null)
             {
+                face.PriorityLabel = Label(face.PriorityName, 10.5, entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold);
+                face.PriorityLabel.FontFamily = Brand.Mono;
+                AutomationProperties.SetName(face.PriorityLabel, face.PriorityName);
                 var badge = new Border { Background = entry.Priority >= 2 ? UrgentFill : Lavender,
                     BorderBrush = entry.Priority >= 2 ? Overdue : FieldLine, BorderThickness = new Thickness(1),
-                    Padding = new Thickness(4, 0, 4, 0),
                     Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Child = Label(entry.Priority >= 2 ? UiLang.Pick("紧急", "Urgent") : UiLang.Pick("重要", "Important"), 10.5,
-                        entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold) };
-                ((TextBlock)badge.Child).FontFamily = Brand.Mono;
+                    Child = face.PriorityLabel };
                 DockPanel.SetDock(badge, Dock.Right);
                 titleLine.Children.Add(badge);
             }
@@ -805,33 +872,43 @@ namespace Dayfold
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             title.LineHeight = 17;
-            title.MaxHeight = 2 * title.LineHeight;
+            face.Title = title;
             titleLine.Children.Add(title);
             lines.Children.Add(titleLine);
-            var meta = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+            var meta = new WrapPanel { Margin = new Thickness(0, renderedAgenda.Compact ? 1 : 3, 0, 0) };
             bool late = entry.IsOverdue(now);
             bool dueToday = entry.Due.HasValue && entry.Due.Value.Date == now.Date;
             var when = Label(Deadline(entry, now), 10.8, late ? Overdue : dueToday ? Link : Quiet,
                 late ? FontWeights.Bold : Brand.MonoWeight);
             when.FontFamily = Brand.Digits;
+            when.TextWrapping = TextWrapping.Wrap;
             if (entry.Timed && dueToday)
             {
                 timedLabels.Add(when, entry);
                 if (!late && entry.Due.Value < nextDeadline) nextDeadline = entry.Due.Value;
             }
-            DockPanel.SetDock(when, Dock.Left);
             meta.Children.Add(when);
-            var dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(1), Background = ListBrush(entry.Color),
-                Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(dot, Dock.Left);
-            meta.Children.Add(dot);
-            var category = Label(entry.Category, 10.8, Quiet, Brand.HasEnglish(entry.Category) ? FontWeights.Bold : Brand.MonoWeight);
-            category.FontFamily = Brand.Mono;
-            category.TextTrimming = TextTrimming.CharacterEllipsis;
-            meta.Children.Add(category);
+            if (renderedAgenda.ShowCategories)
+            {
+                when.Margin = new Thickness(0, 0, 6, 0);
+                var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(1), Background = ListBrush(entry.Color),
+                    BorderBrush = Ink, BorderThickness = new Thickness(0.8),
+                    Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+                var listTag = new DockPanel();
+                listTag.Children.Add(dot);
+                var category = Label(entry.Category, 10.8, Quiet, Brand.HasEnglish(entry.Category) ? FontWeights.Bold : Brand.MonoWeight);
+                category.FontFamily = Brand.Mono;
+                category.TextTrimming = TextTrimming.CharacterEllipsis;
+                listTag.Children.Add(category);
+                meta.Children.Add(listTag);
+            }
             lines.Children.Add(meta);
             edit.Content = lines;
             row.Children.Add(edit);
+            // Attaching the root can trigger an initial measure before FitToWorkArea.
+            face.Fit(false, false, renderedAgenda.Compact);
+            agendaRows.Add(face);
+            if (renderedAgenda.Preview.Count > 1) WireRowPress(face, contents);
             bool selected = IsSelected(entry);
             face.MarkSelected(selected);
             if (selected) selectedRow = face;
@@ -914,7 +991,7 @@ namespace Dayfold
             face.AppendChild(lines);
             var template = new ControlTemplate(typeof(Thumb)) { VisualTree = face };
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hover.Setters.Add(new Setter(Border.BackgroundProperty, Purple, "Grip"));
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, accent, "Grip"));
             template.Triggers.Add(hover);
             thumb.Template = template;
             thumb.DragStarted += delegate {
@@ -939,7 +1016,7 @@ namespace Dayfold
 
         void BeginResize(int x, int y)
         {
-            if (dragging || resize != null || !requested || stopped || source == null ||
+            if (dragging || resize != null || rowDrag != null || !requested || stopped || source == null ||
                 source.IsDisposed || source.CompositionTarget == null) return;
             var session = new ResizeSession();
             if (!GetWindowRect(source.Handle, out session.Bounds)) return;
@@ -956,7 +1033,7 @@ namespace Dayfold
             session.Pointer = new NativePoint(x, y);
             session.Width = session.SavedWidth = app.State.Options.WidgetWidthDip;
             session.Height = session.SavedHeight = app.State.Options.WidgetHeightDip;
-            session.FontScale = app.State.Options.FontScalePercent;
+            session.FontScale = app.State.Options.EffectiveWidgetFontScalePercent;
             resize = session;
         }
 
@@ -989,7 +1066,7 @@ namespace Dayfold
             var options = app.State.Options;
             bool saved = false;
             if (!canceled && options.WidgetWidthDip == s.SavedWidth && options.WidgetHeightDip == s.SavedHeight &&
-                options.FontScalePercent == s.FontScale && (s.Width != s.SavedWidth || s.Height != s.SavedHeight))
+                options.EffectiveWidgetFontScalePercent == s.FontScale && (s.Width != s.SavedWidth || s.Height != s.SavedHeight))
             {
                 // UpdateOptions saves a copy before publishing. A rejected
                 // commit leaves the original preferences available for rollback.
@@ -1052,7 +1129,7 @@ namespace Dayfold
             double monitorScaleY = haveDpi ? dpiY / 96.0 : device.M22;
             // Always derive the zoom from the saved preference and monitor,
             // never from a transform left by an earlier refresh or DPI change.
-            double zoom = TextScale.Factor(app.State.Options.FontScalePercent);
+            double zoom = TextScale.Factor(app.State.Options.EffectiveWidgetFontScalePercent);
             double scaleX = monitorScaleX * zoom, scaleY = monitorScaleY * zoom;
             double layoutX = scaleX / device.M11, layoutY = scaleY / device.M22;
             int workWidth = work.Work.Right - work.Work.Left, workHeight = work.Work.Bottom - work.Work.Top;
@@ -1142,6 +1219,9 @@ namespace Dayfold
             bool narrow = width < 260;
             openButton.Content = narrow ? UiLang.Pick("打开", "Open") : openCaption;
             bool shortHeader = height < 135;
+            // The available width already accounts for the user's zoom. A full
+            // English badge can otherwise consume the entire title column.
+            foreach (var row in agendaRows) row.Fit(shortHeader, width < (UiLang.En ? 225 : 175), renderedAgenda.Compact);
             wordmark.Visibility = agendaSection.Visibility = shortHeader ? Visibility.Collapsed : Visibility.Visible;
             // A very short card shares one header row with the add button, leaving the first task visible.
             Grid.SetRow(calendarStrip, shortHeader ? 0 : 1);
@@ -1156,7 +1236,7 @@ namespace Dayfold
                 compact ? new Thickness(5, 0, 5, 5) : new Thickness(11, 1, 11, 7);
             dayNumber.FontSize = shortHeader ? 25 : compact ? 36 : 56;
             dateCaption.Margin = new Thickness(compact ? 3 : 10, 0, 0, 2);
-            monthPlot.MaxHeight = shortHeader ? 32 : double.PositiveInfinity;
+            if (monthPlot != null) monthPlot.MaxHeight = shortHeader ? 32 : double.PositiveInfinity;
             agendaHeading.Measure(new Size(Math.Max(1, width - 5), double.PositiveInfinity));
             // Preserve the pinned header when there is room for a full task row
             // below it. On shorter displays scroll the heading with the tasks;

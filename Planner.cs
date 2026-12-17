@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.15.2.0")]
-[assembly: AssemblyFileVersion("1.15.2.0")]
+[assembly: AssemblyVersion("1.18.0.0")]
+[assembly: AssemblyFileVersion("1.18.0.0")]
 
 namespace Dayfold
 {
@@ -23,6 +23,7 @@ namespace Dayfold
         [STAThread]
         public static int Main(string[] args)
         {
+            Diagnostics.UseApplicationLog();
             AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) {
                 Diagnostics.Record("process", e.ExceptionObject as Exception);
             };
@@ -156,7 +157,12 @@ namespace Dayfold
         private DateTime lastDay;
         private DateTime reminderRetry;
 
-        public Planner(Store store) { Storage = store; State = store.Load(); UiLang.Select(State.Options.Language); }
+        public Planner(Store store)
+        {
+            Storage = store; State = store.Load();
+            UiLang.Select(State.Options.Language);
+            Personalization.Apply(State.Options);
+        }
 
         public void Start(bool showMain)
         {
@@ -248,6 +254,13 @@ namespace Dayfold
             return next != null && Replace(next);
         }
 
+        internal bool MoveWidgetRow(string[] visible, string sourceKey, string targetKey, bool after)
+        {
+            if (exiting) return false;
+            var next = State.Copy();
+            return WidgetOrdering.Move(next, visible, sourceKey, targetKey, after) && Replace(next);
+        }
+
         public bool UpdateOptions(Action<AppOptions> change)
         {
             if (change == null) throw new ArgumentNullException("change");
@@ -275,6 +288,7 @@ namespace Dayfold
             try { Storage.Save(next); }
             catch (Exception e) { Error(UiLang.Pick("更改未能保存", "Could not save changes"), e); return false; }
             State = next;
+            Personalization.Apply(State.Options);
             if (UiLang.En != (State.Options.Language == "en"))
             {
                 UiLang.Select(State.Options.Language);
@@ -314,6 +328,18 @@ namespace Dayfold
         }
 
         public void ToggleTask(string id) { Commit(s => s.Toggle(id, DateTime.Now)); }
+
+        internal Func<bool> ToggleWithUndo(TodoItem task)
+        {
+            if (exiting || editing || !State.Tasks.Contains(task)) return null;
+            // A toggle can also create the next occurrence and prune the widget order.
+            // Restore all three atomically, but only while this exact save is current.
+            var before = State;
+            var after = before.Copy();
+            after.Toggle(task.Id, DateTime.Now);
+            if (!Replace(after) || State != after) return null;
+            return () => !exiting && !editing && State == after && Replace(before);
+        }
         public void ToggleImportant(string id)
         {
             Commit(s => { var t = s.Tasks.FirstOrDefault(i => i.Id == id); if (t != null) t.Priority = t.Priority == 0 ? 1 : 0; });
@@ -351,8 +377,8 @@ namespace Dayfold
             editing = IsEditingItem = true;
             try
             {
-                bool delete;
-                while (Editors.Task(main, State, draft, old != null, out delete))
+                bool delete, retry = false;
+                while (Editors.Task(main, State, draft, old != null, out delete, retry))
                 {
                     if (Commit(s =>
                     {
@@ -367,6 +393,7 @@ namespace Dayfold
                         s.Tasks[s.Tasks.IndexOf(current)] = draft;
                     })) return;
                     // A failed disk save leaves the user's draft available to fix or retry.
+                    retry = true;
                 }
             }
             finally { FinishEditing(); }
@@ -377,13 +404,13 @@ namespace Dayfold
             if (editing) { ShowMain(); return; }
             var old = State.Lists.FirstOrDefault(l => l.Id == id);
             if (id != null && old == null) return;
-            var draft = old == null ? new TodoList { Id = Guid.NewGuid().ToString("N"), Color = Brand.Accent } : old.Copy();
+            var draft = old == null ? new TodoList { Id = Guid.NewGuid().ToString("N"), Color = Personalization.Current.Accent } : old.Copy();
             ShowMain();
             editing = IsEditingItem = true;
             try
             {
-                bool delete;
-                while (Editors.List(main, State, draft, old != null, out delete))
+                bool delete, retry = false;
+                while (Editors.List(main, State, draft, old != null, out delete, retry))
                 {
                     if (Commit(s =>
                     {
@@ -391,6 +418,7 @@ namespace Dayfold
                         else if (old == null) s.Lists.Add(draft);
                         else s.Lists[s.Lists.FindIndex(l => l.Id == id)] = draft;
                     })) return;
+                    retry = true;
                 }
             }
             finally { FinishEditing(); }

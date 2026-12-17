@@ -25,6 +25,41 @@ function CKRunModelChecks(fixture) {
     expect(!legacy.scheduleSources.length && legacy.options.calendarView === "month", "legacy calendar data defaults");
     equal(loaded.lists.map(l => l.id), ["life", "study", "work", "inbox"], "list order");
     equal(loaded.options.workspaceOrder, ["calendar", "important", "today", "upcoming", "completed", "all"], "workspace order");
+    equal(loaded.options.widgetOrder, ["task:undated", "list:study", "task:reading"], "Windows widget order");
+    const orderField = /<WidgetOrder>[\s\S]*?<\/WidgetOrder>/;
+    equal(m.parseXML(fixture.replace(orderField, "")).options.widgetOrder, [], "automatic order for legacy files");
+    equal(m.parseXML(fixture.replace(orderField, "<WidgetOrder><string>bad</string><string>list:study</string>" +
+        "<string>list:study</string><string>list:inbox</string><string>task:allday</string><string>task:reading</string></WidgetOrder>"))
+        .options.widgetOrder, ["list:study", "task:reading"], "ignore duplicate, invalid and completed widget entries");
+    const rows = m.fresh();
+    rows.lists.find(l => l.id === "work").due = "2028-01-31T00:00:00";
+    rows.tasks = ["work", "Work", "hidden", "x:<&>"].map(id => ({ ...m.newTask(rows), id, title: "Same title" }));
+    const originalTasks = JSON.stringify(rows.tasks);
+    const automatic = ["task:work", "list:work", "task:hidden", "task:Work"];
+    expect(m.moveWidgetRow(rows, automatic, "task:Work", "task:work", false), "move last row to first");
+    const first = ["task:Work", "task:work", "list:work", "task:hidden"];
+    equal(m.applyWidgetOrder(automatic, rows.options.widgetOrder), first, "task and list namespaces, case-sensitive IDs");
+    expect(!m.moveWidgetRow(rows, automatic, "task:work", "list:work", true) &&
+        !m.moveWidgetRow(rows, first, "task:work", "task:Work", true) &&
+        !m.moveWidgetRow(rows, ["task:work", "missing"], "missing", "task:work", false) &&
+        !m.moveWidgetRow(rows, ["task:work", "task:work", "task:Work"], "task:Work", "task:work", false),
+        "stale, duplicate, missing and no-op drops fail");
+    equal(rows.options.widgetOrder, first, "invalid drops do not modify the order");
+    expect(m.moveWidgetRow(rows, ["task:Work", "list:work"], "task:Work", "list:work", true), "filtered move down");
+    equal(rows.options.widgetOrder, ["list:work", "task:work", "task:Work", "task:hidden"], "retain hidden slots");
+    const freshPreview = ["task:Work", "task:x:<&>", "list:work"];
+    const shown = m.applyWidgetOrder(freshPreview, rows.options.widgetOrder);
+    equal(shown, ["list:work", "task:x:<&>", "task:Work"], "new rows keep their automatic slots");
+    expect(m.moveWidgetRow(rows, shown, shown[1], shown[0], false), "rank a new item");
+    equal(m.applyWidgetOrder(freshPreview, rows.options.widgetOrder), [shown[1], shown[0], shown[2]], "new order applied");
+    expect(JSON.stringify(rows.tasks) === originalTasks, "widget order leaves task data untouched");
+    equal(m.parseXML(m.toXML(rows)).options.widgetOrder, rows.options.widgetOrder, "widget ID escaping");
+    const savedOrder = rows.options.widgetOrder.slice();
+    m.toggleTask(rows, "work");
+    expect(!m.moveWidgetRow(rows, savedOrder, "task:work", "list:work", true), "reject completed row");
+    m.removeList(rows, "work");
+    equal(m.normalize(rows).options.widgetOrder, savedOrder.filter(key => key !== "task:work" && key !== "list:work"),
+        "drop completed and deleted entries only");
     const task = loaded.tasks.find(t => t.id === "reading");
     expect(task.notes === " 第一行 & 提示\n第二行 " && task.title === "年末 <阅读> 与笔记 📚", "XML text fidelity");
     expect(task.tags === "学习 #周记" && task.reminderMinutes === 15 && task.steps[0].done, "task metadata");
@@ -34,6 +69,55 @@ function CKRunModelChecks(fixture) {
     expect(loaded.options.widgetWidthDip === 360 && loaded.options.widgetHeightDip === 420 &&
         loaded.options.widgetImportantOnly && loaded.widgetX === -432.5 && loaded.widgetY === 75.25 &&
         !loaded.widgetVisible && loaded.options.fontScalePercent === 150, "widget and display preferences");
+    for (const [key, saved, low, high] of [["sidebarWidthDip", 236, 166, 360], ["asideWidthDip", 312, 228, 480]]) {
+        expect(loaded.options[key] === saved && m.fresh().options[key] === 0, "automatic and saved " + key);
+        expect(!(key in m.personalizationDefaults), "personalization reset preserves " + key);
+        const tag = key[0].toUpperCase() + key.slice(1);
+        const field = "<" + tag + ">" + saved + "</" + tag + ">";
+        for (const bad of [null, low - 1, high + 1, "invalid", "123456789123", "2.5e2", "250.4", "0x100"]) {
+            const replacement = bad === null ? "" : "<" + tag + ">" + bad + "</" + tag + ">";
+            equal(m.parseXML(fixture.replace(field, replacement)), { ...loaded, options: { ...loaded.options, [key]: 0 } },
+                "only reset missing or invalid " + key + " " + bad);
+        }
+        for (const width of [0, low, high]) {
+            const resized = { ...loaded, options: { ...loaded.options, [key]: width } };
+            equal(m.parseXML(m.toXML(resized)), resized, "boundary " + key + " " + width);
+        }
+    }
+
+    const builtIn = {
+        appearance: "lilac", upcomingRows: 5, widgetFontScalePercent: 0,
+        showTodayProgress: true, showTaskAside: true, sidebarCounts: true, showTaskList: true, showTaskTags: true,
+        highlightWeekends: false, reduceMotion: false,
+        widgetCalendar: true, widgetCategories: true, widgetPriority: true, widgetCompact: false
+    };
+    const overrides = { ...builtIn, appearance: "mint", upcomingRows: 8, widgetFontScalePercent: 115 };
+    let unconfigured = fixture;
+    for (const [key, value] of Object.entries(builtIn)) {
+        if (typeof value === "boolean") overrides[key] = !value;
+        expect(m.fresh().options[key] === value && m.personalizationDefaults[key] === value, "default " + key);
+        expect(loaded.options[key] === overrides[key], "Windows preference " + key);
+        const tag = key[0].toUpperCase() + key.slice(1);
+        const field = "<" + tag + ">" + overrides[key] + "</" + tag + ">";
+        unconfigured = unconfigured.replace(field, "");
+        const repaired = m.parseXML(fixture.replace(field, "<" + tag + ">invalid</" + tag + ">"));
+        equal(repaired, { ...loaded, options: { ...loaded.options, [key]: value } }, "repair only " + key);
+    }
+    equal(m.parseXML(unconfigured), { ...loaded, options: { ...loaded.options, ...builtIn } },
+        "old Windows backups keep other preferences, tasks and schedules");
+    for (const [key, values] of Object.entries({
+        appearance: ["lilac", "rose", "apricot", "mint"], upcomingRows: [3, 5, 8, 10],
+        widgetFontScalePercent: [0, 85, 100, 115, 130, 150]
+    })) {
+        for (const value of values) {
+            const changed = { ...loaded, options: { ...loaded.options, [key]: value } };
+            equal(m.parseXML(m.toXML(changed)), changed, "independent " + key + " " + value);
+        }
+    }
+    const invalidChoices = m.normalize({ ...loaded, options: { ...loaded.options, appearance: "unknown",
+        upcomingRows: 6, widgetFontScalePercent: 110 } });
+    equal(invalidChoices.options, { ...loaded.options, appearance: "lilac", upcomingRows: 5, widgetFontScalePercent: 0 },
+        "unsupported display choices fall back individually");
 
     const roundtrip = m.toXML(loaded);
     equal(m.parseXML(roundtrip), loaded, "all modeled fields round trip");

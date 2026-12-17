@@ -5,7 +5,7 @@ $exe = Join-Path $env:TEMP ('CKY-calendar-' + [Guid]::NewGuid().ToString('N') + 
 try {
     & $compiler /nologo /langversion:5 /codepage:65001 "/out:$exe" "$root\UiLang.cs" "$root\CalendarZones.cs" "$root\CalendarEngine.cs" "$PSScriptRoot\CalendarChecks.cs"
     if ($LASTEXITCODE) { throw 'Calendar checks could not compile.' }
-    & $exe $PSScriptRoot
+    & $exe $PSScriptRoot "$root\docs\examples\spring-timetable.ics"
     if ($LASTEXITCODE) { throw 'Calendar checks failed.' }
     $compression = Join-Path (Split-Path $compiler) 'System.IO.Compression.dll'
     & $compiler /nologo /langversion:5 /codepage:65001 "/out:$exe" "/r:$compression" "$root\UiLang.cs" "$root\CalendarZones.cs" "$root\CalendarEngine.cs" "$root\ScheduleTransfer.cs" "$root\CalendarZip.cs" "$PSScriptRoot\ZipChecks.cs"

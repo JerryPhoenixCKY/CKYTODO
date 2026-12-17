@@ -13,10 +13,12 @@ namespace Dayfold
         readonly ScrollViewer nameScroll, impactScroll;
         readonly Action<bool> finish;
 
-        internal DeleteConfirmation(string action, string itemName, string impact, Action<bool> finish)
+        internal DeleteConfirmation(string action, string itemName, string impact, Action<bool> finish, bool discard)
         {
             this.finish = finish;
-            Background = DialogTheme.Paint("#64342942");
+            string kind = discard ? "Discard" : "Delete";
+            string question = discard ? UiLang.Pick("放弃更改？", "Discard changes?") : action + UiLang.Pick("？", "?");
+            Background = DialogTheme.Paint("#64" + Brand.Ink.Substring(1));
             KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(this, KeyboardNavigationMode.Cycle);
 
@@ -26,9 +28,9 @@ namespace Dayfold
                 Background = DialogTheme.Ink, Margin = new Thickness(5,5,0,0), IsHitTestVisible = false
             };
             panel.Children.Add(shadow);
-            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Ink,
+            var surface = new Border { Background = DialogTheme.Canvas, BorderBrush = DialogTheme.Ink,
                 BorderThickness = new Thickness(2), Margin = new Thickness(0,0,5,5) };
-            AutomationProperties.SetAutomationId(surface, "EditorDeletePrompt");
+            AutomationProperties.SetAutomationId(surface, "Editor" + kind + "Prompt");
             panel.Children.Add(surface);
             var layout = new Grid();
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -40,13 +42,14 @@ namespace Dayfold
             var icon = new Border { Width = 36, Height = 36, Background = DialogTheme.Selected,
                 BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 11, 0),
-                Child = new TextBlock { Text = "\uE74D", FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                Child = new TextBlock { Text = discard ? "\uE7A7" : "\uE74D", FontFamily = new FontFamily("Segoe MDL2 Assets"),
                     FontSize = 17, Foreground = DialogTheme.Link, VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Center } };
             DockPanel.SetDock(icon, Dock.Left);
             heading.Children.Add(icon);
-            heading.Children.Add(new TextBlock { Text = action + UiLang.Pick("？", "?"), TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink,
-                FontSize = 21, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+            var questionText = new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink,
+                FontSize = 21, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            heading.Children.Add(questionText);
             layout.Children.Add(heading);
 
             var body = new DockPanel { Margin = new Thickness(19, 0, 19, 14) };
@@ -55,16 +58,16 @@ namespace Dayfold
             // Both strings can contain long user-entered names.
             var message = new TextBlock { Text = impact, Foreground = DialogTheme.Muted,
                 FontSize = 13, TextWrapping = TextWrapping.Wrap };
-            AutomationProperties.SetAutomationId(message, "DeleteImpact");
-            impactScroll = TextViewport(message, UiLang.Pick("删除影响", "What will be deleted"), 3);
+            AutomationProperties.SetAutomationId(message, kind + "Impact");
+            impactScroll = TextViewport(message, discard ? question : UiLang.Pick("删除影响", "What will be deleted"), 3);
             impactScroll.MaxHeight = 82;
             impactScroll.Margin = new Thickness(0, 8, 0, 0);
             DockPanel.SetDock(impactScroll, Dock.Bottom); body.Children.Add(impactScroll);
 
             var name = new TextBlock { Text = itemName, TextWrapping = TextWrapping.Wrap, FontSize = 15,
                 Foreground = DialogTheme.Ink, FontWeight = FontWeights.SemiBold };
-            AutomationProperties.SetAutomationId(name, "DeleteItemName");
-            nameScroll = TextViewport(name, UiLang.Pick("待删除的名称", "Item to delete"), 2);
+            AutomationProperties.SetAutomationId(name, kind + "ItemName");
+            nameScroll = TextViewport(name, discard ? UiLang.Pick("草稿", "Draft") : UiLang.Pick("待删除的名称", "Item to delete"), 2);
             nameScroll.MaxHeight = 72; nameScroll.Margin = new Thickness(0, 5, 7, 5);
             var nameRow = new DockPanel();
             var stripe = new Border { Width = 3, Background = DialogTheme.Purple, CornerRadius = new CornerRadius(2),
@@ -75,16 +78,16 @@ namespace Dayfold
 
             var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(12, 9, 16, 10) };
-            cancel = DialogTheme.Button(UiLang.Pick("取消", "Cancel"), Brushes.White, DialogTheme.Ink);
+            cancel = DialogTheme.Button(discard ? UiLang.Pick("继续编辑", "Keep editing") : UiLang.Pick("取消", "Cancel"), Brushes.White, DialogTheme.Ink);
             cancel.MinWidth = 68; cancel.MinHeight = 34;
             cancel.Margin = new Thickness(0, 0, 7, 0);
             confirm = DialogTheme.Button(action, DialogTheme.Error, Brushes.White);
             confirm.MinHeight = 34; confirm.BorderBrush = DialogTheme.Error;
             KeyboardNavigation.SetTabIndex(cancel, 0);
             KeyboardNavigation.SetTabIndex(confirm, 1);
-            AutomationProperties.SetAutomationId(cancel, "DeleteCancel");
-            AutomationProperties.SetAutomationId(confirm, "DeleteConfirm");
-            AutomationProperties.SetHelpText(cancel, action + UiLang.Pick("？ ", "? ") + itemName + UiLang.Pick("。", ". ") + impact);
+            AutomationProperties.SetAutomationId(cancel, kind + "Cancel");
+            AutomationProperties.SetAutomationId(confirm, kind + "Confirm");
+            AutomationProperties.SetHelpText(cancel, question + " " + itemName + UiLang.Pick("。", ". ") + impact);
             AutomationProperties.SetHelpText(confirm, itemName + UiLang.Pick("。", ". ") + impact);
             cancel.Click += delegate { finish(false); };
             confirm.Click += delegate { finish(true); };
@@ -95,9 +98,12 @@ namespace Dayfold
 
             SizeChanged += delegate {
                 bool compact = ActualHeight < 255;
+                bool tight = compact && ActualWidth < 300;
                 panel.Margin = new Thickness(compact ? 7 : 12);
+                questionText.FontSize = tight ? 16 : 21;
                 heading.Margin = compact ? new Thickness(15, 9, 15, 7) : new Thickness(19, 17, 19, 12);
-                icon.Width = icon.Height = compact ? 30 : 36;
+                icon.Width = icon.Height = tight ? 25 : compact ? 30 : 36;
+                nameScroll.Margin = tight ? new Thickness(0, 2, 5, 2) : new Thickness(0, 5, 7, 5);
                 body.Margin = compact ? new Thickness(15, 0, 15, 7) : new Thickness(19, 0, 19, 14);
                 actions.Margin = compact ? new Thickness(10, 6, 12, 7) : new Thickness(12, 9, 16, 10);
                 impactScroll.MaxHeight = compact ? Math.Max(22, (ActualHeight - 120) / 2) : 82;
@@ -115,6 +121,7 @@ namespace Dayfold
         }
 
         internal void FocusCancel() { cancel.Focus(); }
+        internal void Cancel() { finish(false); }
 
         internal void HandleKey(KeyEventArgs e)
         {

@@ -66,8 +66,10 @@ namespace Dayfold.Tests
                     Run("RefreshView");
                     Run("SetVisible", true);
                     Check(FindWidget() != null, "recreates the widget after native destruction");
+                    VerifyNarrowPriority(planner);
                     VerifyDragRefresh(planner);
                     VerifyRowSelection(planner);
+                    VerifyWidgetReorder(planner);
                     VerifyWidgetOptions(planner);
                     VerifyManualSize(planner);
 
@@ -124,6 +126,57 @@ namespace Dayfold.Tests
             }
         }
 
+        static void VerifyNarrowPriority(Planner planner)
+        {
+            var original = planner.State.Copy();
+            const string title = "Prepare technical meeting";
+            try
+            {
+                planner.State.Tasks.Add(new TodoItem { Title = title, Priority = 1,
+                    Due = new DateTime(DateTime.Today.Year - 1, 12, 16, 12, 34, 0) });
+                planner.State.Tasks.Add(new TodoItem { Title = "Update report", Priority = 2, Due = DateTime.Today });
+                planner.UpdateOptions(o => { o.Language = "en"; o.WidgetWidthDip = 220; o.WidgetHeightDip = 160; o.WidgetFontScalePercent = 150; });
+                Run("RefreshView");
+                var root = (FrameworkElement)FindWidget().RootVisual;
+                root.UpdateLayout();
+                var scroll = Visuals(root).OfType<ScrollViewer>().Single();
+                var pane = Visuals(scroll).OfType<ScrollContentPresenter>().Single();
+                var labels = Visuals(pane).OfType<TextBlock>().ToList();
+                var task = labels.Single(t => t.Text == title);
+                var due = labels.Single(t => t.Text.Contains("12:34"));
+                var edit = Visuals(pane).OfType<Button>().Single(b => AutomationProperties.GetName(b) == title);
+                var check = Visuals(pane).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Complete task " + title);
+                var visible = ScreenBounds(pane);
+                Check(visible.Contains(ScreenBounds(task)) && task.ActualWidth >= 50 && visible.Contains(ScreenBounds(check)),
+                    "the first title and checkbox remain visible at minimum size and maximum zoom");
+                Check(Visuals(scroll).OfType<ScrollBar>().Any(b => b.IsVisible && b.ActualWidth <= 9),
+                    "the narrow widget reserves only a slim scroll gutter");
+                Check(labels.Any(t => t.Text == "!") && labels.Any(t => t.Text == "!!") &&
+                    AutomationProperties.GetHelpText(edit).Contains("Important"), "compact priority markers have a full description");
+                Check(due.ActualHeight > due.FontSize * 2 && ScreenBounds(due).Right <= visible.Right + 1,
+                    "overdue time on a prior-year deadline wraps instead of clipping");
+                edit.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.MouseWheelEvent });
+                root.UpdateLayout();
+                Check(scroll.VerticalOffset > 0, "wheel still scrolls over a widget title");
+                planner.UpdateOptions(o => { o.WidgetWidthDip = 400; o.WidgetHeightDip = 350; });
+                Run("RefreshView");
+                root.UpdateLayout();
+                Check(labels.Any(t => t.Text == "Important") && labels.Any(t => t.Text == "Urgent") &&
+                    task.ActualWidth > 100, "resizing restores full badges and title space in place");
+            }
+            finally
+            {
+                planner.State.Tasks = original.Tasks;
+                planner.UpdateOptions(o => {
+                    o.Language = original.Options.Language;
+                    o.WidgetWidthDip = original.Options.WidgetWidthDip;
+                    o.WidgetHeightDip = original.Options.WidgetHeightDip;
+                    o.WidgetFontScalePercent = original.Options.WidgetFontScalePercent;
+                });
+                Run("RefreshView");
+            }
+        }
+
         static void VerifyRowSelection(Planner planner)
         {
             var state = planner.State;
@@ -165,6 +218,8 @@ namespace Dayfold.Tests
                 Check(DateTime.Today.DayOfWeek == DayOfWeek.Sunday ? sundayLayout < mondayLayout : sundayLayout > mondayLayout,
                     "today's highlighted cell moves when the first weekday changes without any agenda changes");
                 Check(selected().SequenceEqual(new[] { task.Title }), "changing the mini calendar preserves the selected task");
+                VerifyWidgetAppearance(planner, task, list);
+                Check(selected().SequenceEqual(new[] { task.Title }), "restoring widget appearance preserves selection");
                 task.Done = true;
                 Run("RefreshView");
                 task.Done = false;
@@ -179,6 +234,263 @@ namespace Dayfold.Tests
                 state.Tasks.Remove(task);
                 Run("RefreshView");
             }
+        }
+
+        static void VerifyWidgetReorder(Planner planner)
+        {
+            var original = planner.State.Copy();
+            var editing = typeof(Planner).GetField("editing", BindingFlags.Instance | BindingFlags.NonPublic);
+            // A stray edit would select a row, but must never open a real modal editor.
+            editing.SetValue(planner, true);
+            int publications = 0;
+            Action publish = delegate { publications++; Run("RefreshView"); };
+            planner.Changed += publish;
+            try
+            {
+                var state = planner.State;
+                var day = DateTime.Today;
+                state.Options = new AppOptions { WidgetRows = 3, WidgetFontScalePercent = 115 };
+                var list = state.Lists.Single(l => l.Id == "study");
+                list.Due = day.AddDays(1);
+                state.Tasks.Add(new TodoItem { Id = "a", ListId = list.Id, Title = "首项", Due = day, Priority = 1 });
+                state.Tasks.Add(new TodoItem { Id = list.Id, ListId = list.Id, Title = "末项", Due = day.AddDays(2), Priority = 1 });
+                state.Tasks.Add(new TodoItem { Id = "hidden", ListId = list.Id, Title = "未显示", Due = day.AddDays(3) });
+                Run("RefreshView");
+                Func<Border[]> rows = () => {
+                    var root = (FrameworkElement)FindWidget().RootVisual;
+                    root.UpdateLayout();
+                    return Visuals(root).OfType<Border>().Where(b => AutomationProperties.GetAutomationId(b) == "WidgetAgendaRow").ToArray();
+                };
+                Func<string[]> titles = () => rows().Select(b => AutomationProperties.GetName(b)).ToArray();
+                Func<string, Button> button = name => Visuals(FindWidget().RootVisual).OfType<Button>().Single(b => AutomationProperties.GetName(b) == name);
+                Func<int> indicators = () => Visuals(FindWidget().RootVisual).OfType<Border>().Count(b =>
+                    AutomationProperties.GetAutomationId(b) == "WidgetDropLine" && b.IsVisible);
+                string[] automatic = { "首项", list.Title, "末项" };
+                string[] manual = { "末项", "首项", list.Title };
+                Check(titles().SequenceEqual(automatic), "initial widget order includes list deadlines");
+                WidgetPointer(button("首项"), null, false);
+                Check(AutomationProperties.GetItemStatus(button("首项")) == "已选", "short press still opens the task");
+
+                var source = button("末项");
+                var face = rows().Last();
+                var background = face.Background;
+                var outline = face.BorderBrush;
+                WidgetPointer(source, source, false);
+                Check(publications == 0 && !source.IsPressed && AutomationProperties.GetItemStatus(source) == "",
+                    "holding in place never edits or writes");
+                WidgetPointer(source, button("首项"), false, delegate {
+                    Check(indicators() == 1 && publications == 0 && face.Background != background,
+                        "drag highlights the row and previews one insertion line without saving");
+                    Mouse.Capture(null);
+                });
+                Check(indicators() == 0 && publications == 0 && titles().SequenceEqual(automatic) &&
+                    face.Background == background && face.BorderBrush == outline && ToolTipService.GetIsEnabled(source) &&
+                    !source.IsPressed, "lost capture cancels and restores row visuals");
+                WidgetPointer(source, button("首项"), false);
+                var saved = planner.Storage.Load();
+                Check(publications == 1 && titles().SequenceEqual(manual) && indicators() == 0 &&
+                    saved.Options.WidgetOrder.SequenceEqual(new[] { "task:study", "task:a", "list:study" }),
+                    "one save for upward drop, independent task and list identities");
+                Check(saved.Tasks.Select(t => t.Id).SequenceEqual(new[] { "a", "study", "hidden" }) && saved.Tasks.All(t => !t.Done) &&
+                    AutomationProperties.GetItemStatus(button("首项")) == "已选", "drag does not edit, sort the main list or complete tasks");
+                Run("SetVisible", false); Run("SetVisible", true);
+                Check(titles().SequenceEqual(manual), "recreating the widget preserves manual order");
+                WidgetPointer(button("末项"), button(list.Title), true, delegate {
+                    Check(indicators() == 1, "downward drop has a visible target");
+                    Check(planner.UpdateOptions(o => o.WidgetImportantOnly = true) && titles().SequenceEqual(manual),
+                        "external filter changes defer redraw during drag");
+                });
+                Check(publications == 2 && titles().SequenceEqual(new[] { "末项", "首项" }) && indicators() == 0 &&
+                    planner.Storage.Load().Options.WidgetOrder.SequenceEqual(saved.Options.WidgetOrder),
+                    "a stale drop on a filtered-out row preserves the order and saves only the filter");
+                planner.UpdateOptions(o => o.WidgetImportantOnly = false);
+                Check(titles().SequenceEqual(manual), "clearing filter restores list position");
+                int prior = publications;
+                WidgetPointer(button("末项"), button(list.Title), true);
+                Check(publications == prior + 1 && titles().SequenceEqual(automatic), "drag down below list deadline");
+                WidgetPointer(button("完成任务 首项"), null, false);
+                Check(planner.Storage.Load().Tasks.Single(t => t.Id == "a").Done && titles().Contains("未显示"),
+                    "checkbox completes exactly the chosen task and admits the next row");
+                for (int i = 0; i < 6; i++) planner.State.Tasks.Add(new TodoItem {
+                    Id = "edge" + i, ListId = list.Id, Title = "滚动 " + i, Due = day.AddDays(4 + i) });
+                planner.UpdateOptions(o => { o.WidgetRows = 10; o.WidgetHeightDip = 290; });
+                prior = publications;
+                var first = button(titles()[0]);
+                WidgetPointer(first, first, false, delegate {
+                    var viewer = (ScrollViewer)Mouse.Captured;
+                    var track = WidgetType.GetMethod("TrackRowDrag", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Action<double> tick = y => {
+                        track.Invoke(widget, new object[] { new Point(viewer.ViewportWidth / 2, y), true });
+                        viewer.UpdateLayout();
+                    };
+                    Check(viewer.ScrollableHeight > 0 && viewer.VerticalOffset == 0, "short agenda starts at the top");
+                    tick(viewer.ViewportHeight - 2);
+                    Check(viewer.VerticalOffset > 0, "holding near the bottom scrolls down");
+                    tick(2);
+                    Check(viewer.VerticalOffset == 0, "holding near the top scrolls back");
+                    Mouse.Capture(null);
+                });
+                Check(publications == prior && indicators() == 0, "cancel after scrolling does not commit");
+                var pane = Visuals(FindWidget().RootVisual).OfType<ScrollViewer>().Single();
+                var center = new Point(first.ActualWidth * .4, first.ActualHeight / 2);
+                pane.ScrollToVerticalOffset(first.TranslatePoint(center, pane).Y - 7);
+                pane.UpdateLayout();
+                WidgetPointer(first, first, false, delegate {
+                    double before = pane.VerticalOffset;
+                    var point = first.TranslatePoint(center, pane);
+                    Check(before > 0 && point.Y > 0 && point.Y < 10, "hold is near the top edge");
+                    WidgetType.GetMethod("TrackRowDrag", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(widget, new object[] { point, true });
+                    pane.UpdateLayout();
+                    Check(pane.VerticalOffset == before, "stationary hold does not start auto-scroll");
+                });
+                Check(publications == prior, "stationary hold near the edge does not save");
+                Console.WriteLine("PASS  Widget title press, hold, cancel, two-way drops, saved order, stale filters, checkbox and scrolling");
+            }
+            finally
+            {
+                planner.Changed -= publish;
+                editing.SetValue(planner, false);
+                planner.State.Tasks = original.Tasks;
+                planner.State.Lists = original.Lists;
+                planner.State.Options = original.Options;
+                Run("RefreshView");
+            }
+        }
+
+        // Send native mouse messages to this process's isolated widget only. The
+        // key state is thread-local and the physical pointer is never moved.
+        static void WidgetPointer(Button from, Button target, bool after, Action preview = null)
+        {
+            var source = FindWidget();
+            IntPtr hwnd = source.Handle;
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            Check(pid == Process.GetCurrentProcess().Id, "pointer test owns the widget");
+            var bounds = NativeBounds();
+            Func<Button, double, Point> at = (b, y) => b.PointToScreen(new Point(b.ActualWidth * .4, b.ActualHeight * y));
+            var origin = at(from, .5);
+            var end = target == null || target == from ? origin : at(target, after ? .75 : .25);
+            var previous = new byte[256];
+            Check(GetKeyboardState(previous), "read test input state");
+            var keys = (byte[])previous.Clone();
+            Action<int, Point, bool> send = (message, point, held) => {
+                keys[1] = (byte)(held ? 128 : 0);
+                Check(SetKeyboardState(keys), "set test button state");
+                int pos = ((int)Math.Round(point.X - bounds.Left) & 65535) | ((int)Math.Round(point.Y - bounds.Top) << 16);
+                SendMessage(hwnd, message, (IntPtr)(held ? 1 : 0), (IntPtr)pos);
+            };
+            try
+            {
+                SetCapture(hwnd);
+                send(0x200, origin, false);
+                if (!from.IsMouseOver)
+                {
+                    // A window above Explorer can suppress hover on a covered desktop widget.
+                    var root = (UIElement)source.RootVisual;
+                    var hit = root.InputHitTest(Mouse.GetPosition(root)) as DependencyObject;
+                    Check(hit == from || (hit != null && from.IsAncestorOf(hit)), "native point hits requested widget button");
+                    Check(from.CaptureMouse(), "initial capture on test button");
+                }
+                Check(from.IsMouseOver, "pointer hits the requested widget button");
+                send(0x201, origin, true);
+                var timer = (System.Windows.Threading.DispatcherTimer)WidgetType.GetField("rowTimer",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(widget);
+                if (target != null)
+                {
+                    Check(from.IsMouseCaptured, "title captures the initial press");
+                    Check(timer.IsEnabled && timer.Interval == TimeSpan.FromMilliseconds(350), "title starts the hold timer");
+                    // Trigger the same callback as the long-press timer deterministically.
+                    WidgetType.GetMethod("ActivateRowDrag", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(widget, null);
+                    Check(Mouse.Captured is ScrollViewer, "hold transfers mouse capture to the agenda");
+                    send(0x200, end, true);
+                    ((FrameworkElement)source.RootVisual).UpdateLayout();
+                    if (preview != null) preview();
+                }
+                send(0x202, end, false);
+                Check(!timer.IsEnabled, "release stops the hold timer");
+            }
+            finally
+            {
+                SetKeyboardState(previous);
+                ReleaseCapture();
+            }
+        }
+
+        static void VerifyWidgetAppearance(Planner planner, TodoItem task, TodoList list)
+        {
+            var source = FindWidget();
+            var saved = planner.State.Options;
+            var options = planner.State.Options = saved.Copy();
+            Action refresh = delegate {
+                Run("RefreshView");
+                ((FrameworkElement)source.RootVisual).UpdateLayout();
+            };
+            Func<Border> row = () => Visuals(source.RootVisual).OfType<Border>().Single(b =>
+                AutomationProperties.GetAutomationId(b) == "WidgetAgendaRow" &&
+                AutomationProperties.GetItemStatus(b) == "已选" && AutomationProperties.GetName(b) == task.Title);
+            Func<string, bool> shows = text => Visuals(row()).OfType<TextBlock>().Any(t => t.Text == text);
+            Func<bool> dot = () => Visuals(row()).OfType<Border>().Any(b => b.Width == 8 && b.Height == 8 && b.BorderThickness.Left > 0 &&
+                b.Background is SolidColorBrush && ((SolidColorBrush)b.Background).Color == (Color)ColorConverter.ConvertFromString(list.Color));
+            Func<Button> today = () => Visuals(source.RootVisual).OfType<Button>().Single(b =>
+                AutomationProperties.GetAutomationId(b) == "WidgetOpenToday");
+            try
+            {
+                Check(shows(list.Title) && dot() && shows("重要"), "default widget row shows the list color, name and priority");
+                double usual = row().ActualHeight;
+                options.WidgetCompact = true;
+                refresh();
+                Check(row().ActualHeight < usual && shows(task.Title) && shows("今天 全天"), "compact rows save space without losing dates");
+                options.WidgetCategories = false;
+                refresh();
+                Check(!shows(list.Title) && !dot() && shows("重要"), "category visibility controls both the dot and list name");
+                options.WidgetPriority = false;
+                refresh();
+                Check(!shows("重要") && shows("今天 全天"), "priority badges hide independently of due dates");
+
+                var accents = new HashSet<string>();
+                var headers = new HashSet<string>();
+                foreach (string theme in new[] { "lilac", "rose", "apricot", "mint" })
+                {
+                    options.Appearance = theme;
+                    refresh();
+                    var add = Visuals(source.RootVisual).OfType<Button>().Single(b => Equals(b.Content, "+"));
+                    var plot = Visuals(source.RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
+                    var cell = plot.Children.OfType<Border>().ElementAt(DateTime.Today.Day - 1);
+                    string primary = add.Background.ToString();
+                    Check(accents.Add(primary) && headers.Add(((Grid)add.Parent).Background.ToString()) &&
+                        row().BorderBrush.ToString() == primary && cell.Background.ToString() == primary &&
+                        ((Border)cell.Child).Background.ToString() == "#FFB7E875", "palette changes today and selection while preserving deadline green");
+                }
+                double oldWidth = today().ActualWidth;
+                options.WidgetCalendar = false;
+                refresh();
+                Check(today().ActualWidth > oldWidth && !Visuals(source.RootVisual).OfType<Button>().Any(b =>
+                    AutomationProperties.GetAutomationId(b).StartsWith("WidgetCalendarDay-")),
+                    "hiding the month removes all its hit targets and widens the today button");
+                double baseline = ScreenWidth(Grip());
+                options.WidgetFontScalePercent = 130;
+                refresh();
+                var edit = Visuals(row()).OfType<Button>().Single(b => AutomationProperties.GetName(b) == task.Title);
+                var tip = (TextBlock)((ToolTip)edit.ToolTip).Content;
+                Check(Math.Abs(ScreenWidth(Grip()) - baseline * 1.3) <= 3 && Math.Abs(tip.FontSize - 16.9) < 0.01 &&
+                    tip.Text.Contains(list.Title), "independent widget zoom includes the detailed tooltip");
+                var customized = source.RootVisual;
+                options.FontScalePercent = 85;
+                refresh();
+                Check(ReferenceEquals(customized, source.RootVisual) && Math.Abs(ScreenWidth(Grip()) - baseline * 1.3) <= 3,
+                    "app zoom leaves independent widget scale unchanged");
+                options.WidgetFontScalePercent = 0;
+                refresh();
+                Check(Math.Abs(ScreenWidth(Grip()) - baseline * 0.85) <= 3, "follow app restores the current font scale");
+            }
+            finally
+            {
+                planner.State.Options = saved;
+                refresh();
+            }
+            Check(shows(list.Title) && dot() && shows("重要"), "restoring the defaults restores hidden details");
+            VerifyMonthTargets(DayOfWeek.Sunday, list.Due.Value);
         }
 
         static double TodayPixelX()
@@ -439,6 +751,20 @@ namespace Dayfold.Tests
                 var options = state.Options = new AppOptions();
                 Check(options.WidgetRows == 4 && options.WidgetScope == "all" && !options.WidgetImportantOnly &&
                     options.WidgetListDeadlines, "backward-compatible widget defaults");
+                Run("SetVisible", false);
+                options.WidgetCalendar = false;
+                options.WidgetFontScalePercent = 150;
+                options.WidgetWidthDip = AppOptions.MinWidgetWidth;
+                options.WidgetHeightDip = AppOptions.MinWidgetHeight;
+                Run("RefreshView");
+                Check(FindWidget() == null, "display changes keep a hidden widget hidden");
+                Run("SetVisible", true);
+                NativeBounds();
+                var date = Visuals(FindWidget().RootVisual).OfType<Button>().Single(b =>
+                    AutomationProperties.GetAutomationId(b) == "WidgetOpenTodayCompact");
+                Check(date.IsVisible && date.ActualWidth > 0 && ((Grid)date.Parent).ColumnDefinitions.Count == 1,
+                    "reopening at minimum size without the month leaves the date accessible");
+                options = state.Options = new AppOptions();
                 options.WidgetRows = 10;
                 state.Lists = new List<TodoList> {
                     new TodoList { Id = "inbox", Title = "收集箱", Color = "#A882FF" },
@@ -744,6 +1070,12 @@ namespace Dayfold.Tests
             for (int p = 0; p < pixels.Length; p += 4)
                 if (pixels[p] == 255 && pixels[p + 1] == 130 && pixels[p + 2] == 168 && pixels[p + 3] == 255) purple++;
             Check(purple > 40, "rasterized primary purple");
+            Check(((Border)root).Background.ToString() == "#FFFFFCF7" &&
+                Visuals(root).OfType<Border>().Any(b => b.Background != null && b.Background.ToString() == "#FFD4ADFF"),
+                "cream widget with a lilac date header");
+            var add = Visuals(root).OfType<Button>().Single(b => Equals(b.Content, "+"));
+            Check(add.Background.ToString() == "#FFA882FF" && add.Foreground.ToString() == "#FF281735",
+                "widget add action uses ink on brand purple");
             var title = Visuals(root).OfType<TextBlock>().First(t => t.Text == "CKYTODO");
             Check(RenderedFaces(title).All(f => f.FontUri.Scheme == "pack" &&
                 f.FamilyNames.Values.Any(n => n.StartsWith("Space Grotesk", StringComparison.OrdinalIgnoreCase))),
@@ -853,6 +1185,11 @@ namespace Dayfold.Tests
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr handle);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr handle);
         [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr handle);
+        [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
+        [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle, out uint process);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr handle, int option);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr handle, StringBuilder text, int capacity);

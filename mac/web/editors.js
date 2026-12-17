@@ -4,10 +4,12 @@
     const {t:tr, listName, plural}=window.CKLocale;
     const {esc,getState}=V, sheet=document.querySelector("#sheet");
     const deleteDialog=document.querySelector("#delete-confirm");
+    const promptPath=deleteDialog.querySelector(".delete-icon path"),trashPath=promptPath.getAttribute("d");
     const $=selector=>sheet.querySelector(selector);
     const reminders=()=>[[-1,tr("不提醒","None")],[0,tr("截止时","At due time")],[5,tr("提前 5 分钟","5 minutes before")],[10,tr("提前 10 分钟","10 minutes before")],[15,tr("提前 15 分钟","15 minutes before")],[30,tr("提前 30 分钟","30 minutes before")],[60,tr("提前 1 小时","1 hour before")],[1440,tr("提前 1 天","1 day before")]];
     const priorities=()=>V.labels().map((x,i)=>[i,x]);
     let save=null,erase=null,saving=false,mode="",tab=0,settingsFocus="",steps=[],stepPage=0;
+    let initialDraft=null,discarding=false,restoreFocus=null;
     const stepsPerPage=12;
     const options=(entries,current)=>entries.map(([value,name])=>`<option value="${esc(value)}"${String(value)===String(current)?" selected":""}>${esc(name)}</option>`).join("");
     const pair=(left,right)=>`<div class="pair">${left}${right}</div>`;
@@ -28,8 +30,31 @@
     }
     function closeSheet() {
         sheet.close();
-        mode="";save=erase=null;sheet.replaceChildren();
+        mode="";save=erase=initialDraft=null;sheet.replaceChildren();
         V.render();
+    }
+    // Snapshot on open and close only. Paging and expanding a picker are not edits.
+    function draftSnapshot() {
+        const fields=[...sheet.querySelectorAll(".sheet-body input[id],.sheet-body select[id],.sheet-body textarea[id]")]
+            .filter(el=>el.id!=="schedule-slot" && !el.closest("[hidden]"))
+            .map(el=>[el.id,el.value,el.validity.badInput]);
+        if(mode==="task"){
+            readSteps();
+            fields.push(steps.filter(s=>s.title.trim()).map(s=>[s.title.trim(),s.done]));
+            if($("#task-repeat").value==="weekly")
+                fields.push([...sheet.querySelectorAll('[data-weekday][aria-pressed="true"]')].map(b=>b.dataset.weekday));
+        }
+        return JSON.stringify(fields);
+    }
+    function requestClose() {
+        if(saving || deleteDialog.open)return;
+        if(mode==="settings" || draftSnapshot()===initialDraft){closeSheet();return;}
+        const title=$(mode==="task"?"#task-title":"#list-title");
+        const active=document.activeElement;
+        restoreFocus=sheet.contains(active) && !active.matches("[data-close]")?active:title;
+        showPrompt(true,title.value.trim()||$("#sheet-title").textContent,
+            tr("放弃更改？","Discard changes?"),tr("关闭后，未保存的内容会丢失。","Closing will lose your unsaved changes."),
+            tr("放弃更改","Discard"));
     }
     function dueFields(obj) {
         return pair(input("field-date",tr("截止日期","Due date"),obj.due?.slice(0,10)||"","date",'min="0001-01-01" max="9999-12-31"'),input("field-time",tr("截止时间","Due time"),M.timed(obj)?obj.due?.slice(11,16)||"":"","time",'step="60"'))+
@@ -112,6 +137,7 @@
         const readRule=window.CKTaskSchedule.attach(sheet,draft,state.options.sundayFirst);
         updateQuickDates();
         steps=draft.steps.map(s=>({...s}));stepPage=0;drawSteps();
+        initialDraft=draftSnapshot();
         let reminderTouched=!!existing;
         $("#task-reminder").addEventListener("change",()=>reminderTouched=true);
         $("#task-reminder").addEventListener("click",()=>reminderTouched=true);
@@ -139,20 +165,53 @@
         };
         erase=existing?{id,apply:()=>H.change(s=>{s.tasks=s.tasks.filter(t=>t.id!==id);})}:null;
     }
+    function listPalette(value) {
+        const colors=M.listColors.map(({hex,zh,en})=>{
+            const name=tr(zh,en);
+            return `<input type="radio" name="list-swatch" value="${hex}" style="--swatch:${hex}" aria-label="${name}" title="${name} · ${hex}">`;
+        }).join("");
+        return `<div class="list-palette" role="group" aria-labelledby="list-color-label">
+            <div class="palette-label">
+                <span id="list-color-label">${tr("清单颜色","List color")}</span>
+                <output id="color-name" for="list-color" aria-live="polite"></output>
+                <label>${tr("自定义","Custom")}<input type="color" id="list-color" value="${esc(V.color(value))}"></label>
+                <button type="button" id="revert-color" class="linkbtn" title="${tr("还原","Revert")} · ${esc(V.color(value))}">${tr("还原","Revert")}</button>
+            </div>
+            <div class="list-swatches">${colors}</div>
+        </div>`;
+    }
+    function attachListPalette() {
+        const picker=$("#list-color"), revert=$("#revert-color"), original=picker.value;
+        const buttons=sheet.querySelectorAll('[name="list-swatch"]');
+        function refresh(){
+            const hex=picker.value.toUpperCase();
+            const preset=M.listColors.find(c=>c.hex===hex);
+            revert.disabled=picker.value===original;
+            for(const radio of buttons)radio.checked=radio.value===hex;
+            $("#color-name").textContent=preset?tr(preset.zh,preset.en)+" · "+hex:hex;
+        }
+        for(const radio of buttons)radio.addEventListener("change",()=>{picker.value=radio.value;refresh();});
+        revert.addEventListener("click",()=>{picker.value=original;refresh();});
+        picker.addEventListener("input",refresh);
+        picker.addEventListener("change",refresh);
+        refresh();
+    }
     function list(id) {
         const state=getState(),existing=id?state.lists.find(l=>l.id===id):null;
         if(id&&!existing){V.toast(tr("这份清单已删除","This list has been deleted."));return;}
-        const draft=existing?clone(existing):{id:M.newId(),title:"",color:"#a882ff",due:null,hasDueTime:false};
+        const draft=existing?clone(existing):{id:M.newId(),title:"",color:M.defaultListColor(state.options.appearance),due:null,hasDueTime:false};
         mode="list";
         show(existing?tr("编辑清单","Edit List"):tr("新建清单","New List"),input("list-title",tr("清单名称","List name"),listName(draft),"text","required")+
-            input("list-color",tr("清单颜色","List color"),V.color(draft.color),"color")+dueFields(draft),
+            listPalette(draft.color)+dueFields(draft),
             buttons(!!existing&&id!=="inbox",existing?tr("保存清单","Save Changes"):tr("创建清单","Create List")),"#list-title");
+        attachListPalette();
         updateQuickDates();
+        initialDraft=draftSnapshot();
         save=()=> {
             const title=required("#list-title",tr("清单名称","List name"));
             // Saving a color or deadline must not rename a default list.
-            const color=$("#list-color").value;
-            const patch={title:title===listName(draft)?draft.title:title,color:color===draft.color.toLowerCase()?draft.color:color,...getDeadline(draft)};
+            const color=$("#list-color").value.toUpperCase();
+            const patch={title:title===listName(draft)?draft.title:title,color:color===draft.color.toUpperCase()?draft.color:color,...getDeadline(draft)};
             return H.change(s=>{
                 if(!existing){s.lists.push({...draft,...patch});return;}
                 const curr=s.lists.find(l=>l.id===id);if(!curr)throw new Error(tr("这份清单已删除。请复制需要保留的内容。","This list was deleted. Copy anything you want to keep."));
@@ -175,25 +234,37 @@
             const inbox=listName(s.lists.find(l=>l.id==="inbox")) || tr("收集箱","Inbox");
             impact=count?tr(`清单中的 ${count} 个任务会移入「${inbox}」。`,`${plural(count,"task")} will move to “${inbox}”.`):tr("这是一个空清单，删除后会从「我的清单」移除。","This empty list will be removed from My Lists.");
         }
+        restoreFocus=$("[data-delete]");
+        showPrompt(false,task?object.title:listName(object),remove+tr("？","?"),impact,remove);
+    }
+    function showPrompt(discard,name,heading,impact,action) {
+        discarding=discard;
+        promptPath.setAttribute("d",discard?"M4 11h10a6 6 0 0 1 0 12H9M9 6l-5 5 5 5":trashPath);
         const title=deleteDialog.querySelector("#delete-object");
-        title.textContent=task?object.title:listName(object);
-        deleteDialog.querySelector("#delete-heading").textContent=remove+tr("？","?");
+        title.textContent=name;
+        deleteDialog.querySelector("#delete-heading").textContent=heading;
         deleteDialog.querySelector("#delete-impact").textContent=impact;
-        deleteDialog.querySelector("[data-confirm-delete]").textContent=remove;
+        deleteDialog.querySelector("[data-cancel-delete]").textContent=discard?tr("继续编辑","Keep editing"):tr("取消","Cancel");
+        deleteDialog.querySelector("[data-confirm-delete]").textContent=action;
+        deleteDialog.querySelector("[data-dismiss-delete]").setAttribute("aria-label",tr("关闭确认框","Close confirmation"));
         deleteDialog.showModal();
         title.tabIndex=title.scrollHeight>title.clientHeight ? 0 : -1;
         deleteDialog.querySelector("[data-cancel-delete]").focus();
     }
-    function dismissDelete() {
+    function dismissPrompt() {
         deleteDialog.close();
-        $("[data-delete]")?.focus({preventScroll:true});
+        restoreFocus?.focus();
+        restoreFocus=null;
     }
-    deleteDialog.addEventListener("cancel",e=>{e.preventDefault();dismissDelete();});
+    deleteDialog.addEventListener("cancel",e=>{e.preventDefault();dismissPrompt();});
     deleteDialog.addEventListener("click",e=>{
         const button=e.target.closest("button");
         if(!button || !deleteDialog.open)return;
-        dismissDelete();
-        if(button.hasAttribute("data-confirm-delete"))commit(erase?.apply);
+        dismissPrompt();
+        if(button.hasAttribute("data-confirm-delete")){
+            if(discarding)closeSheet();
+            else commit(erase?.apply);
+        }
     });
     deleteDialog.addEventListener("keydown",e=>{
         if(e.key==="Enter" && (e.ctrlKey || e.metaKey || e.isComposing || e.keyCode===229)){
@@ -212,9 +283,15 @@
         } catch(e){ $(".form-error").textContent=e?.message||tr("保存失败，请重试。","Could not save. Please try again."); }
         finally{controls.forEach(b=>b.disabled=false);saving=false;}
     }
-    const tabs=()=>[tr("工作区","Workspace"),tr("任务与提醒","Tasks"),tr("桌面与启动","Desktop"),tr("数据与字体","Data & Font")];
+    const tabs=()=>[tr("工作区","Workspace"),tr("任务与提醒","Tasks"),tr("桌面与启动","Desktop"),tr("数据与字体","Data & Font"),tr("个性化","Personalize")];
     const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+    const fontScales=[85,100,115,130,150].map(v=>[v,v+"%"]);
     const labelOption=key=>({startView:tr("启动时打开","Start view"),taskSort:tr("默认任务排序","Default sort"),fontScalePercent:tr("字体大小","Text size"),compactRows:tr("紧凑任务行","Compact task rows"),sundayFirst:tr("每周第一天","Week starts on"),
+        calendarView:tr("日历视图","Calendar view"),showTodayProgress:tr("显示今日进度","Show today's progress"),showTaskAside:tr("显示右侧日历和即将截止事项","Show calendar and deadlines panel"),
+        upcomingRows:tr("即将截止最多显示","Upcoming deadlines"),sidebarCounts:tr("侧栏显示任务数量","Show sidebar counts"),showTaskList:tr("显示任务所属清单","Show list names on tasks"),
+        showTaskTags:tr("显示任务标签","Show task tags"),highlightWeekends:tr("月历突出显示周末","Highlight weekends in month view"),reduceMotion:tr("减少动态效果","Reduce motion"),
+        widgetFontScalePercent:tr("小组件字体大小","Widget text size"),widgetCalendar:tr("显示点阵日历","Show dot calendar"),widgetCategories:tr("显示清单名称","Show list names"),
+        widgetPriority:tr("显示重要程度","Show priority badges"),widgetCompact:tr("紧凑排列事项","Compact widget rows"),
         calendarCompleted:tr("在日历显示已完成任务","Completed tasks in Calendar"),calendarListDeadlines:tr("在日历显示清单截止日期","List deadlines in Calendar"),defaultListId:tr("默认清单","Default list"),defaultPriority:tr("默认重要程度","Default priority"),
         defaultDue:tr("默认截止日期","Default due date"),defaultReminder:tr("默认提醒","Default reminder"),remindersEnabled:tr("启用任务提醒","Task reminders"),allDayReminderHour:tr("全天任务提醒基准","All-day reminder time"),widgetVisible:tr("显示桌面小组件","Show desktop widget"),
         widgetWidthDip:tr("小组件宽度","Widget width"),widgetHeightDip:tr("小组件高度","Widget height"),widgetRows:tr("最多显示事项","Maximum items"),widgetScope:tr("显示日期范围","Date range"),widgetImportantOnly:tr("仅显示重要和紧急任务","Important and urgent only"),
@@ -225,9 +302,9 @@
         if(key==="login")return !!(H.environment?.login??H.environment?.loginEnabled);
         return state.options[key];
     }
-    function setting(key,choices) {
+    function setting(key,choices,disabled=false) {
         const current=val(key),name=labelOption(key),type=typeof current;
-        const control=choices?`<select data-pref="${key}" data-kind="${type}">${options(choices,current)}</select>`:
+        const control=choices?`<select data-pref="${key}" data-kind="${type}"${disabled?" disabled":""}>${options(choices,current)}</select>`:
             `<input type="checkbox" ${current?"checked":""} data-pref="${key}">`;
         return `<label class="setting-row"><span>${name}</span>${control}</label>`;
     }
@@ -245,11 +322,30 @@
           </div>
         </div>`;
     }
+    function personalize() {
+        const themes=[["lilac",tr("香芋紫","Lilac")],["rose",tr("樱花粉","Rose")],["apricot",tr("杏子橙","Apricot")],["mint",tr("薄荷绿","Mint")]];
+        const swatches=themes.map(([id,name])=>
+            `<button type="button" data-appearance="${id}" aria-pressed="${val("appearance")===id}"><span aria-hidden="true"></span>${name}</button>`
+        ).join("");
+        return `<div class="personalize">
+            <h3 id="theme-title">${tr("主题色","Accent color")}</h3>
+            <div class="swatches" role="group" aria-labelledby="theme-title">${swatches}</div>
+            ${setting("reduceMotion")}
+            <h3>${tr("任务与日历","Tasks & calendar")}</h3>
+            ${setting("showTodayProgress")}${setting("showTaskAside")}
+            ${setting("upcomingRows",[3,5,8,10].map(n=>[n,tr(n+" 项",plural(n,"item"))]),!val("showTaskAside"))}
+            ${setting("sidebarCounts")}${setting("showTaskList")}${setting("showTaskTags")}${setting("highlightWeekends")}
+            <h3>${tr("桌面小组件","Desktop widget")}</h3>
+            ${setting("widgetFontScalePercent",[[0,tr("跟随主应用","Match app")],...fontScales])}
+            ${setting("widgetCalendar")}${setting("widgetCategories")}${setting("widgetPriority")}${setting("widgetCompact")}
+            <button type="button" data-reset-personalization>${tr("仅重置本页设置","Reset only this page")}</button>
+        </div>`;
+    }
     function settingsBody() {
         const state=getState();
         switch(tab){
-        case 0: return languageSetting()+setting("fontScalePercent",[85,100,115,130,150].map(v=>[v,v+"%"]))+setting("startView",Object.entries(V.titles()))+
-            setting("taskSort",Object.entries(V.sortNames()))+setting("compactRows")+setting("sundayFirst",[[false,tr("星期一","Monday")],[true,tr("星期日","Sunday")]])+setting("calendarCompleted")+setting("calendarListDeadlines");
+        case 0: return languageSetting()+setting("fontScalePercent",fontScales)+setting("startView",Object.entries(V.titles()))+
+            setting("taskSort",Object.entries(V.sortNames()))+setting("compactRows")+setting("calendarView",V.calendarModes())+setting("sundayFirst",[[false,tr("星期一","Monday")],[true,tr("星期日","Sunday")]])+setting("calendarCompleted")+setting("calendarListDeadlines");
         case 1: return setting("defaultListId",state.lists.map(l=>[l.id,listName(l)]))+setting("defaultPriority",priorities())+
             setting("defaultDue",[["none",tr("不设日期","No due date")],["today",tr("今天","Today")],["tomorrow",tr("明天","Tomorrow")],["week",tr("7 天后","In 7 days")]])+setting("defaultReminder",reminders())+
             setting("remindersEnabled")+setting("allDayReminderHour",nums(0,23).map(v=>[v,String(v).padStart(2,"0")+":00"]))+
@@ -257,7 +353,10 @@
         case 2: return setting("widgetVisible")+setting("widgetWidthDip",sizeOptions("widgetWidthDip",[220,260,320,360,420,520,680,840,1200,1600]))+
             setting("widgetHeightDip",sizeOptions("widgetHeightDip",[160,220,300,360,420,520,680,900,1100,1400]))+
             `<div class="native-actions"><button type="button" data-reset-size>${tr("恢复自动大小","Reset to auto size")}</button></div>`+setting("widgetRows",nums(1,10).map(v=>[v,tr(v+" 项",plural(v,"item"))]))+
-            setting("widgetScope",[["all",tr("全部日期","All dates")],["today",tr("仅今天","Today")],["week",tr("接下来 7 天","Next 7 days")]])+setting("widgetImportantOnly")+setting("widgetListDeadlines")+setting("login");
+            setting("widgetScope",[["all",tr("全部日期","All dates")],["today",tr("仅今天","Today")],["week",tr("接下来 7 天","Next 7 days")]])+setting("widgetImportantOnly")+setting("widgetListDeadlines")+
+            `<p class="setting-note">${tr("在小组件中长按事项，上下拖动即可排序。","Hold an item in the widget and drag it up or down to reorder.")}</p>`+
+            `<div class="native-actions"><button type="button" data-reset-widget-order ${state.options.widgetOrder.length?"":"disabled"}>${tr("恢复按截止时间排序","Reset to due date order")}</button></div>`+setting("login");
+        case 4: return personalize();
         default:return `<h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events.")}</p><div class="native-actions">`+
             nativeButton("exportBackup",tr("导出备份","Export Backup"))+nativeButton("exportOffline",tr("导出离线副本","Export Offline Copy"))+nativeButton("importBackup",tr("恢复备份","Restore Backup"))+nativeButton("openData",tr("打开数据目录","Open Data Folder"))+
             `</div><h3>${tr("本机字体","Local fonts")}</h3><p class="setting-note">${tr("英文使用内置的 Space Grotesk 和 Space Mono。中文优先使用乐米像素体。","English uses the bundled Space Grotesk and Space Mono fonts. Chinese uses Lemi Pixel if available.")}</p>
@@ -275,6 +374,9 @@
         $(".sheet-body").innerHTML=settingsBody();
         $(".sheet-body").scrollTop=scroll;
         if(settingsFocus==="language")$("[data-language][aria-pressed=true]")?.focus({preventScroll:true});
+        else if(settingsFocus==="appearance")$(".swatches [aria-pressed=true]")?.focus({preventScroll:true});
+        else if(settingsFocus==="reset")$("[data-reset-personalization]")?.focus({preventScroll:true});
+        else if(settingsFocus==="tab")$(".settings-tabs .selected")?.focus({preventScroll:true});
         else if(settingsFocus)sheet.querySelector(`[data-pref="${settingsFocus}"]`)?.focus({preventScroll:true});
     }
     function settings() {
@@ -301,7 +403,7 @@
             settingsFocus="language";
             runSetting(()=>H.change(s=>{s.options.language=language;}));
         }
-        else if(el.hasAttribute("data-close"))closeSheet();
+        else if(el.hasAttribute("data-close"))requestClose();
         else if(el.hasAttribute("data-save"))commit(save);
         else if(el.hasAttribute("data-day")){
             const date=new Date();
@@ -320,9 +422,20 @@
             if(!steps.length)$("[data-step]").focus();
         }
         else if(el.hasAttribute("data-delete"))askDelete();
-        else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);settingsFocus="";drawSettings();$(".sheet-body").scrollTop=0;}
+        else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);settingsFocus="tab";drawSettings();$(".sheet-body").scrollTop=0;}
+        else if(el.dataset.appearance){
+            const appearance=el.dataset.appearance;
+            if(appearance===val("appearance"))return;
+            settingsFocus="appearance";
+            runSetting(()=>H.change(s=>{s.options.appearance=appearance;}));
+        }
+        else if(el.hasAttribute("data-reset-personalization")){
+            settingsFocus="reset";
+            runSetting(()=>H.change(s=>{Object.assign(s.options,M.personalizationDefaults);}));
+        }
         else if(el.hasAttribute("data-native"))runSetting(()=>H.command(el.dataset.native));
         else if(el.hasAttribute("data-reset-size"))runSetting(()=>H.change(s=>{s.options.widgetHeightDip=s.options.widgetWidthDip=0;}));
+        else if(el.hasAttribute("data-reset-widget-order"))runSetting(()=>H.change(s=>{s.options.widgetOrder=[];}));
     });
     sheet.addEventListener("keydown",e=>{
         if(e.key!=="Enter"||e.isComposing||e.keyCode===229)return;
@@ -332,8 +445,8 @@
             readSteps();if(index+1<steps.length)drawSteps(index+1);else if(steps[index].title.trim())appendStep();
         }
     });
-    sheet.addEventListener("cancel",e=>{if(saving)e.preventDefault();});
-    sheet.addEventListener("close",()=>{if(sheet.open)return;mode="";save=erase=null;sheet.replaceChildren();});
+    sheet.addEventListener("cancel",e=>{e.preventDefault();requestClose();});
+    sheet.addEventListener("close",()=>{if(sheet.open)return;mode="";save=erase=initialDraft=null;sheet.replaceChildren();});
     window.addEventListener("cky-environment",drawSettings);
     function syncSettings(){if(sheet.open&&mode==="settings")drawSettings();}
     window.CKEditors={task,taskFromEvent,list,settings,syncSettings};

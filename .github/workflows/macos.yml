@@ -2,9 +2,9 @@ name: macOS build and verification
 on:
   push:
     branches: [main, macos-desktop]
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/CKYTODO.png', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,14 +22,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify typefaces and notices
+        run: node tests/fonts/check.cjs
       - name: Exercise concurrent edits and backup recovery
         run: node mac/tests/bridge-check.cjs
       - name: Check recurring timetables and time zones
-        run: node tests/calendar/check.cjs
+        run: |
+          node tests/calendar/check.cjs
+          TZ=Pacific/Kiritimati node tests/calendar/check.cjs
       - name: Verify native architecture and build both slices
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           bash mac/build.sh
+          node tests/fonts/check.cjs release/mac/CKYTODO.app/Contents/Resources
       - name: Exercise the bundled app and widget in WebKit
         run: python3 mac/tests/native-smoke.py
       - name: Import the Windows fixture in WebKit and export it for Windows
@@ -51,19 +59,23 @@ jobs:
             release/mac/*.dmg
             release/mac/*.sha256
           if-no-files-found: error
-  windows-interop:
-    needs: check
+  windows-check:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Compile C# 5 and check models, calendar import and embedded resources
+        shell: pwsh
+        run: ./tests/check.ps1 -Headless
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Exercise editing, drag sorting, reminders and widget interactions
         run: node mac/tests/ui-smoke.cjs
-      - name: Check the Windows recurrence engine against the shared timetable
-        shell: pwsh
-        run: ./tests/calendar/check.ps1
+  windows-interop:
+    needs: [check, windows-check]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: mac-backup-interop
