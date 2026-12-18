@@ -16,6 +16,9 @@
         {stdio:"ignore",windowsHide:true,env:{...process.env,TMP:dir,TEMP:dir,TMPDIR:dir}});
     let xml=null,revision=0,failNext=false, timetable="", failFeed=false;
     const pages=[],exception=[],commands=[];
+    const fontBytes=fs.readFileSync(path.join(web,"fonts","SpaceMono-Regular.ttf"));
+    const fontId=require("node:crypto").createHash("sha256").update(fontBytes).digest("hex");
+    const fonts={type:"fontCatalog",selected:{},installed:["Arial","Courier New"],imported:{}};
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     async function until(fn,desc){
         for(let i=0;i<150;i++){if(await fn())return;await delay(40);}
@@ -44,6 +47,25 @@
             }
             if(msg.type==="command"){
                 commands.push(msg);
+                if(msg.name==="importFont"){
+                    fonts.imported[fontId]="Demo <Font>";
+                    await view.receive({...fonts,focus:fontId});
+                }
+                if(msg.name==="fontRead"){
+                    assert.equal(msg.payload.id,fontId);
+                    const midpoint=Math.ceil(fontBytes.length/2);
+                    for(const offset of [0,midpoint])await view.receive({type:"fontBlock",token:msg.payload.token,
+                        offset,size:fontBytes.length,data:fontBytes.subarray(offset,offset+midpoint).toString("base64")});
+                }
+                if(msg.name==="selectFont"){
+                    fonts.selected[msg.payload.language]=msg.payload.id;
+                    await Promise.all(pages.map(p=>p.receive(fonts)));
+                }
+                if(msg.name==="removeFont"){
+                    assert.ok(!Object.values(fonts.selected).includes(msg.payload.id));
+                    delete fonts.imported[msg.payload.id];
+                    await view.receive(fonts);
+                }
                 if(["importSchedule","fetchSchedule"].includes(msg.name)){
                     await view.receive({type:"scheduleResult",id:msg.payload.id,name:msg.name==="importSchedule"?"本地课表":"example.invalid",
                         ...(failFeed?{message:"网络暂时离线"}:{content:timetable})});
@@ -1090,7 +1112,51 @@
         assert.match(await main.js('document.getElementById("query").placeholder'),/搜尋任務、清單或標籤/);
         assert.ok(xml.includes("<Language>zh-Hant</Language>"));
         await main.click('[data-tab="3"]');
-        assert.match(await main.read(".sheet-body"),/繁體中文使用系統字體 PingFang TC/);
+        assert.match(await main.read("#font-panel"),/介面字體繁體中文/);
+        assert.ok(await main.js('document.querySelector(".sheet-body").firstElementChild.id==="font-panel"'));
+        assert.equal(await main.read("#font-import"),"＋ 匯入字體");
+        const originalXML=xml;
+        await main.click("#font-import");
+        await wait('!document.querySelector("#font-apply").disabled');
+        assert.match(await main.read("#font-picker"),/Demo <Font>/);
+        assert.equal(await main.js('document.querySelector("#font-picker font")'),null);
+        await main.fill("#font-preview","讀書會議 2026 13:30");
+        await wait('getComputedStyle(document.querySelector("#font-preview")).fontFamily.startsWith("CKYFile")');
+        await checkTraditionalFont(main,"#sheet-title");
+        await main.click("#font-apply");
+        await wait('getComputedStyle(document.querySelector("#sheet-title")).fontFamily.startsWith("CKYFile")');
+        assert.equal(await main.js('document.querySelector("#font-preview").value'),"讀書會議 2026 13:30");
+        await until(()=>widget.js('getComputedStyle(document.querySelector("#date")).fontFamily.startsWith("CKYFile")'),"widget adopts local font");
+        await fontUsed(widget,"#date","Space Mono","Regular");
+        assert.ok(await main.js('document.querySelector("#font-remove").disabled'));
+        assert.equal(xml,originalXML,"local font settings leave portable backup data alone");
+        await main.click('[data-tab="0"]');
+        await main.click('[data-language="en"]');
+        await wait('document.documentElement.lang==="en" && getComputedStyle(document.querySelector("#sheet-title")).fontFamily.includes("Space Grotesk")');
+        await main.click('[data-language="zh-Hant"]');
+        await wait('document.documentElement.lang==="zh-Hant" && getComputedStyle(document.querySelector("#sheet-title")).fontFamily.startsWith("CKYFile")');
+        await main.click('[data-tab="3"]');
+        await main.js('const picker=document.querySelector("#font-picker");picker.value="system:Courier New";picker.dispatchEvent(new Event("change"))');
+        assert.match(await main.js('getComputedStyle(document.querySelector("#font-preview")).fontFamily'),/Courier New/);
+        await main.click("#font-apply");
+        await wait('getComputedStyle(document.querySelector("#query")).fontFamily.includes("Courier New")');
+        await main.click("#font-reset");
+        await wait('getComputedStyle(document.querySelector("#query")).fontFamily.includes("PingFang TC")');
+        await until(()=>widget.js('getComputedStyle(document.querySelector("#date")).fontFamily.includes("PingFang TC")'),"widget font reset");
+        await checkTraditionalFont(main,"#sheet-title","#query");
+        await main.receive({type:"fontError",message:"Invalid font"});
+        assert.equal(await main.read("#font-status"),"Invalid font");
+        await checkTraditionalFont(main,"#sheet-title","#query");
+        await main.click("#font-import");
+        await wait('!document.querySelector("#font-apply").disabled');
+        await main.click("#font-remove");
+        assert.equal(await main.read("#font-remove"),"確認移除");
+        assert.ok(fonts.imported[fontId]);
+        await main.click("#font-remove");
+        await wait('document.querySelector("#font-remove").hidden && !document.querySelector("#font-picker").value');
+        assert.equal(fonts.imported[fontId],undefined);
+        assert.ok(!xml.includes(fontId),"font keys stay out of regular saves");
+        console.log("PASS: Imported TTF preview, editable sample, application on both views, per-language fonts, system choices, reset, removal and backup isolation.");
         assert.deepEqual((await main.state()).tasks,preLanguage.tasks);
         assert.deepEqual((await main.state()).lists,preLanguage.lists);
         await main.click(".editor-actions [data-close]");

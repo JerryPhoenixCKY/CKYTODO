@@ -1,7 +1,7 @@
 param([switch]$Headless)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
-$cases = @('ModelChecks','VoiceServiceChecks','VoiceDraftChecks')
+$cases = @('ModelChecks','VoiceServiceChecks','VoiceDraftChecks','LocalFontChecks')
 if (-not $Headless) {
     $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
     $shell = Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session

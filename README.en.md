@@ -1,18 +1,18 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-[简体中文](README.md) · **English**　|　**v1.21.1** · Windows 10 / 11 · macOS 13+
+[简体中文](README.md) · **English**　|　**v1.22.0** · Windows 10 / 11 · macOS 13+
 
 **CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO.exe)
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe)
 
-[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.1) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [Install](#installation) · [Tasks](#tasks-and-lists) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [History](#development-history)
 
 ![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
-**New in 1.21.1**　Traditional Chinese uses Microsoft JhengHei UI on Windows and PingFang TC on Mac, including the desktop widget and editors.
+**New in 1.22.0**　Pick a system font or import TTF and OTF files in Settings → Data & font. Preview your own text and save a separate choice for each language.
 
 ## Installation
 
@@ -20,16 +20,16 @@
 
 | Platform | First launch | Returning to the app |
 | --- | --- | --- |
-| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
-| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
-| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
+| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
+| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
 **Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
 <details>
 <summary>Verify the download</summary>
 
-Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/SHA256SUMS.txt).
+Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt).
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS Terminal　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -193,7 +193,7 @@ Click a card above for a full workspace preview. Buttons lift on hover and press
 | Workspace | Language, text size from 85% to 150%, start page, sorting, compact rows, calendar view, first weekday and visible deadlines |
 | Tasks & alerts | Default list, priority, due date and reminders, the all-day reference hour and the master reminder switch |
 | Desktop | Widget visibility, dimensions, item count, filters, reset order and launch at login |
-| Data & font | Full backup, offline copy, restore, data directory and local font import |
+| Data & font | Choose, import and preview fonts per language, create backups and offline copies, restore data and open the data folder |
 | Personalize | Four themes, motion, progress card, side panel, 3 / 5 / 8 / 10 upcoming items, counts, list names, tags, weekend tint, widget text size and visible details. This page can be reset independently. |
 | Voice & AI | API formats, addresses, keys, model discovery, custom IDs and clearing credentials |
 
@@ -271,10 +271,12 @@ Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample ta
 
 On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Before restoring, CKYTODO saves the current data as a `.ckytodo` file and keeps a timestamped `.bak` if the automatic backup contains a different version. Older `.dayfold` backups can also be imported.
 
-English headings and body text use **Space Grotesk**. Search fields, short labels and time displays in English use **Space Mono**. Both fonts are bundled with the Windows and Mac apps and work offline without a system font installation. [Font sources and licenses](third_party/fonts/manifest.json)
+### Custom interface fonts (1.22.0 and later)
 
-Starting in 1.21.1, the Traditional Chinese interface prefers Microsoft JhengHei UI on Windows and PingFang TC on Mac. Switching languages updates the font immediately. Imported pixel fonts have no effect on the Traditional Chinese interface.
+1. Choose the interface language in **Settings → Workspace**, then open **Data & font**. Pick an installed font or use **Import font** to select one or more TTF or OTF files up to 64 MiB each. On Windows, you can also drag files into the font panel.
+2. Type your own sample text to compare fonts. **Apply font** updates the workspace and desktop widget immediately. Simplified Chinese, Traditional Chinese and English each remember their own selection.
+3. **Restore default** switches back to the original typeface. Imported fonts stay in the local app folder, outside system fonts and task backups. Removing an unused font keeps the original file intact.
 
-Simplified Chinese uses the Lemi pixel typeface (乐米像素体) when available and falls back to system fonts for missing glyphs. If you have a copy of the Lemi TTF file, import it in **数据与字体** (Data & Font). Restart CKYTODO on Windows to apply it. On Mac it takes effect immediately. The typeface is provided by 杭州乐米网络科技有限公司. [Lemi Fonts](https://font.leminet.cn/)
+Traditional Chinese defaults to Microsoft JhengHei UI on Windows and PingFang TC on Mac. Simplified Chinese prefers [Lemi Pixel](https://font.leminet.cn/) when available. English uses the bundled **Space Grotesk** and **Space Mono** fonts. [Font sources and licenses](third_party/fonts/manifest.json)
 
 [Windows build](build/build.ps1) · [Windows tests](tests/check.ps1) · [Mac build](mac/build.sh) · [Mac package](mac/package.sh) · [Cross-platform checks](.github/workflows/macos.yml)

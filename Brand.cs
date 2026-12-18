@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -30,9 +29,11 @@ namespace Dayfold
         static readonly FontFamily DefaultFont = new FontFamily(Assets, "./fonts/#Space Grotesk, " + Fallback);
         static readonly FontFamily DefaultMono = new FontFamily(Assets, "./fonts/#Space Mono, ./fonts/#Space Grotesk, " + Fallback);
         static readonly FontFamily Pixel = new FontFamily(Fallback);
-        internal static FontFamily Font { get { return UiLang.Traditional ? TraditionalFont : DefaultFont; } }
-        internal static FontFamily Mono { get { return UiLang.Traditional ? TraditionalFont : DefaultMono; } }
-        internal static FontFamily Digits { get { return UiLang.Code == "zh" ? Pixel : Mono; } }
+        internal static FontFamily CustomFont { get; set; }
+        internal static FontFamily LanguageDefault { get { return UiLang.Traditional ? TraditionalFont : DefaultFont; } }
+        internal static FontFamily Font { get { return CustomFont ?? LanguageDefault; } }
+        internal static FontFamily Mono { get { return CustomFont ?? (UiLang.Traditional ? TraditionalFont : DefaultMono); } }
+        internal static FontFamily Digits { get { return CustomFont ?? (UiLang.Code == "zh" ? Pixel : Mono); } }
         // Grotesk includes a real medium face. Space Mono ships in two
         // weights, so use its bold face for small English labels and times.
         internal static readonly FontWeight BodyWeight = FontWeights.Medium;
@@ -58,24 +59,6 @@ namespace Dayfold
                 }
             } catch (Exception error) { Diagnostics.Record("font-load", error); }
             return system;
-        }
-
-        internal static void ImportFont(string filename)
-        {
-            var info = new FileInfo(filename);
-            if (!info.Exists || info.Length == 0 || info.Length > 16 * 1024 * 1024)
-                throw new InvalidDataException(UiLang.Pick("请选择有效的乐米像素体 TTF 文件（最大 16 MB）。", "Choose a valid Lemi Pixel TTF file up to 16 MB."));
-            var face = new GlyphTypeface(new Uri(info.FullName));
-            if (!face.FamilyNames.Values.Any(name => name == "LemiXiangSuTi" || name == "乐米像素体"))
-                throw new InvalidDataException(UiLang.Pick("所选字体的名称与乐米像素体不符。", "The selected font is not Lemi Pixel."));
-            if (String.Equals(info.FullName, LocalFont, StringComparison.OrdinalIgnoreCase)) return;
-            Directory.CreateDirectory(FontDirectory);
-            string staged = Path.Combine(FontDirectory, Guid.NewGuid().ToString("N") + ".tmp");
-            try {
-                File.Copy(info.FullName, staged);
-                if (File.Exists(LocalFont)) File.Replace(staged, LocalFont, null);
-                else File.Move(staged, LocalFont);
-            } finally { if (File.Exists(staged)) File.Delete(staged); }
         }
 
         static BitmapSource LoadIcon()

@@ -35,6 +35,7 @@
         settings(5);
     }
     function closeSheet() {
+        window.CKFonts.unmount();
         window.CKVoice.cancelModels();
         if(suspendedTask){
             sheet.replaceChildren(suspendedTask.frame);
@@ -418,16 +419,16 @@
             `<p class="setting-note">${tr("在小组件中长按事项，上下拖动即可排序。","Hold an item in the widget and drag it up or down to reorder.")}</p>`+
             `<div class="native-actions"><button type="button" data-reset-widget-order ${state.options.widgetOrder.length?"":"disabled"}>${tr("恢复按截止时间排序","Reset to due date order")}</button></div>`+setting("login");
         case 4: return personalize();
-        default:return `<h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events.")}</p><div class="native-actions">`+
+        default:return `<section id="font-panel"></section><h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events.")}</p><div class="native-actions">`+
             nativeButton("exportBackup",tr("导出备份","Export Backup"))+nativeButton("exportOffline",tr("导出离线副本","Export Offline Copy"))+nativeButton("importBackup",tr("恢复备份","Restore Backup"))+nativeButton("openData",tr("打开数据目录","Open Data Folder"))+
-            `</div><h3>${tr("本机字体","Local fonts")}</h3><p class="setting-note">${tr("繁体中文使用系统字体 PingFang TC。简体中文优先使用乐米像素体。英文使用内置的 Space Grotesk 和 Space Mono。","Traditional Chinese uses the system font PingFang TC. Simplified Chinese uses Lemi Pixel if available. English uses the bundled Space Grotesk and Space Mono fonts.")}</p>
-            <p class="setting-note">${tr("选择本机已有的乐米像素体 TTF 字体文件。","Choose the Lemi Pixel TTF file on your Mac.")}</p><div class="native-actions">`+nativeButton("importFont",tr("导入乐米像素体","Import Lemi Pixel"))+"</div>";
+            '</div>';
         }
     }
     function drawSettings() {
         if(mode!=="settings"||!sheet.open)return;
         // A widget or login status refresh must not discard a partially entered API key.
         if(tab===5 && $("#voice-settings"))return;
+        if(tab===3 && $("#font-panel")?.dataset.locale===H.language)return;
         const scroll=$(".sheet-body").scrollTop;
         $("#sheet-title").textContent=tr("设置","Settings");
         $(".sheet-header [data-close]").setAttribute("aria-label",tr("关闭","Close"));
@@ -441,6 +442,8 @@
             }
             $(".editor-actions").innerHTML=`<button type="button" class="primary" data-close>${tr("完成","Done")}</button>`;
             $(".sheet-body").innerHTML=settingsBody();
+            if(tab===3)window.CKFonts.mount($("#font-panel"));
+            else window.CKFonts.unmount();
         }
         $(".sheet-body").scrollTop=scroll;
         if(settingsFocus==="language")$("[data-language][aria-pressed=true]")?.focus({preventScroll:true});

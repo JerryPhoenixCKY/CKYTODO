@@ -183,6 +183,21 @@ for (const tab of [1,2,3]) {
     expect($("#sheet .sheet-body").textContent.trim().length > 0, "missing settings page " + tab);
 }
 expect($('[data-native="exportBackup"]') && $('[data-native="importBackup"]'), "backup controls missing");
+$("#font-import").click();
+await until(() => !$("#font-apply").disabled && getComputedStyle($("#font-preview")).fontFamily.includes("CKYFile"), "native font preview");
+expect(!getComputedStyle($("#sheet-title")).fontFamily.includes("CKYFile"), "preview does not commit");
+$("#font-apply").click();
+await until(() => getComputedStyle($("#sheet-title")).fontFamily.includes("CKYFile"), "native font adoption");
+$("#font-reset").click();
+await until(() => getComputedStyle($("#sheet-title")).fontFamily.includes("CKYLemi"), "native font reset");
+const customFont = $("#font-picker").querySelector("optgroup option");
+expect(!!customFont, "font library retained imported face");
+fill("#font-picker", customFont.value);
+await until(() => !$("#font-apply").disabled, "preview retained face");
+$("#font-remove").click();
+expect($("#font-remove").textContent === "确认移除", "inline font removal confirmation");
+$("#font-remove").click();
+await until(() => !$("#font-picker").value && $("#font-remove").hidden, "removed application copy");
 $('#sheet [data-tab="4"]').click();
 expect([...document.querySelectorAll(".swatches button")].map(b=>b.textContent).join()==="香芋紫,海洋蓝,爱马仕橙,暮云蓝","theme choices");
 for(const theme of ["blue","orange","dusk","lilac"]){

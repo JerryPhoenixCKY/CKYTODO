@@ -38,6 +38,7 @@ namespace Dayfold.Tests
                 seed.WidgetVisible = false;
                 store.Save(seed);
                 CheckLanguage(store);
+                CheckFontPicker();
                 using (var planner = new Planner(store))
                 {
                     Settings(planner, w => Configure(w, store));
@@ -358,11 +359,11 @@ namespace Dayfold.Tests
             return "{\"choices\":[{\"message\":{\"content\":\"" + proposal.Replace("\"", "\\\"") + "\"}}]}";
         }
 
-        private static void WaitFor(Func<bool> ready)
+        private static void WaitFor(Func<bool> ready, string timeout = "local voice request timed out")
         {
             var timer = System.Diagnostics.Stopwatch.StartNew();
             while (!ready() && timer.ElapsedMilliseconds < 6000) PumpNetwork();
-            Require(ready(), "local voice request timed out");
+            Require(ready(), timeout);
         }
 
         private static string Reply(TcpListener listener, string response)
@@ -393,6 +394,70 @@ namespace Dayfold.Tests
             timer.Tick += delegate { timer.Stop(); frame.Continue = false; };
             timer.Start();
             Dispatcher.PushFrame(frame);
+        }
+
+        private static void CheckFontPicker()
+        {
+            var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "CKY-FontUI-" + Guid.NewGuid().ToString("N")));
+            try {
+                var store = new Store(root.FullName);
+                var source = Path.Combine(root.FullName, "preview.ttf");
+                var resources = new System.Resources.ResourceManager("CKYTODO.g", typeof(Planner).Assembly);
+                using (var file = File.Create(source))
+                using (var stream = resources.GetStream("fonts/spacemono-regular.ttf", CultureInfo.InvariantCulture))
+                    stream.CopyTo(file);
+                const string phrase = "預覽 Preview 09:00";
+                string applied = null;
+                using (var planner = new Planner(store)) {
+                    var main = new MainWindow(planner) { ShowInTaskbar = false, ShowActivated = false,
+                        WindowStartupLocation = WindowStartupLocation.Manual, Top = -12000, Left = -12000 };
+                    main.Show();
+                    try {
+                        Settings(planner, w => {
+                            Tab(w, "数据与字体");
+                            var original = w.FontFamily;
+                            var sample = Find<TextBox>(w, "字体预览");
+                            sample.Text = phrase;
+                            var panel = Walk(w).Single(x => x.GetType().Name == "FontPicker");
+                            var import = panel.GetType().GetMethod("ImportFiles", BindingFlags.Instance | BindingFlags.NonPublic);
+                            var task = (System.Threading.Tasks.Task)import.Invoke(panel, new object[] { new[] { source } });
+                            WaitFor(() => task.IsCompleted, "font import timed out");
+                            task.GetAwaiter().GetResult();
+                            Require(sample.FontFamily.Source.Contains("file:") && original.Equals(main.FontFamily) &&
+                                Find<Button>(w, "应用字体").IsEnabled, "import previews a new font before changing the workspace");
+                            applied = sample.FontFamily.Source;
+                            Click(w, "应用字体");
+                            Require(w.FontFamily.Source == applied && main.FontFamily.Source == applied &&
+                                Walk(main).OfType<TextBox>().Any(t => t.FontFamily.Source == applied) &&
+                                Find<TextBox>(w, "字体预览").Text == phrase && !Find<Button>(w, "移除字体").IsEnabled,
+                                "application updates search and settings immediately, preserving the phrase");
+                            Tab(w, "工作区"); Click(w, "繁體中文");
+                            Require(w.FontFamily.Source.StartsWith("Microsoft JhengHei UI"), "Traditional default is independent");
+                            Click(w, "简体中文");
+                            Require(w.FontFamily.Source == applied, "switching back restores the chosen font");
+                        });
+                    } finally { main.Close(); }
+                }
+                using (var planner = new Planner(store)) {
+                    Settings(planner, w => {
+                        Require(w.FontFamily.Source == applied, "local font survives restart");
+                        Tab(w, "数据与字体");
+                        var picker = Find<ComboBox>(w, "界面字体");
+                        Require(picker.Items.Count > 2 && picker.SelectedIndex == 1, "import precedes installed fonts");
+                        picker.SelectedIndex = 2;
+                        Click(w, "应用字体");
+                        Require(w.FontFamily.Source != applied, "can switch to an installed font");
+                        Click(w, "恢复默认");
+                        picker = Find<ComboBox>(w, "界面字体");
+                        Require(picker.SelectedIndex == 0 && !Find<Button>(w, "应用字体").IsEnabled, "default restored");
+                        picker.SelectedIndex = 1;
+                        Click(w, "移除字体"); Click(w, "确认移除");
+                        Require(File.Exists(source) && picker.SelectedIndex == 0 &&
+                            !picker.Items.Cast<string>().Any(text => text.Contains("已导入")), "removal preserves the original file");
+                    });
+                }
+                Console.WriteLine("PASS  Interface font import, preview, live apply, language switch, restart, system font, reset and removal");
+            } finally { root.Delete(true); }
         }
 
         private static void CheckLanguage(Store store)
@@ -575,7 +640,7 @@ namespace Dayfold.Tests
             Select(w, "最多显示事项", "7 项"); Select(w, "显示日期范围", "接下来 7 天");
             Toggle(w, "仅显示重要和紧急任务", true); Toggle(w, "显示清单截止日期", false);
             Tab(w, "数据与字体");
-            foreach (string action in new[] { "导出备份", "恢复备份", "数据文件夹", "导入乐米像素体" })
+            foreach (string action in new[] { "导出备份", "恢复备份", "数据文件夹", "导入字体" })
                 Require(Find<Button>(w, action).IsEnabled, "available data action " + action);
             Tab(w, "工作区"); Selected(w, "每周第一天", "星期日"); Selected(w, "默认任务排序", "重要程度");
             Require(Find<CheckBox>(w, "紧凑任务行").IsChecked == true, "toggle state after rebuilding the page");

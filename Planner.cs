@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.21.1.0")]
-[assembly: AssemblyFileVersion("1.21.1.0")]
+[assembly: AssemblyVersion("1.22.0.0")]
+[assembly: AssemblyFileVersion("1.22.0.0")]
 
 namespace Dayfold
 {
@@ -147,6 +147,8 @@ namespace Dayfold
         public AppState State { get; private set; }
         public event Action Changed;
         public Store Storage { get; private set; }
+        internal LocalFonts FontLibrary { get; private set; }
+        internal LocalFontChoice InterfaceFont { get; private set; }
         private MainWindow main;
         private DesktopWidget widget;
         private Forms.NotifyIcon tray;
@@ -165,8 +167,26 @@ namespace Dayfold
         {
             this.createRecorder = createRecorder;
             Storage = store; State = store.Load();
-            UiLang.Select(State.Options.Language);
+            FontLibrary = new LocalFonts(Path.Combine(store.DirectoryPath, "Fonts"));
+            SelectLanguage();
             Personalization.Apply(State.Options);
+        }
+
+        void SelectLanguage()
+        {
+            UiLang.Select(State.Options.Language);
+            if (Application.Current == null) return;
+            InterfaceFont = FontLibrary.Current(UiLang.Code);
+            Brand.CustomFont = InterfaceFont == null ? null : InterfaceFont.WithFallback(UiLang.Code);
+        }
+
+        internal void ApplyInterfaceFont(LocalFontChoice choice)
+        {
+            var font = choice == null ? null : choice.WithFallback(UiLang.Code);
+            FontLibrary.Apply(UiLang.Code, choice);
+            InterfaceFont = choice;
+            Brand.CustomFont = font;
+            Publish();
         }
 
         public void Start(bool showMain)
@@ -296,7 +316,7 @@ namespace Dayfold
             Personalization.Apply(State.Options);
             if (UiLang.Code != State.Options.Language)
             {
-                UiLang.Select(State.Options.Language);
+                SelectLanguage();
                 if (tray != null) UpdateTrayLanguage();
             }
             Publish();

@@ -483,8 +483,8 @@ namespace Dayfold
             try
             {
                 var options = app.State.Options;
-                bool themeChanged = commandTheme != Theme.Key;
-                if (themeChanged || options.Language != commandLanguage) RefreshCommands();
+                bool appearanceChanged = commandTheme != Theme.Key || options.Language != commandLanguage || FontFamily != Brand.Font;
+                if (appearanceChanged) RefreshCommands();
                 addTask.Background = Personalization.Current.AccentBrush;
                 double factor = TextScale.Apply(shell, options.FontScalePercent);
                 var host = VisualTreeHelper.GetParent(shell) as FrameworkElement;
@@ -495,7 +495,7 @@ namespace Dayfold
                 bool sidebarLayoutChanged = compact != (available < 940) || narrow != (available < 610);
                 compact = available < 940; narrow = available < 610;
                 if (!narrow) navExpanded = false;
-                if (newIndex || themeChanged) aside = null;
+                if (newIndex || appearanceChanged) aside = null;
                 string savedSort = options.TaskSort;
                 if (configuredSort != savedSort) { sort = configuredSort = savedSort; pageNumbers.Clear(); }
                 if (view == "list" && (listId == null || !listsById.ContainsKey(listId))) { view = "all"; listId = null; }
@@ -518,7 +518,7 @@ namespace Dayfold
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
                 sideFrame.Width = navExpanded ? 185 : Double.NaN;
                 shade.Visibility = navExpanded ? Visibility.Visible : Visibility.Collapsed;
-                if (newIndex || themeChanged || sidebarLayoutChanged || sidebarExpanded != navExpanded) {
+                if (newIndex || appearanceChanged || sidebarLayoutChanged || sidebarExpanded != navExpanded) {
                     double navOffset = listScroll == null ? 0 : listScroll.VerticalOffset;
                     sidebarExpanded = navExpanded; BuildSidebar();
                     if (navOffset > 0 && listScroll != null) listScroll.ScrollToVerticalOffset(navOffset);

@@ -332,6 +332,7 @@ namespace Dayfold
             public readonly bool ShowCalendar, ShowCategories, ShowPriority, Compact;
             public readonly int FontScale;
             public readonly string Appearance, Language;
+            readonly FontFamily font = Brand.Font;
             public int Count { get; private set; }
             public readonly List<Entry> Preview;
             public readonly HashSet<int> DueDays = new HashSet<int>();
@@ -382,7 +383,7 @@ namespace Dayfold
             {
                 return other != null && Count == other.Count && Heading == other.Heading && FirstWeekday == other.FirstWeekday &&
                     ShowCalendar == other.ShowCalendar && ShowCategories == other.ShowCategories && ShowPriority == other.ShowPriority &&
-                    Compact == other.Compact && FontScale == other.FontScale && Appearance == other.Appearance && Language == other.Language &&
+                    Compact == other.Compact && FontScale == other.FontScale && Appearance == other.Appearance && Language == other.Language && font == other.font &&
                     IsFiltered == other.IsFiltered && DueDays.SetEquals(other.DueDays) && Preview.SequenceEqual(other.Preview);
             }
         }

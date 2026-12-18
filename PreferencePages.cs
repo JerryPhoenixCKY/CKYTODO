@@ -33,6 +33,7 @@ namespace Dayfold
             selectedLanguage = null;
             selectedSwatch = null;
             syncWidgetOptions = null;
+            status.Visibility = Visibility.Collapsed;
             voiceForm = null;
             saveVoice.Visibility = Visibility.Collapsed;
             close.Background = DialogTheme.Purple;

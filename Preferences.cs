@@ -98,7 +98,7 @@ namespace Dayfold
 
         void RefreshOptions()
         {
-            if (displayedLanguage != app.State.Options.Language || displayedAppearance != app.State.Options.Appearance)
+            if (displayedLanguage != app.State.Options.Language || displayedAppearance != app.State.Options.Appearance || FontFamily != Brand.Font)
                 BuildLocalizedPage();
             TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
             FitToWorkArea();
@@ -107,6 +107,7 @@ namespace Dayfold
 
         void BuildLocalizedPage()
         {
+            if (displayedLanguage != app.State.Options.Language) fontSample = null;
             displayedLanguage = app.State.Options.Language;
             displayedAppearance = app.State.Options.Appearance;
             Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name);
@@ -160,6 +161,7 @@ namespace Dayfold
 
         void Data()
         {
+            FontSettings();
             Heading(UiLang.Pick("本地备份", "Local backups"));
             Detail(UiLang.Pick("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。", "Full backups include subscription links that can grant calendar access. Offline copies omit these links but keep tasks, notes and schedules."));
             var actions = new WrapPanel();
@@ -174,24 +176,6 @@ namespace Dayfold
             actions.Children.Add(restore);
             actions.Children.Add(Button(UiLang.Pick("数据文件夹", "Data folder"), Folder));
             group.Children.Add(actions);
-            Heading(UiLang.Pick("界面字体", "Interface font"));
-            Detail(UiLang.Traditional
-                ? "繁體中文優先使用微軟正黑體 UI。匯入樂米像素體只會影響簡體中文介面與英文介面中的中文字。"
-                : UiLang.Pick("繁体中文优先使用微软正黑体 UI。简体中文可使用乐米像素体。英文使用内置的 Space Grotesk 和 Space Mono。",
-                    "Traditional Chinese uses Microsoft JhengHei UI when available. Simplified Chinese can use Lemi Pixel. English uses Space Grotesk and Space Mono."));
-            Detail(UiLang.Pick("导入乐米像素体 TTF 文件后，从托盘退出并重新打开 CKYTODO 即可使用。",
-                "After importing a Lemi Pixel TTF file, quit from the system tray and reopen CKYTODO."));
-            var fonts = new WrapPanel();
-            fonts.Children.Add(Button(UiLang.Pick("导入乐米像素体", "Import Lemi Pixel"), ImportFont));
-            group.Children.Add(fonts);
-        }
-
-        void ImportFont()
-        {
-            var dialog = new OpenFileDialog { Title = UiLang.Pick("选择乐米像素体", "Choose Lemi Pixel"), Filter = UiLang.Pick("TrueType 字体 (*.ttf)|*.ttf", "TrueType font (*.ttf)|*.ttf") };
-            if (dialog.ShowDialog(this) != true) return;
-            try { Brand.ImportFont(dialog.FileName); Report(UiLang.Pick("字体已导入，重新启动后生效。", "Font imported. Restart the app to apply it.")); }
-            catch (Exception e) { app.Error(UiLang.Pick("无法导入字体", "Could not import the font"), e); }
         }
 
         void Report(string text) { status.Text = text; status.Visibility = Visibility.Visible; }
@@ -208,11 +192,21 @@ namespace Dayfold
             AutomationProperties.SetHelpText(check, description);
             group.Children.Add(check);
         }
-        void Heading(string text)
+        void Heading(string text, string scope = null)
         {
             var heading = new TextBlock { Text = text, Foreground = DialogTheme.Ink, FontSize = 16, FontWeight = FontWeights.Bold };
+            UIElement title = heading;
+            if (scope != null) {
+                var row = new WrapPanel();
+                heading.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(heading);
+                row.Children.Add(new Border { Margin = new Thickness(10,0,0,0), Padding = new Thickness(6,2,6,2),
+                    Background = DialogTheme.Selected, BorderBrush = DialogTheme.Line, BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = scope, FontFamily = Brand.LanguageDefault, Foreground = DialogTheme.Link, FontWeight = FontWeights.Bold, FontSize = 12 } });
+                title = row;
+            }
             body.Children.Add(new Border { BorderBrush = DialogTheme.Purple, BorderThickness = new Thickness(4,0,0,0),
-                Padding = new Thickness(8,0,0,0), Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8), Child = heading });
+                Padding = new Thickness(8,0,0,0), Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8), Child = title });
             group = new StackPanel();
             body.Children.Add(new Border { Child = group, Background = DialogTheme.Surface, BorderBrush = DialogTheme.Line,
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 10, 12, 6) });

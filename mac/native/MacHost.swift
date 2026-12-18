@@ -35,6 +35,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     var timer: Timer?
     var testFolder: URL?
     var testScheduleSelections = [URL]()
+    var fontRequests = [String: String]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The validated planner settings are authoritative. Keep the last selection
@@ -188,7 +189,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                     for action in self.waitingActions { self.send(source, action) }
                     self.waitingActions.removeAll()
                 } else { self.cardReady = true }
-                self.sendFont(to: source)
+                self.sendLegacyFont(to: source)
+                self.sendFonts(to: source)
             }
         case "save":
             if source === cardView && (body["restore"] as? Bool == true || body["recovery"] as? Bool == true) {
@@ -300,7 +302,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func canSendCommand(_ name: String, from web: WKWebView) -> Bool {
-        web === mainView || (web === cardView && ["openMain", "mainAction", "widgetMeasure"].contains(name))
+        web === mainView || (web === cardView && ["openMain", "mainAction", "widgetMeasure", "fontRead"].contains(name))
     }
 
     func command(_ name: String, _ payload: [String: Any], from web: WKWebView) {
@@ -341,6 +343,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             }
         case "openData": NSWorkspace.shared.open(files.directory)
         case "importFont": importFont()
+        case "fontRead": readFont(payload, for: web)
+        case "selectFont", "removeFont": changeFont(name, payload)
         case "setLogin": setLogin(payload["enabled"] as? Bool == true)
         case "requestNotifications": authorizeNotifications()
         case "notify": scheduleNotification(payload)

@@ -3,7 +3,6 @@ import WebKit
 import ServiceManagement
 import UserNotifications
 import UniformTypeIdentifiers
-import CoreText
 
 extension MacHost {
     private func menuItem(_ title: String, _ action: Selector, _ key: String = "", target: AnyObject? = nil) -> NSMenuItem {
@@ -139,46 +138,36 @@ extension MacHost {
         }
     }
 
-    func sendFont(to view: WKWebView) {
+    func sendLegacyFont(to view: WKWebView) {
         // A WK content process has its own font environment. Supply the validated font
         // through the bridge without granting read access to Application Support.
         let url = files.font
         fileQueue.async {
             guard FileManager.default.fileExists(atPath: url.path),
-                  let data = try? PlannerFiles.readData(url, limit: PlannerFiles.maxFont) else { return }
+                  let data = try? PlannerFiles.readData(url, limit: 16 * 1024 * 1024, privateFile: true) else { return }
             let encoded = data.base64EncodedString()
             DispatchQueue.main.async { self.send(view, ["type": "font", "data": encoded]) }
         }
     }
 
     func importFont() {
+        #if CKY_SELF_TEST
+        if testing {
+            guard let sample = Bundle.main.url(forResource: "SpaceMono-Regular", withExtension: "ttf", subdirectory: "web/fonts")
+            else { failTest("Missing test font.") }
+            changeFont("importFont", [:], sources: [sample])
+            return
+        }
+        #endif
         showMain()
         let panel = NSOpenPanel()
-        panel.title = language("导入本机乐米像素体", "Import Lemi Pixel Font")
+        panel.title = language("导入字体", "Import Font")
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [UTType(filenameExtension: "ttf") ?? .font]
-        let fontFile = files.font
+        panel.allowedContentTypes = ["ttf", "otf"].compactMap { UTType(filenameExtension: $0) }
         panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url else { return }
-            self.fileQueue.async {
-                do {
-                    let data = try PlannerFiles.readData(url, limit: PlannerFiles.maxFont)
-                    guard let provider = CGDataProvider(data: data as CFData), let cg = CGFont(provider) else {
-                        throw MacError.message("请选择有效的 TrueType 字体。", "Choose a valid TrueType font.")
-                    }
-                    let font = CTFontCreateWithGraphicsFont(cg, 12, nil, nil)
-                    let names = [CTFontCopyFamilyName(font) as String, CTFontCopyPostScriptName(font) as String,
-                                 CTFontCopyFullName(font) as String]
-                    guard names.contains(where: { $0.contains("乐米像素体") || $0.lowercased().contains("lemixiangsuti") }) else {
-                        throw MacError.message("所选字体名称与乐米像素体不符。", "Choose the Lemi Pixel font.")
-                    }
-                    try data.write(to: fontFile, options: .atomic)
-                    DispatchQueue.main.async {
-                        self.sendFont(to: self.mainView)
-                        self.sendFont(to: self.cardView)
-                    }
-                } catch { DispatchQueue.main.async { self.alert(self.describe(error)) } }
-            }
+            guard response == .OK else { return }
+            self.changeFont("importFont", [:], sources: panel.urls)
         }
     }
 

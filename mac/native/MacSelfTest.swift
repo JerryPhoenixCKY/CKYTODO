@@ -246,7 +246,8 @@ extension MacHost {
         guard isBundledPage(mainView.url, in: mainView), isBundledPage(cardView.url, in: cardView),
               !isBundledPage(mainView.url, in: cardView), !isBundledPage(nil, in: mainView),
               canSendCommand("openMain", from: cardView),
-              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData", "widgetConfig",
+              canSendCommand("fontRead", from: mainView), canSendCommand("fontRead", from: cardView),
+              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "selectFont", "removeFont", "openData", "widgetConfig",
                "voiceConfig", "voiceSave", "voiceClear", "voiceModels", "voiceStart", "voiceStop", "voiceParse", "voiceCancel"].allSatisfy({
                   canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
               }) else { failTest("Unexpected document or widget command permissions.") }
@@ -407,6 +408,7 @@ extension MacHost {
     private func checkPrivateFiles() throws {
         let root = files.directory.appendingPathComponent("storage-checks")
         let store = try PlannerFiles(directory: root)
+        try checkFonts(store)
         let fm = FileManager.default
         let original = "<snapshot>first</snapshot>", restored = "<snapshot>second</snapshot>"
         try store.save(original, recovery: false, restore: false)
@@ -433,6 +435,37 @@ extension MacHost {
         } catch let e as NSError where e.domain == NSPOSIXErrorDomain { /* expected */ }
         let leftovers = try fm.contentsOfDirectory(atPath: root.path)
         guard !leftovers.contains(where: { $0.hasSuffix(".tmp") }) else { failTest("A failed export left temporary data.") }
+    }
+
+    private func checkFonts(_ store: PlannerFiles) throws {
+        guard let sample = Bundle.main.url(forResource: "SpaceMono-Regular", withExtension: "ttf", subdirectory: "web/fonts")
+        else { failTest("Missing embedded font.") }
+        var fonts = try LocalFonts.load(store)
+        let id = try fonts.add(sample, to: store)
+        let repeated = try fonts.add(sample, to: store)
+        guard id == repeated, fonts.imported.count == 1 else { failTest("Duplicate local font.") }
+        do {
+            _ = try fonts.read(id, in: store, widget: true)
+            failTest("Widget could load unselected font.")
+        } catch MacError.message(_, _) { }
+        try fonts.select(id, language: .traditional, installed: [], in: store)
+        let invalid = store.directory.appendingPathComponent("invalid.otf")
+        try Data("OTTO".utf8).write(to: invalid)
+        do {
+            _ = try fonts.add(invalid, to: store)
+            failTest("Invalid font accepted.")
+        } catch MacError.message(_, _) { }
+        do {
+            try fonts.remove(id, in: store)
+            failTest("Active font removed.")
+        } catch MacError.message(_, _) { }
+        fonts = try LocalFonts.load(store)
+        let original = try Data(contentsOf: sample)
+        guard fonts.selected == ["zh-Hant": id], try fonts.read(id, in: store, widget: true) == original
+        else { failTest("Local font selection failed to persist.") }
+        try fonts.select("", language: .traditional, installed: [], in: store)
+        try fonts.remove(id, in: store)
+        guard try LocalFonts.load(store).imported.isEmpty else { failTest("Font still present after removal.") }
     }
 
     private func runExtraChecks() {

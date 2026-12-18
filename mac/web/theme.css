@@ -1,5 +1,4 @@
-/* The pixel face only covers part of Traditional Chinese. Keep all text roles
-   on the same system face in that locale, even after a font import. */
+/* Traditional Chinese stays on a full system family unless explicitly customized. */
 @font-face { font-family:"Space Grotesk"; font-weight:400; font-display:swap; src:url("fonts/SpaceGrotesk-Regular.ttf") format("truetype"); }
 @font-face { font-family:"Space Grotesk"; font-weight:500; font-display:swap; src:url("fonts/SpaceGrotesk-Medium.ttf") format("truetype"); }
 @font-face { font-family:"Space Grotesk"; font-weight:600; font-display:swap; src:url("fonts/SpaceGrotesk-SemiBold.ttf") format("truetype"); }
@@ -9,7 +8,9 @@
 :root {
   --font-pixel:CKYLemi,LemiXiangSuTi,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
   --font-traditional:"PingFang TC","Heiti TC",-apple-system,BlinkMacSystemFont,sans-serif;
-  --font-main:"Space Grotesk",var(--font-pixel);
+  --font-system:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --font-default:"Space Grotesk",var(--font-pixel);
+  --font-main:var(--font-default);
   --font-mono:"Space Mono",var(--font-main);
   --font-digits:var(--font-mono);
   color-scheme:light;
@@ -25,6 +26,8 @@
 }
 :root:lang(zh) { --font-digits:var(--font-pixel); }
 :root:lang(zh-Hant) {
+  --font-default:var(--font-traditional);
+  --font-system:var(--font-traditional);
   --font-main:var(--font-traditional);
   --font-mono:var(--font-traditional);
   --font-digits:var(--font-traditional);

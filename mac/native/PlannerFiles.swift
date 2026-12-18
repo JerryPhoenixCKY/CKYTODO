@@ -77,7 +77,7 @@ final class PlannerFiles {
     let font: URL
     private let lockFD: Int32
     static let maxXML = 64 * 1024 * 1024
-    static let maxFont = 16 * 1024 * 1024
+    static let maxFont = 64 * 1024 * 1024
 
     init(directory: URL) throws {
         self.directory = directory

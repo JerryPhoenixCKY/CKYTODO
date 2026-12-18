@@ -216,6 +216,9 @@
             }
             break;
         }
+        case "fontCatalog": case "fontBlock": case "fontError":
+            window.CKFonts?.receive(event);
+            break;
         case "font":
             if (typeof event.data === "string" && event.data) {
                 const face = new FontFace("CKYLemi", 'url("data:font/ttf;base64,' + event.data + '")');
