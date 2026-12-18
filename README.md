@@ -1,16 +1,16 @@
-# CKYTODO 1.19.1 · 编辑器内录音 · Inline recording (Windows archive)
+# CKYTODO 1.20.0 · 多种 API 与自定义模型 · API formats and custom models (Windows archive)
 
-**[Windows MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.19.1/CKYTODO-Setup.msi) · [Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.19.1/CKYTODO.exe) · [SHA-256](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.19.1/SHA256SUMS.txt)**
+**[Windows MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.20.0/CKYTODO-Setup.msi) · [Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.20.0/CKYTODO.exe) · [SHA-256](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.20.0/SHA256SUMS.txt)**
 
-### 编辑器内录音
+### 多种 API 与自定义模型
 
-录音、说话示例和配置提示移到任务编辑器，语音服务的 API 与模型配置并入设置。
+支持多种服务接口格式，可获取服务提供的模型列表，或直接填写自定义模型 ID。
 
 **Windows 历史归档**　原程序构建于 2026 年 12 月 18 日。EXE 为原始文件，MSI 用同一安装模板重新封装，解包后已逐字节核对程序。此版未找到完整源码和可验证的 Mac 安装包。GitHub 自动生成的源码压缩包仅含版本说明和校验值。
 
-### Inline recording
+### API formats and custom models
 
-Record inside the task editor with an example and setup shortcut. Voice API and model configuration move into Settings.
+Choose from several API formats, fetch available models from a provider or enter a custom model ID.
 
 **Windows archive**　The original EXE was built on December 18, 2026. The MSI was repacked with the same installer template. Its extracted executable matches the original byte for byte. Complete source and a verified Mac build were unavailable. The automatic source archives contain only the release record and checksums.
 
