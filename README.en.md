@@ -1,182 +1,234 @@
-# CKYTODO
+# <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-[简体中文](README.md) · **English**
+[简体中文](README.md) · **English**　|　**v1.21.0** · Windows 10 / 11 · macOS 13+
 
-CKYTODO is an offline desktop planner for Windows and Mac. See classes, meetings, task deadlines and whole-list deadlines together in month, week or day view. The desktop widget keeps upcoming to-dos visible when you return to the desktop.
+**CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download the Windows installer (MSI)](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/CKYTODO-Setup.msi)** · **[Download the universal Mac disk image (DMG)](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/CKYTODO-macOS-universal.dmg)**
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO.exe)
 
-[v1.18.0 release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.18.0/SHA256SUMS.txt) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50221420541) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-**v1.18.0** adds search across fields and an eight-second window to undo a checkmark. Task and list editors ask before discarding changes. The calendar remembers your chosen day across short months and brings the selected date into view in a narrow week layout.
+[Install](#installation) · [Tasks](#tasks-and-lists) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [History](#development-history)
 
-![The English calendar and daily agenda show classes, tasks and deadlines together.](docs/screenshots/calendar-en.png)
+![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
-[View the Mac calendar in dark appearance](docs/screenshots/calendar-dark.png)
+**New in 1.21.0**　Switch instantly between Simplified Chinese, Traditional Chinese and English. Dictate in English or Mandarin, choose your own models, and apply one of four themes across the app and widget on Windows and Mac.
 
-## Getting started
+## Installation
 
-**Switch to English** on Windows or Mac. Open **设置** (Settings), stay on the first tab **工作区** (Workspace), and choose **English** at the top. The window and widget update immediately. [See the language switch](docs/screenshots/settings.png)
+**First launch in Chinese?** Open **设置 → 工作区 → 界面语言** and click **English**. If Traditional Chinese is active, look for **設定 → 工作區 → 介面語言**. The language switch updates the window, editors, calendar, widget and reminders. Your tasks, notes, custom list names and imported events keep their original wording. [See the language selector](docs/screenshots/settings.png)
 
-To verify your download, open a terminal in the download folder. Run `Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 CKYTODO-macOS-universal.dmg` on Mac. Compare the result with the entry for your file in the checksum list above.
+| Platform | First launch | Returning to the app |
+| --- | --- | --- |
+| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
+| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
-### macOS
+**Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
-Requires **macOS 13 Ventura or later**. The same DMG runs on Apple silicon and Intel Macs. Open it, drag CKYTODO to Applications, eject the disk image, and launch the app from Applications. The public build is ad-hoc signed and has not been notarized by Apple. If macOS flags the developer as unidentified, check the SHA-256 on the release page and follow Apple’s instructions for opening an individual app. [Apple’s guide](https://support.apple.com/en-us/102445)
+<details>
+<summary>Verify the download</summary>
 
-Use the CKYTODO menu bar icon to open the main window or show the desktop card. The card sits beneath ordinary windows. Drag it to move or resize it, or check off a task directly. Use `⌘ N` for a new task, `⌘ ⇧ N` for a new list, `⌘ F` to search, `⌘ ,` for Settings, and `⌘ Return` to save. Closing the main window keeps reminders running. Use `⌘ Q` to quit. Notifications and launch at login follow the permissions set on your Mac.
+Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/SHA256SUMS.txt).
 
-**To move between Windows and Mac**, export a backup under **设置 → 数据与字体** (Settings → Data & Font) on the original computer and restore it on the other. This manual transfer carries lists, tasks, steps, deadlines, recurrence, reminders, and shared preferences. The Mac stores data in `~/Library/Application Support/CKYTODO`. Each Mac manages its own login permissions. Restored widget positions are fitted to the available display area.
+- Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
+- macOS Terminal　`shasum -a 256 CKYTODO-macOS-universal.dmg`
 
-### Windows
+</details>
 
-The Windows edition runs on Windows 10 and 11 with .NET Framework 4.8 or later. Windows 10 version 22H2 and Windows 11 already include a compatible runtime. [Microsoft’s Windows and .NET Framework version guide](https://learn.microsoft.com/dotnet/framework/install/versions-and-dependencies)
+### The Mac workspace
 
-1. Download and run `CKYTODO-Setup.msi`. It creates two desktop shortcuts, **CKYTODO** for the main window and **CKYTODO 小组件** for the widget. The MSI is the only file you need to share with someone else.
-2. Open **CKYTODO**. Click the plus sign beside **我的清单** (My Lists) to create a list, or press `Ctrl + N` to add your first task to the inbox. Give it a due date to see it on the calendar.
-3. Double-click **CKYTODO 小组件** to show the widget on the current display. Closing the main window leaves reminders and the enabled widget running. To quit the app, right-click its icon in the Windows notification area and choose **退出 CKYTODO** (Exit CKYTODO).
+![CKYTODO for Mac in Dusk. The left sidebar holds workspaces and lists, the center shows today's progress and tasks, and the right panel previews deadlines.](docs/screenshots/mac-today-en.png)
 
-## Features
+The screenshots use sample tasks and classes. Mac images show a preview of the app’s interface. The voice walkthrough uses simulated recording and sample recognition results.
 
-### Organize tasks into lists
+## Tasks and lists
 
-Each task belongs to one list. Give lists a name and color, then add notes, tags, and individually checkable steps to each task. Choose **Normal**, **Important**, or **Urgent** as its priority. The **重要任务** (Important Tasks) view brings together unfinished tasks marked Important or Urgent.
+**Capture a task first.** Click **New Task** or press `Ctrl + N` on Windows or `⌘ N` on Mac. A title is enough to save. Use Inbox for things you want to sort later. Start from a list to preselect it, or from the calendar to bring in the selected date.
 
-New lists start with the current accent. Choose from [ten presets](docs/screenshots/list-colors-en.png), enter a six-digit hex code on Windows, or use the system color picker on Mac. Select **Revert** before saving to restore the original color. Changing the theme leaves saved list colors intact.
-
-Choose **删除任务** (Delete Task) or **删除清单** (Delete List) in the editor to review the item’s name and what will happen. Deleting a task also removes its steps. Deleting a custom list moves its tasks back to the inbox. Press Esc or choose **取消** (Cancel) to return to your draft. [See the confirmation dialog](docs/screenshots/delete-confirmation.png)
-
-**今日待办** (Today) groups overdue items, items due today, and completed tasks that were due today. **未来七天** (Next Seven Days) helps you plan ahead. Sort by deadline, priority, or creation time. Tasks with steps show how many you have completed.
-
-**Search across fields** with `Ctrl + F` on Windows or `⌘ F` on Mac. Separate keywords with spaces. Each word can match a different field, including the title, list name, tags, notes, and steps. For example, searching for `Study calibration` can find a task on the Study list with a step called “Check calibration.” [See the matching excerpts](docs/screenshots/search-en.png)
-
-**Undo a checkmark** within eight seconds of completing or reopening a task in the main task list. Click **Undo** beside **New Task**. This also removes any repeat created by that action and restores the widget order. Switching views, changing the search, or saving another change dismisses Undo.
-
-**Keep an unfinished edit** by choosing **Keep editing**, the default when you press Esc, click Cancel, or close the editor after changing a task or list. Reverting your edits lets you close the editor directly.
-
-### Import a timetable or subscribe to a calendar
-
-Open **日历** (Calendar), click **导入课表** (Import Timetable), and select the ZIP from your school or an individual `.ics` file. The adjacent **日程来源** (Calendar Sources) button lets you add or refresh a subscription. [iCalendar specification](https://datatracker.ietf.org/doc/rfc5545/)
-
-| What you have | How to use it |
+| Goal | How it works |
 | --- | --- |
-| A ZIP timetable from a school or calendar app | Select the ZIP directly. CKYTODO imports the `.ics` and `.ICS` files inside it, including subfolders. The timetable appears as one local source. Reimport a ZIP with the same name to update it. |
-| An individual `.ics` file | Select the file to keep an offline copy. If your provider also offers a feed URL, you can subscribe for updates. [Google Calendar export instructions](https://support.google.com/calendar/answer/37111?hl=en) |
-| A calendar subscription link | Paste the provider’s iCal, ICS or webcal feed URL into Calendar Sources. In Canvas, open Calendar and select **Calendar Feed** to copy your personal URL. The address must return calendar data directly. [Canvas Calendar Feed instructions](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar) |
+| Plan the day | Today separates overdue, due today and completed items. The progress card counts tasks due today and updates as you check them off. |
+| Look ahead | Open Next 7 Days or select a date in the mini calendar. Green marks days with pending deadlines. |
+| Prioritize | Choose Normal, Important or Urgent. The Important view collects unfinished tasks in the last two groups. Sort by due date, priority or creation time. |
+| Break down a project | Give each task checkable steps such as “Label the charts” and “Check the error analysis”. A progress count appears on the row. Add multiline notes and tags that work across lists. |
+| Separate work and personal lists | Click the plus beside My Lists. Pick one of ten colors, enter a six-digit hex code on Windows or use the color picker on Mac. Revert before saving to recover the previous color. |
+| Track two deadlines | The lab report is due at 17:00, while the entire Lab project list is due at 18:00. The calendar shows both. Editing one preserves the other. |
 
-In **Month**, date cells expand as you resize the window. Select a date to see its classes, tasks, and list deadlines. **Week** shows one column per day against a shared time axis. **Day** gives one date the full width. All-day classes and date-only deadlines appear at the top. Timed classes span their duration, overlapping classes sit side by side, and deadlines appear at the time they are due. Early classes and late deadlines automatically extend the visible hours.
-
-![Week timetable with a Monday lecture and two deadlines, a Wednesday electronics lab and an all-day registration date on Friday.](docs/screenshots/week-timetable.png)
-
-In Week and Day views, a thin rose line marks the current time in today’s column. Click **今天** (Today) to bring the current time into view. If you scroll to another hour, the marker keeps moving while you read.
-
-Open a class in the calendar and click **创建待办** (Create Task). The draft keeps the class title, uses that occurrence’s start time as the deadline and puts the location in Notes. For a Wednesday lab at 14:00, you could rename the draft “Prepare for lab” and move the deadline to noon. All-day events give you a date-only deadline. Saving creates one independent task even when the class repeats.
-
-[Current time in Week view](docs/screenshots/calendar-now.png) · [Create a task from event details](docs/screenshots/event-task.png) · [Mac Day view in dark mode](docs/screenshots/calendar-now-dark.png)
-
-Timed events with a time zone follow the computer’s local time. All-day events keep their calendar dates. Subscriptions retain their most recent successful download for offline use. To keep subscriptions active on another computer, use **导出备份** (Export Backup) under Data & Font. To take only the downloaded timetable, choose **导出离线副本** (Export Offline Copy), which removes CKYTODO’s saved subscription addresses. Both files contain task notes and event text, which may include personal information and meeting links. Use version 1.7 or later on both computers when moving calendars between them.
-
-Try the sample in the week of **February 22, 2027**. It includes a Monday lecture, a fortnightly Wednesday lab, and an all-day registration date on Friday. The next Monday lecture moves to **Tuesday, March 2**, and the **March 8** class is canceled. The sample timetable uses China Standard Time. [Download the sample timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics)
-
-While the calendar is open, CKYTODO checks subscriptions that were last updated at least **six hours** ago. Open Calendar Sources to refresh or remove a feed manually. Reimport a local file with the same name to update it. Each source can be up to **2 MiB**, with up to **32 sources**. For a spreadsheet, image or signed-in timetable page, first export iCalendar events from the original service. Imported events are read-only. Edit them in the original calendar, then refresh the subscription or reimport the file.
-
-Supported schedules include daily, weekly, monthly and yearly series, occurrence counts or end dates, extra classes, and individual moves and cancellations. ZIP files can be up to 16 MiB, with up to 128 calendar files and 2 MiB of calendar content after decompression. If a calendar is damaged, the existing timetable stays intact. Embedded fixed offsets also work with localized time zone names used by some Outlook exports. Sub-daily recurrence, changes to all future occurrences in a series, and unrecognized time zones produce an import error. Course alarms remain with the original calendar.
-
-### See list and task deadlines on one calendar
-
-In the screenshot above, **February 22** starts with a **09:00–10:30** Signals and Systems lecture in room A201. The first lab preparation task is due at **17:00**, and its parent list is due at **18:00**. Choosing the date brings all three into the day’s agenda.
-
-Set just a date or add an exact time. A task created from the calendar starts with the selected date. A task created inside a list starts in that list. In Settings, choose whether to show completed tasks and list deadlines independently, and whether the week starts on Monday or Sunday.
-
-### Recurring tasks and reminders
-
-In the task editor, pick a date, choose a time or type the exact minute. Choose **全天** (All Day) for a date-only deadline. Double-click an empty slot in Week or Day view to start a task with that date and half-hour already filled in.
-
-Use the first deadline as occurrence one. Set an interval in days, weeks, months or years. Weekly rules support multiple weekdays. Monthly and yearly rules support a date or an ordinal weekday such as the last Friday. A yearly rule uses the month of the first deadline. Let a series run indefinitely, end on a date or stop after a total number of occurrences. The editor previews the actual dates before you save. [See the task editor](docs/screenshots/task-schedule.png)
-
-For a reading log due every other Monday and Thursday, start on the first Monday, choose an interval of two weeks, then select both weekdays. Completing an occurrence keeps its history and creates the next outstanding task, which appears in the calendar and widget according to their filters. When you finish late, missed dates count toward the limit and the next deadline is the first one still in the future.
-
-Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hour, or one day beforehand. For date-only tasks, choose the hour that reminders count back from. Leave the app running in the notification area to receive reminders while the main window is closed.
-
-### Desktop widget
-
-The widget sits on the desktop beneath ordinary app windows. The date header matches the lilac progress card in the main window. Beside the large day number, a pixel calendar marks today in purple and days with pending deadlines in green. A green stripe appears on today's purple square when something is due. Tasks appear below in deadline order by default. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
-
-**To reorder widget items**, hold a task or list title for about 0.35 seconds until the row turns purple. Drag up or down and release at the insertion line. Pause near the top or bottom to scroll, or release outside the list to cancel. The widget still selects the earliest deadlines matching your filters and remembers the relative order you chose. The main window and calendar keep their own sorting. To start over, go to **Settings → Desktop → Reset to due date order**.
-
-Click the large date to open today in the calendar. To see another day this month, hover over the month map to read the date and weekday, then click that cell. The main window opens on the selected date in your current month, week or day view. Deadline markers on the widget follow the widget's own filters.
-
-When space is tight, the widget uses `!` for Important and `!!` for Urgent to leave room for titles and deadlines. Hover over a title to read the full title, deadline and task list. Check off a task on the card, or use the plus sign in the upper-right corner to create a task for today.
-
-<img src="docs/screenshots/widget.png" alt="The desktop widget has a pixel calendar on its purple header. Green markers identify days with outstanding deadlines." width="326">
-
-[View the date header in a narrow widget](docs/screenshots/widget-narrow.png) · [View the widget in Mac dark appearance](docs/screenshots/widget-dark.png)
-
-Drag the header to move the widget or its lower-right corner to resize it. Width, height, and text size are independent. For example, you can fix the width and let the height follow the contents. Show 1–10 items across all dates, today, or the next seven days. You can also filter for Important and Urgent tasks or hide list deadlines.
-
-## Interface design
-
-The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
-
-In light mode, a lilac `#EEE0FF` sidebar frames a cream `#FFFCF7` workspace. Ordinary rows have short, pale shadows. The active row stands out with dark plum `#281735` text on `#A882FF` and a solid shadow. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
-
-Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The New Task button uses the same purple fill and dark text as the selected sidebar item. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
-
-A solid shadow sits below and to the right of each raised button. Hover to lift the face, press to push it down and release to let it rise again. The original click target stays in place. Calendar cells respond with color so you can scan across dates without moving the grid. Buttons still change color when your system reduces motion.
-
-![The pointer hovers over Import, moves to Sources, presses it and moves away.](docs/screenshots/buttons.gif)
-
-Outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
-
-![The Today view shows one of four tasks complete and a progress bar at 25 percent.](docs/screenshots/today-en.png)
-
-Switch between Month, Week and Day with the calendar's segmented control. Click the period heading to jump to a date without leaving that view. In task and list editors, Today and Tomorrow indicate the current selection. Changing the date preserves any time you entered.
-
-Month navigation remembers the day you picked. From January 31, the next two months land on the last day of February and then on March 31. Pick a new day to change that preference. In a narrow week view, jumping to a date brings its column into view. Hour labels stay visible as you scroll sideways.
-
-| When you use the app | How the layout adapts |
+| List color and deadline | Search across fields |
 | --- | --- |
-| Planning in a wide window | Switch views and lists on the left. The center shows tasks or the month calendar. The right panel previews upcoming deadlines in task views and the selected day’s agenda in calendar view. |
-| Using a small window or large text | A navigation button opens the collapsed sidebar. Long task titles wrap, and you can scroll to the day’s agenda. In a narrow Settings window, controls move below their labels. |
-| Moving between displays with different scaling | The main window, editors, and widget redraw at the destination display’s pixel density. The app’s text size is adjustable separately, including date pickers and drop-down menus. |
+| <img src="docs/screenshots/list-colors-en.png" width="350" alt="Editing the color and deadline of the Lab project list"> | <img src="docs/screenshots/search-en.png" width="500" alt="Search results include matches inside steps"> |
 
-Hover over either divider beside the center pane and drag left or right. Release to save that side’s width, press `Esc` to cancel, or double-click to restore automatic sizing. You can also focus a divider with `Tab`, move it with the arrow keys, and reset it with `Home`. Narrow windows temporarily shrink or hide panels. Widen the window to recover your preferred widths.
+**Find a detail.** Press `Ctrl + F` or `⌘ F` and separate terms with spaces. A query such as `Study calibration` can match a list name and a step in the same task. Search also checks titles, notes and tags, even when tags are hidden.
 
-Drag rows up or down within **工作空间** (Workspace) or **我的清单** (My Lists). Release at the insertion line to place a row. Each group remembers its order. To move through a long list, drag toward the edge to scroll or hover over a paging button to change pages. Press `Esc` to cancel the drag.
+**Undo an accidental checkmark.** Check off or reopen a task in the main list and you have **eight seconds** to undo. If completion created the next occurrence, undo removes the new copy and restores the prior widget order. Changing views, editing the search or saving another change ends that undo window.
 
-| Windows shortcut | Action |
+Closing an edited task or list lets you return to the unsaved draft. Deleting a task removes its steps. Deleting a custom list moves its tasks to Inbox. [View the confirmation dialog](docs/screenshots/delete-confirmation.png)
+
+## Voice input
+
+Click the microphone at the right end of the name field in **New Task**. The icon changes to a stop button and a short guide appears over the form. If setup is incomplete, the popover links directly to Settings. Manual entry works without an API key.
+
+> From next week, team meeting every Monday at 9 am. Add it to Work, mark it urgent and remind me 10 minutes before. Gather the data, then prepare handouts.
+
+| In-place recording guide | Editable task draft |
 | --- | --- |
-| `Ctrl + N` / `Ctrl + Shift + N` | Create a task / create a list |
-| `Ctrl + F` | Focus the search box |
-| `Ctrl + Z` | Undo the last checkmark change in the main task list. In a text field, undo typing as usual |
-| `Ctrl + Enter` | Save in the task editor |
-| `Win + D` | Show the Windows desktop and widget |
+| <img src="docs/screenshots/mac-mic-en.png" width="420" alt="Mac microphone button, recording timer and example phrase"> | <img src="docs/screenshots/mac-draft-en.png" width="355" alt="Draft showing a weekly Monday meeting, urgent priority, a ten-minute reminder and two steps"> |
 
-The title field takes focus when you create a task. With a Chinese input method, Space or Enter confirms a candidate. Enter adds a line in notes or advances to the next checklist step when editing steps.
+1. **Describe one task.** Mention its list, place, time, priority, recurrence, reminder, steps or tags. Choose a multilingual transcription model with automatic detection to speak English or Mandarin regardless of the interface language. “Study list”, “学习清单” and “學習清單” can all refer to the built-in Study list.
+2. **Click again to stop and process.** Each recording is limited to five minutes. At the limit you still confirm before sending. Press `Esc` during recording to discard. If the service fails, use the retry or settings action in the popover.
+3. **Check the result.** Review the first due date, the selected weekdays and the preview of upcoming dates. If more than one list matches, the app keeps your selection and asks you to check it. The task is saved only when you click **Create Task**.
 
-## Settings
+### Configure Voice & AI
 
-Choose **简体中文** or **English** under **Workspace → Language**. CKYTODO starts in Simplified Chinese on a fresh installation and remembers your choice between sessions. A backup carries the setting across computers. Task text, renamed lists, notes and imported events stay in their original language. System file pickers and permission prompts may follow your operating system’s language. [View Mac settings](docs/screenshots/settings-mac-en.png)
+Open **Settings → Voice & AI**. Transcription and task extraction can use different providers.
 
-| Settings page | What you can change |
+| Stage | Supported API formats | What the provider receives |
+| --- | --- | --- |
+| Transcription | OpenAI-compatible audio transcription or Google Gemini | The recording |
+| Task extraction | OpenAI Chat Completions and compatible APIs, OpenAI Responses, Claude Messages, DeepSeek or Google Gemini | Transcript, local time, calendar reference and instructions for filling in a task |
+
+| Windows settings | Mac settings |
 | --- | --- |
-| 工作区 · Workspace | Language, text size (85%, 100%, 115%, 130%, or 150%), startup view, default sort order, compact task rows, month/week/day view, first day of the week, and calendar contents |
-| 任务与提醒 · Tasks & alerts (Mac: Tasks) | Default list, priority, due date, and reminder for new tasks, plus the reminders switch and the reference hour for date-only tasks |
-| 桌面与启动 · Desktop | Widget visibility, fixed or automatic width and height, item count, date range, priority filter, list deadlines, reset to due date order, and launch at sign-in |
-| 数据与字体 · Data & Font | Export or restore a backup, open the local data folder, or import the Lemi pixel font |
-| 个性化 · Personalize | Accent color, reduced motion, today’s progress, calendar panel, upcoming deadlines (3, 5, 8, or 10), sidebar counts, list names, tags, weekend shading, and widget text size, dot calendar, list names, priority badges, and row spacing |
+| <img src="docs/screenshots/voice-api-en.png" width="410" alt="Windows voice service, task extraction and model discovery controls"> | <img src="docs/screenshots/mac-api-en.png" width="365" alt="Mac service settings with editable model IDs"> |
 
-In **Personalize**, choose Lilac, Rose, Apricot, or Mint for the main window and widget. Your list colors stay intact and green still marks days with deadlines. Hide the calendar panel to give tasks more space. Hidden tags remain searchable. **Reset only this page** restores the defaults for these 14 preferences.
+- Select a format, enter a base URL or full endpoint, and put the API key in its own field. Compatible formats can share a URL and key. Pair Claude or DeepSeek with a separate transcription service.
+- Choose a preset, use **Fetch models** to query the provider, or enter the model ID directly. Check that the model supports the chosen operation and is available to your account. Save settings and return to your draft.
+- Your providers may charge for processing and retain requests. Credentials are stored under the current Windows user with encryption or in the macOS Keychain. You can clear them from Settings. Task backups omit the voice service configuration and keys.
 
-<img src="docs/screenshots/personalize-en.png" alt="Personalize shows four accent previews and controls for motion, progress and the calendar panel." width="560">
+## Calendar and timetables
 
-Text size defaults to 100%. The widget follows the app unless you choose a separate text size in **Personalize**. Widget dimensions use Windows device-independent pixels (DIPs). In **Desktop**, choose **Reset widget size** to let the card fit its contents again.
+**One day in three views.** In this example, December 18 starts with a circuit lab. There is a report due at 17:00 and a separate deadline for the entire project at 18:00. Switch views to see how that day fits into the week.
 
-<img src="docs/screenshots/settings-en.png" alt="Choose Simplified Chinese or English at the top of Workspace settings." width="560">
+![Week view with classes, tasks, all-day entries and a red current-time line.](docs/screenshots/week-en.png)
+
+| Month · spot busy days | Day · see the time available |
+| --- | --- |
+| <img src="docs/screenshots/calendar-en.png" width="450" alt="Month grid with the selected day's agenda on the right"> | <img src="docs/screenshots/day-en.png" width="450" alt="Day view with blocks for timed classes and tasks"> |
+
+- **Month** fills the available workspace as you resize. Select a day to read its agenda, or click the date heading to jump. Moving forward from January 31 through February brings you back to March 31.
+- **Week** shows one column per day. Events are drawn to duration, overlaps appear side by side, and all-day entries and date-only deadlines stay at the top. The hour scale stays visible as you scroll sideways.
+- **Day** expands one date into a single column. A red line marks the current time. Click Today to return to the current hours. Double-click an empty slot in Week or Day to start a task at the selected hour or half-hour.
+- **Turn an event into a task.** Open a class and click **Create Task** to copy its title, start time and location. Rename it “Prepare for circuit lab” and move the deadline earlier. An all-day event brings in just the date. The new task is independent of the original calendar and its recurrence.
+
+<details>
+<summary>See Month, Week and Day on Mac</summary>
+
+![Mac month grid and the selected date](docs/screenshots/mac-month-en.png)
+![Mac week timetable showing classes and deadlines together](docs/screenshots/mac-week-en.png)
+![Mac day view and current time](docs/screenshots/mac-day-en.png)
+
+</details>
+
+### Import a file or subscribe
+
+| What you have | What to do |
+| --- | --- |
+| A school ZIP archive | Choose **Calendar → Import** and select the ZIP directly. CKYTODO groups all `.ics` and `.ICS` files in its folders as one source. Reimport the same filename to replace it. |
+| A single `.ics` file | Import [iCalendar](https://datatracker.ietf.org/doc/rfc5545/) events for offline viewing. Timed events respect time zones. All-day events keep their dates. |
+| An HTTPS or `webcal://` feed | In **Sources**, paste a direct calendar feed such as a Canvas Calendar Feed. Refresh or remove it there. Opening Calendar checks subscriptions at least six hours old. The last successful copy stays available offline. |
+
+| Manage timetable sources | Create a task from a class |
+| --- | --- |
+| <img src="docs/screenshots/sources-en.png" width="390" alt="Importing a timetable, subscribing to a calendar and removing a source"> | <img src="docs/screenshots/event-task-en.png" width="400" alt="Circuit lab details and Create Task action"> |
+
+**Try a sample.** [Download the example timetable](https://raw.githubusercontent.com/JerryPhoenixCKY/CKYTODO/main/docs/examples/spring-timetable.ics), import it and go to the week of **February 22, 2027**. Look for the Monday lecture, alternating Wednesday lab and Friday all-day event. The following Monday lecture moves to March 2. March 8 is cancelled. The example uses China Standard Time.
+
+<details>
+<summary>Supported schedules, import limits and troubleshooting</summary>
+
+- Daily, weekly, monthly and yearly recurrence, end dates, occurrence counts, exceptions, extra sessions and cancellations are supported. Hourly rules, changes to all future occurrences in one exception, and unrecognized time zones are unsupported.
+- Up to 32 sources, each with up to 2 MiB of calendar data. A ZIP may contain up to 128 calendar files, with a 16 MiB archive limit and a combined 2 MiB of expanded calendar data. A failed import preserves the previous timetable.
+- For a screenshot, spreadsheet or page requiring sign-in, export ICS or obtain a feed URL first. Imported events are read-only. Manage class changes and class alerts in the original service.
+- [Export from Google Calendar](https://support.google.com/calendar/answer/37111) · [Get a feed from Canvas](https://community.instructure.com/en/instructure/kb/articles/662804-how-do-i-view-the-calendar-ical-feed-to-subscribe-to-an-external-calendar)
+
+</details>
+
+## Recurring tasks and reminders
+
+Use a quick date, a calendar picker, a time preset or an exact time typed to the minute. Choose **All day** to keep only the date. The first due date counts as occurrence one. A preview shows the next dates before you save.
+
+| Example | Set it up |
+| --- | --- |
+| Review every three days | Choose Daily and set the interval to 3. |
+| Report every other Monday and Thursday | Choose Weekly, set the interval to 2 and select both weekdays. Stop after 8 occurrences to include the first in the total. |
+| Close the books on the last Friday each month | Choose Monthly, then select the last Friday by weekday. You can also select a fixed day of the month. |
+| Renew a membership annually | Choose Yearly. The first deadline sets the month. Repeat indefinitely, end on a date or set a total count. |
+
+<p align="center"><img src="docs/screenshots/task-schedule-en.png" width="490" alt="Every other Monday and Thursday at 14:30 for eight occurrences with a 15-minute reminder"></p>
+
+Completing an occurrence keeps its history and creates the next task. If you finish late, missed dates count toward the total and the next task starts at the next future occurrence.
+
+**Reminders** can fire at the deadline or 5, 10, 15 or 30 minutes, one hour or one day in advance. For all-day tasks, choose a reference hour under Settings → Tasks & alerts. Closing the main window leaves reminders running in the background. Quitting the app stops them.
+
+## Desktop widget
+
+The card stays beneath ordinary windows. Use `Win + D` on Windows or the menu bar icon on Mac to find it. Click an item to edit it, check off a task in place, or use the plus button for a new task due today.
+
+| Windows · Lilac | Mac · Dusk |
+| --- | --- |
+| <img src="docs/screenshots/widget-lilac-en.png" width="326" alt="Windows card with independent list and task deadlines"> | <img src="docs/screenshots/mac-widget-en.png" width="326" alt="Mac widget with the Dusk sky and dot calendar"> |
+
+- **Jump to a date.** Click the large date for today or a dot for another day. Green marks deadlines that match the widget filters.
+- **Set your own order.** Hold an item title for about 0.35 seconds, drag it to the insertion line and release. Move to an edge to scroll or release outside the list to cancel. The main window keeps its own sort. Choose **Reset to due date order** under Desktop to start over.
+- **Resize the card.** Drag its header to move it and the lower-right corner to resize. Width and height can be fixed or automatic independently. Set a separate text size for the widget. Narrow cards use `!` for important tasks and `!!` for urgent ones. Hover for details.
+- **Choose what appears.** Show 1–10 items from all dates, today or the next seven days. Limit the card to important and urgent tasks or hide list deadlines. The app takes the earliest deadlines that match your filters and applies your saved relative order. [Widget settings](docs/screenshots/widget-settings-en.png)
+
+## Appearance and settings
+
+Square buttons, dark outlines, solid shadows and a spiral notebook illustration appear throughout the app. Lilac pairs `#A882FF` with a light sidebar and warm paper. Dusk adds clouds and stars to the progress panel and widget. Themes update the calendar and dialogs together and preserve the colors of existing lists.
+
+| Lilac | Blue | Hermès Orange | Dusk |
+| --- | --- | --- | --- |
+| [<img src="docs/screenshots/widget-lilac-en.png" width="202" alt="Lilac widget">](docs/screenshots/today-en.png) | [<img src="docs/screenshots/widget-blue-en.png" width="202" alt="Blue widget">](docs/screenshots/theme-blue-en.png) | [<img src="docs/screenshots/widget-orange-en.png" width="202" alt="Hermès Orange widget">](docs/screenshots/theme-orange-en.png) | [<img src="docs/screenshots/widget-dusk-en.png" width="202" alt="Dusk widget">](docs/screenshots/mac-today-en.png) |
+
+Click a card above for a full workspace preview. Buttons lift on hover and press into their shadows without changing their click target. **Reduce motion** preserves the color feedback. [Design reference](https://www.loot-drop.io/)
+
+![Hover and press feedback on the calendar toolbar](docs/screenshots/buttons.gif)
+
+**Arrange your workspace.** Drag rows within Workspace and My Lists to reorder each group. Drag either sidebar boundary to set its width. Press `Esc` to cancel or double-click to restore automatic sizing. Focus a divider with `Tab` to adjust it with the arrow keys or reset it with `Home`. Sidebars contract on smaller screens and recover their saved widths as space returns.
+
+| Settings page | Available controls |
+| --- | --- |
+| Workspace | Language, text size from 85% to 150%, start page, sorting, compact rows, calendar view, first weekday and visible deadlines |
+| Tasks & alerts | Default list, priority, due date and reminders, the all-day reference hour and the master reminder switch |
+| Desktop | Widget visibility, dimensions, item count, filters, reset order and launch at login |
+| Data & font | Full backup, offline copy, restore, data directory and local font import |
+| Personalize | Four themes, motion, progress card, side panel, 3 / 5 / 8 / 10 upcoming items, counts, list names, tags, weekend tint, widget text size and visible details. This page can be reset independently. |
+| Voice & AI | API formats, addresses, keys, model discovery, custom IDs and clearing credentials |
+
+| Workspace and language | Themes and layout |
+| --- | --- |
+| <img src="docs/screenshots/settings-en.png" width="390" alt="Language selection, text size and calendar preferences"> | <img src="docs/screenshots/personalize-en.png" width="390" alt="Four theme choices and individual display controls"> |
+
+[Traditional Chinese workspace](docs/screenshots/today-hant.png) · [Traditional Chinese settings](docs/screenshots/settings-hant.png)
+
+### Keyboard shortcuts
+
+| Action | Windows | Mac |
+| --- | --- | --- |
+| New task / list | `Ctrl + N` / `Ctrl + Shift + N` | `⌘ N` / `⌘ ⇧ N` |
+| Search | `Ctrl + F` | `⌘ F` |
+| Undo a checkmark in the main list | `Ctrl + Z` | `⌘ Z` |
+| Save an edit | `Ctrl + Enter` | `⌘ Return` |
+| Dismiss a popover or cancel a drag | `Esc` | `Esc` |
+
+## Backups and migration
+
+On the original computer, export a backup from **Settings → Data & font**. Copy it to the other computer and choose **Restore backup**. Windows and Mac can exchange backups in either direction. Restoring replaces the current data, so back up the destination first. Later changes require another manual transfer.
+
+- **Export backup** includes tasks, lists, steps, recurrence, reminders, schedules, refreshable subscription URLs and shared preferences.
+- **Export offline copy** removes the saved subscription URLs. Tasks, notes and original event content can still include private details or meeting links. Check the contents before sharing.
+- Configure voice services and system permissions separately on each computer. Mac data lives in `~/Library/Application Support/CKYTODO`.
+
+<p align="center"><img src="docs/screenshots/backup-en.png" width="590" alt="Full backup, offline copy and restore actions"></p>
 
 ## Development history
 
 Early development focused on two everyday needs. The calendar needed to show each project’s deadline alongside its tasks, and the desktop needed to show what was due at a glance. Once the Windows installer and desktop card were in place, subsequent releases addressed text size, widget dimensions, sidebar ordering, and slow navigation in large task collections.
+
+<details>
+<summary>View the release timeline and earlier performance measurements</summary>
 
 | Date | Release | What changed |
 | --- | --- | --- |
@@ -209,8 +261,11 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 15, 2026 | [v1.15.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.1) | Brightened the violet sidebar and progress card. Increased the weight of English text, list names and time labels. Adjusted spacing for English navigation and count badges in narrow windows. |
 | Dec 15, 2026 | [v1.15.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.2) | Restored the original purple hue while keeping the brighter sidebar, heavier English text and button motion. |
 | Dec 17, 2026 | [v1.18.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) | Added personalization, list colors, resizable sidebars and drag ordering in the widget. Added search across fields, step progress, checkmark undo and protection for unsaved edits. Improved month navigation, narrow week views and large text in the widget. Windows preserves distinct backup versions before a restore. |
+| Dec 18, 2026 | [v1.21.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.0) | Added Traditional Chinese, English and Mandarin voice drafts, configurable speech and extraction models, and four coordinated themes for Windows and Mac. Verified the universal Mac app on Apple silicon and Intel and tested backup transfers between platforms. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
+
+</details>
 
 ## Local data and fonts
 
