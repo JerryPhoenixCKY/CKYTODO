@@ -93,7 +93,6 @@ namespace Dayfold
             };
             setMinimums(workArea); WindowWorkArea.Track(this, setMinimums);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            FontFamily = Brand.Font;
             FontWeight = Brand.BodyWeight;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             UseLayoutRounding = true;
@@ -142,7 +141,6 @@ namespace Dayfold
             hint.Foreground = DialogTheme.Muted;
             search.Padding = new Thickness(0);
             search.FontSize = 13;
-            search.FontFamily = hint.FontFamily = Brand.Mono;
             search.VerticalContentAlignment = VerticalAlignment.Center;
             search.GotKeyboardFocus += delegate { searchFrame.BorderBrush = DialogTheme.Link; searchFrame.BorderThickness = new Thickness(2); };
             search.LostKeyboardFocus += delegate { searchFrame.BorderBrush = DialogTheme.Ink; searchFrame.BorderThickness = new Thickness(1, 1, 2, 2); };
@@ -453,6 +451,8 @@ namespace Dayfold
         {
             commandLanguage = app.State.Options.Language;
             Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name);
+            FontFamily = Brand.Font;
+            search.FontFamily = hint.FontFamily = Brand.Mono;
             commandTheme = Theme.Key;
             clearSearch.Content = Glyph("close", Muted, 12);
             undoButton.Background = B(Rail);

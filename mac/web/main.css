@@ -518,6 +518,7 @@ dialog::backdrop { background:rgba(var(--shadow-rgb,0,0,0),.32); }
 .setting-row.language-row { container-type:inline-size; flex-wrap:wrap; padding-top:0; gap:.3rem; }
 .language-switch { display:inline-flex; flex-wrap:wrap; max-width:100%; gap:2px; padding:2px; background:var(--tint); border:1px solid var(--button-line); box-shadow:2px 2px 0 var(--button-shadow); }
 .language-switch button { border:1px solid transparent; background:transparent; padding:.34rem .8rem; font-size:.85rem; color:var(--muted); }
+.language-switch button:lang(zh-Hant) { font-family:var(--font-traditional); }
 .language-switch button:hover { background:var(--hover); }
 .language-switch [aria-pressed=true] { background:var(--accent); color:var(--accent-ink); border-color:var(--keyline); font-weight:700; }
 .language-switch button:focus-visible { outline-offset:-2px; }

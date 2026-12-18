@@ -24,8 +24,8 @@ namespace Dayfold
             Surface = new SolidColorBrush(), Shadow = new SolidColorBrush(),
             Error = new SolidColorBrush(), DangerFill = new SolidColorBrush();
         internal static readonly Brush DangerButton = Paint("#A32D54");
-        internal static readonly FontFamily Mono = Brand.Mono;
         private static ResourceDictionary styles;
+        private static FontFamily styleFont;
 
         static DialogTheme() { Apply(Personalization.Current); }
 
@@ -87,7 +87,12 @@ namespace Dayfold
 
         internal static Style Style(string key)
         {
-            if (styles == null) styles = CreateStyles();
+            // A sealed WPF style keeps its original font even after the locale changes.
+            if (styles == null || styleFont != Brand.Font)
+            {
+                styles = CreateStyles();
+                styleFont = Brand.Font;
+            }
             return (Style)styles[key];
         }
 

@@ -55,6 +55,10 @@ namespace Dayfold.Tests
                     Run("RefreshView");
                     Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("暫無待辦") && TextIn(empty).Contains("待辦日程"),
                         "widget switches Chinese scripts without replacing its host");
+                    var traditional = Visuals(empty.RootVisual).OfType<TextBlock>().Single(t => t.Text == "暫無待辦");
+                    Check(traditional.FontFamily.Source.StartsWith("Microsoft JhengHei UI") &&
+                        RenderedFaces(traditional).All(f => !f.FamilyNames.Values.Any(IsLemi)),
+                        "widget renders every Traditional glyph without the pixel face");
                     Check(planner.UpdateOptions(o => o.Language = "en"), "set widget language");
                     Run("RefreshView");
                     Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("No tasks") && TextIn(empty).Contains("My tasks"),

@@ -28,6 +28,7 @@ namespace Dayfold
         readonly Border header = new Border();
         readonly Button close;
         readonly Button saveVoice;
+        readonly TextBlock versionLabel;
         Editors.VoiceSettingsForm voiceForm;
         Button selectedLanguage;
         int section;
@@ -45,7 +46,6 @@ namespace Dayfold
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
             Background = DialogTheme.Canvas; Foreground = DialogTheme.Ink; UseLayoutRounding = true;
-            FontFamily = Brand.Font;
             FontWeight = Brand.BodyWeight;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             FontSize = 14;
@@ -83,8 +83,9 @@ namespace Dayfold
             DockPanel.SetDock(saveVoice, Dock.Right); footer.Children.Add(saveVoice);
             Version version = typeof(Preferences).Assembly.GetName().Version;
             var footText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            footText.Children.Add(new TextBlock { Text = "CKYTODO  /  " + version.ToString(3), Foreground = DialogTheme.Muted,
-                FontFamily = DialogTheme.Mono, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+            versionLabel = new TextBlock { Text = "CKYTODO  /  " + version.ToString(3), Foreground = DialogTheme.Muted,
+                FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+            footText.Children.Add(versionLabel);
             status.Visibility = Visibility.Collapsed;
             footText.Children.Add(status); footer.Children.Add(footText);
             scroll.Content = body; layout.Children.Add(scroll);
@@ -108,6 +109,9 @@ namespace Dayfold
         {
             displayedLanguage = app.State.Options.Language;
             displayedAppearance = app.State.Options.Appearance;
+            Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name);
+            FontFamily = close.FontFamily = saveVoice.FontFamily = Brand.Font;
+            versionLabel.FontFamily = Brand.Mono;
             Title = UiLang.Pick("CKYTODO 设置", "CKYTODO Settings");
             header.Child = DialogTheme.Header(UiLang.Pick("设置", "Settings"), "\uE713");
             close.Content = UiLang.Pick("完成", "Done");
@@ -171,10 +175,12 @@ namespace Dayfold
             actions.Children.Add(Button(UiLang.Pick("数据文件夹", "Data folder"), Folder));
             group.Children.Add(actions);
             Heading(UiLang.Pick("界面字体", "Interface font"));
-            Detail(UiLang.Pick("英文使用内置的 Space Grotesk 和 Space Mono。中文优先使用乐米像素体，未安装时使用系统字体。",
-                "English uses the bundled Space Grotesk and Space Mono fonts. Chinese uses Lemi Pixel if available, or a system font."));
-            Detail(UiLang.Pick("导入本机的乐米像素体 TTF 文件后，从托盘退出并重新打开 CKYTODO 即可使用。",
-                "After importing a local Lemi Pixel TTF file, quit from the system tray and reopen CKYTODO."));
+            Detail(UiLang.Traditional
+                ? "繁體中文優先使用微軟正黑體 UI。匯入樂米像素體只會影響簡體中文介面與英文介面中的中文字。"
+                : UiLang.Pick("繁体中文优先使用微软正黑体 UI。简体中文可使用乐米像素体。英文使用内置的 Space Grotesk 和 Space Mono。",
+                    "Traditional Chinese uses Microsoft JhengHei UI when available. Simplified Chinese can use Lemi Pixel. English uses Space Grotesk and Space Mono."));
+            Detail(UiLang.Pick("导入乐米像素体 TTF 文件后，从托盘退出并重新打开 CKYTODO 即可使用。",
+                "After importing a Lemi Pixel TTF file, quit from the system tray and reopen CKYTODO."));
             var fonts = new WrapPanel();
             fonts.Children.Add(Button(UiLang.Pick("导入乐米像素体", "Import Lemi Pixel"), ImportFont));
             group.Children.Add(fonts);

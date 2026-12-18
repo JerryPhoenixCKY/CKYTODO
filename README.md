@@ -1,26 +1,26 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-**简体中文** · [English](README.en.md)　|　**v1.21.0** · Windows 10 / 11 · macOS 13+
+**简体中文** · [English](README.en.md)　|　**v1.21.1** · Windows 10 / 11 · macOS 13+
 
 把课表、会议和待办放在同一张日历上。**CKYTODO** 是一款本地保存数据的桌面应用。你可以在电脑上离线整理任务，回到桌面用小组件查看下一项安排，也可以接入自己的语音和 AI 服务，口述一段话生成可编辑的任务草稿。
 
-**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO.exe)
+**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO.exe)
 
-[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.0) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50221420541) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.1) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [安装](#安装与启动) · [清单与任务](#清单与任务) · [语音输入](#语音输入) · [日历与课表](#日历与课表) · [重复与提醒](#重复与提醒) · [桌面小组件](#桌面小组件) · [界面与设置](#界面与设置) · [数据迁移](#备份与迁移) · [开发历程](#开发历程)
 
 ![Windows 香芋紫主题。今天有四项任务，已完成一项，右边的迷你日历标出临近的截止日。](docs/screenshots/today.png)
 
-**本版新功能**　Windows 和 Mac 都能在简体中文、繁體中文和 English 之间即时切换。新建任务时可以直接说普通话或英语。四套主题同时改变主窗口、任务编辑器、日历和桌面小组件的配色。
+**本版更新**　繁體中文界面优先使用微軟正黑體 UI 或蘋方，切换语言后主窗口、小组件和编辑器同步更新字体。
 
 ## 安装与启动
 
 | 平台 | 第一次使用 | 如何找到正在运行的应用 |
 | --- | --- | --- |
-| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
-| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
-| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
+| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
+| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
+| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
 
 **Mac 首次打开**　此版本采用临时签名，尚未经过 Apple 公证。如果系统提示无法验证开发者，请先核对下载来源和校验值，再参照 [Apple 的单个应用打开说明](https://support.apple.com/zh-cn/102445)。通知、麦克风与登录启动均受本机权限控制。
 
@@ -29,7 +29,7 @@
 <details>
 <summary>如何核对安装包完整性</summary>
 
-在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.0/SHA256SUMS.txt) 中同名文件的值。
+在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.21.1/SHA256SUMS.txt) 中同名文件的值。
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS 终端　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -271,6 +271,8 @@ Windows 的数据文件及自动备份位于 `%LOCALAPPDATA%\Dayfold`。目录�
 
 英文标题和正文使用 **Space Grotesk**，搜索框、短标签和英文界面中的时间使用 **Space Mono**。两款字体随 Windows 和 Mac 应用打包，无需联网或安装到系统。[字体来源与许可](third_party/fonts/manifest.json)
 
-中文优先使用本机的乐米像素体，缺少字体或字形时使用系统字体。如果你有自己的乐米字体 TTF 文件，可以在「设置 → 数据与字体」导入。Windows 版重启应用后生效，Mac 版立即生效。字体由杭州乐米网络科技有限公司提供。[乐米字体官网](https://font.leminet.cn/)
+从 1.21.1 起，繁體中文界面在 Windows 上优先使用微軟正黑體 UI，在 Mac 上优先使用蘋方（PingFang TC）。切换语言后字体立即更新，已导入的像素字体不会影响繁体界面。
+
+简体中文优先使用本机的乐米像素体，缺少字体或字形时使用系统字体。如果你有自己的乐米字体 TTF 文件，可以在「设置 → 数据与字体」导入。Windows 版重启应用后生效，Mac 版立即生效。字体由杭州乐米网络科技有限公司提供。[乐米字体官网](https://font.leminet.cn/)
 
 [Windows 构建](build/build.ps1) · [Windows 测试](tests/check.ps1) · [Mac 构建](mac/build.sh) · [Mac 打包](mac/package.sh) · [跨平台验证](.github/workflows/macos.yml)

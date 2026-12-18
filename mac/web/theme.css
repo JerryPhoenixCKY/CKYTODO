@@ -1,5 +1,5 @@
-/* Local faces keep English text consistent offline, including in mixed-language tasks.
-   CJK characters fall through to the imported pixel face or the system CJK font. */
+/* The pixel face only covers part of Traditional Chinese. Keep all text roles
+   on the same system face in that locale, even after a font import. */
 @font-face { font-family:"Space Grotesk"; font-weight:400; font-display:swap; src:url("fonts/SpaceGrotesk-Regular.ttf") format("truetype"); }
 @font-face { font-family:"Space Grotesk"; font-weight:500; font-display:swap; src:url("fonts/SpaceGrotesk-Medium.ttf") format("truetype"); }
 @font-face { font-family:"Space Grotesk"; font-weight:600; font-display:swap; src:url("fonts/SpaceGrotesk-SemiBold.ttf") format("truetype"); }
@@ -8,6 +8,7 @@
 @font-face { font-family:"Space Mono"; font-weight:700; font-display:swap; src:url("fonts/SpaceMono-Bold.ttf") format("truetype"); }
 :root {
   --font-pixel:CKYLemi,LemiXiangSuTi,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  --font-traditional:"PingFang TC","Heiti TC",-apple-system,BlinkMacSystemFont,sans-serif;
   --font-main:"Space Grotesk",var(--font-pixel);
   --font-mono:"Space Mono",var(--font-main);
   --font-digits:var(--font-mono);
@@ -23,6 +24,11 @@
   --radius:8px; --shadow:0 2px 7px rgba(var(--shadow-rgb),.04);
 }
 :root:lang(zh) { --font-digits:var(--font-pixel); }
+:root:lang(zh-Hant) {
+  --font-main:var(--font-traditional);
+  --font-mono:var(--font-traditional);
+  --font-digits:var(--font-traditional);
+}
 ::selection { background:var(--accent); color:var(--accent-ink); }
 
 /* Keep each preview's accent pair independent from the active theme. */

@@ -23,13 +23,16 @@ namespace Dayfold
         static readonly Uri Assets = new Uri("pack://application:,,,/CKYTODO;component/");
         internal static readonly string FontDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CKYTODO", "Fonts");
         static readonly string LocalFont = Path.Combine(FontDirectory, "LemiPixel.ttf");
-        // Pack the Latin faces with the executable. A mixed-language line can
-        // then fall back glyph by glyph to the user's optional Chinese font.
+        // Never put a partial pixel face in the Traditional Chinese fallback chain.
+        internal static readonly FontFamily TraditionalFont = new FontFamily(
+            "Microsoft JhengHei UI, Microsoft JhengHei, Noto Sans CJK TC, Noto Sans TC, Microsoft YaHei UI, Segoe UI Symbol");
         static readonly string Fallback = LoadFallback();
-        internal static readonly FontFamily Font = new FontFamily(Assets, "./fonts/#Space Grotesk, " + Fallback);
-        internal static readonly FontFamily Mono = new FontFamily(Assets, "./fonts/#Space Mono, ./fonts/#Space Grotesk, " + Fallback);
+        static readonly FontFamily DefaultFont = new FontFamily(Assets, "./fonts/#Space Grotesk, " + Fallback);
+        static readonly FontFamily DefaultMono = new FontFamily(Assets, "./fonts/#Space Mono, ./fonts/#Space Grotesk, " + Fallback);
         static readonly FontFamily Pixel = new FontFamily(Fallback);
-        internal static FontFamily Digits { get { return UiLang.En ? Mono : Pixel; } }
+        internal static FontFamily Font { get { return UiLang.Traditional ? TraditionalFont : DefaultFont; } }
+        internal static FontFamily Mono { get { return UiLang.Traditional ? TraditionalFont : DefaultMono; } }
+        internal static FontFamily Digits { get { return UiLang.Code == "zh" ? Pixel : Mono; } }
         // Grotesk includes a real medium face. Space Mono ships in two
         // weights, so use its bold face for small English labels and times.
         internal static readonly FontWeight BodyWeight = FontWeights.Medium;

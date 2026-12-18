@@ -169,6 +169,15 @@ await until(() => CKHost.state.tasks.some(t => t.previousOccurrence === task.id 
 CKMain.action("settings");
 fill('[data-pref="fontScalePercent"]', "150");
 await until(() => CKHost.state.options.fontScalePercent === 150, "text size failed to persist");
+$('[data-language="zh-Hant"]').click();
+await until(() => document.documentElement.lang === "zh-Hant" && $("#sheet-title").textContent === "設定", "Traditional settings");
+for (const selector of ["#sheet-title", ".settings-tabs button", "#query", '[data-pref="fontScalePercent"]']) {
+    const family = getComputedStyle($(selector)).fontFamily;
+    expect(/^["']?PingFang TC["']?,/.test(family) && !/Lemi/i.test(family), "Traditional Chinese system font on " + selector);
+}
+$('[data-language="zh"]').click();
+await until(() => document.documentElement.lang === "zh-Hans" && $("#sheet-title").textContent === "设置", "Simplified settings");
+expect(/CKYLemi/.test(getComputedStyle($("#sheet-title")).fontFamily), "Simplified font restored");
 for (const tab of [1,2,3]) {
     $('#sheet [data-tab="'+tab+'"]').click();
     expect($("#sheet .sheet-body").textContent.trim().length > 0, "missing settings page " + tab);

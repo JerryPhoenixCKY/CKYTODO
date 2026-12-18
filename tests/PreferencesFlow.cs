@@ -404,10 +404,17 @@ namespace Dayfold.Tests
                 {
                     ChangeFontScale(w, 150);
                     w.Width = 510;
+                    var originalFont = w.FontFamily;
+                    var traditionalFont = Find<Button>(w, "繁體中文").FontFamily;
+                    Require(traditionalFont.Source.StartsWith("Microsoft JhengHei UI") && !traditionalFont.Source.Contains("Lemi"),
+                        "Traditional selector never mixes partial pixel glyphs");
                     Click(w, "繁體中文");
                     Require(w.Title == "CKYTODO 設定" && store.Load().Options.Language == "zh-Hant", "switch between Chinese scripts live");
                     Require(AutomationProperties.GetItemStatus(Find<Button>(w, "繁體中文")) == "已選擇", "Traditional Chinese selection");
                     Selected(w, "字體大小", "150%");
+                    Require(w.FontFamily == traditionalFont && Find<ComboBox>(w, "字體大小").FontFamily == traditionalFont &&
+                        Find<Button>(w, "完成").FontFamily == traditionalFont && Find<Button>(w, "工作區").FontFamily == traditionalFont,
+                        "open settings replace inherited, cached and explicit fonts");
                     var languageButtons = new[] { "简体中文", "繁體中文", "English" }.Select(name => Find<Button>(w, name)).ToArray();
                     var view = Walk(w).OfType<ScrollViewer>().Single(x => x.Content is StackPanel);
                     foreach (var choice in languageButtons) {
@@ -418,6 +425,8 @@ namespace Dayfold.Tests
                     Click(w, "English");
                     Require(w.Title == "CKYTODO Settings" && store.Load().Options.Language == "en", "switch the open settings window");
                     Selected(w, "Text size", "150%");
+                    Require(w.FontFamily == originalFont && Find<ComboBox>(w, "Text size").FontFamily == originalFont &&
+                        Find<Button>(w, "Done").FontFamily == originalFont, "English restores the bundled fonts");
                     Require(AutomationProperties.GetItemStatus(Find<Button>(w, "English")) == "Selected", "English visibly selected");
                     Require(Find<ComboBox>(w, "Settings page").IsVisible, "narrow settings use compact navigation");
                     Select(w, "Settings page", "Tasks & alerts");

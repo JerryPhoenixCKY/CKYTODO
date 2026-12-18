@@ -51,6 +51,11 @@ namespace Dayfold.Tests
                     Layout();
                     ButtonNamed("新增任務"); ButtonNamed("設定"); ButtonNamed("日曆"); ButtonNamed("學習");
                     Check(HasText("今日進度") && HasText(LongTitle), "translate shell without rewriting titles");
+                    CheckTraditionalFont(CheckTitleFits(ButtonNamed("今日待辦"), "今日待辦"));
+                    CheckTraditionalFont(Walk(window).OfType<TextBlock>().First(t => t.Text == "今日進度"));
+                    CheckTraditionalFont((TextBlock)Field("hint"));
+                    CheckTraditionalFont(Element("TodayProgressValues"));
+                    Check(((TextBox)Field("search")).FontFamily == window.FontFamily, "search uses the current Traditional font");
                     Click("日曆");
                     ButtonNamed("匯入課表");
                     Click("今日待辦");
@@ -590,6 +595,16 @@ namespace Dayfold.Tests
             if (group != null)
                 foreach (Drawing child in group.Children)
                     foreach (var nested in Glyphs(child)) yield return nested;
+        }
+
+        static void CheckTraditionalFont(DependencyObject element)
+        {
+            var runs = Walk(element).OfType<Visual>().SelectMany(v => Glyphs(VisualTreeHelper.GetDrawing(v))).ToList();
+            Check(runs.Count > 0 && runs.All(r => r.GlyphIndices.All(index => index != 0)),
+                "Traditional text renders without missing glyphs");
+            if (Fonts.SystemFontFamilies.Any(f => f.Source == "Microsoft JhengHei UI"))
+                Check(runs.All(r => r.GlyphTypeface.FamilyNames.Values.Any(n => n.StartsWith("Microsoft JhengHei", StringComparison.Ordinal))),
+                    "Traditional text uses one system family, got " + string.Join(", ", runs.Select(r => r.GlyphTypeface.FamilyNames.Values.First())));
         }
 
         static void CheckFont(Visual element, char sample, string expected, string context)

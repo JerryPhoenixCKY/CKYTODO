@@ -53,7 +53,8 @@ namespace Dayfold
             Heading(UiLang.Pick("主窗口", "Main window"));
             LanguageChoice();
             var sizes = AppOptions.FontScaleChoices.ToArray();
-            Choice(UiLang.Pick("字体大小", "Text size"), UiLang.Pick("默认 100%。小组件字号可在「个性化」中单独调整。", "Default is 100%. Set a separate widget size under Personalize."),
+            Choice(UiLang.Pick("字体大小", "Text size"), UiLang.Traditional ? "預設 100%。小組件字號請至「個人化」調整。" :
+                UiLang.Pick("默认 100%。小组件字号可在「个性化」中单独调整。", "Default is 100%. Set a separate widget size under Personalize."),
                 sizes, sizes.Select(p => p + "%").ToArray(), o => o.FontScalePercent, (o, v) => o.FontScalePercent = v);
             Choice(UiLang.Pick("启动时打开", "Start page"), UiLang.Pick("下次启动应用时生效。", "Applies the next time you open the app."), new[] { "today", "upcoming", "important", "all", "completed", "calendar" },
                 new[] { UiLang.Pick("今天", "Today"), UiLang.Pick("即将截止", "Next 7 days"), UiLang.Pick("重要", "Important"), UiLang.Pick("全部任务", "All tasks"), UiLang.Pick("已完成", "Completed"), UiLang.Pick("日历", "Calendar") }, o => o.StartView, (o, v) => o.StartView = v);
@@ -144,6 +145,7 @@ namespace Dayfold
                 string label = code == "en" ? "English" : code == UiLang.Hant ? "繁體中文" : "简体中文";
                 var button = DialogTheme.Button(label,
                     active ? DialogTheme.Purple : DialogTheme.Surface, active ? DialogTheme.Ink : DialogTheme.Link);
+                if (code == UiLang.Hant) button.FontFamily = Brand.TraditionalFont;
                 button.MinWidth = 82;
                 button.Height = 34;
                 button.Padding = new Thickness(5, 0, 5, 0);

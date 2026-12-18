@@ -75,6 +75,13 @@
         assert.ok(fonts.some(f=>f.postScriptName.startsWith(face) && f.isCustomFont && f.glyphCount),
             selector+" should render in the bundled "+face+", got "+JSON.stringify(fonts));
     }
+    async function checkTraditionalFont(view,...selectors) {
+        const families=await view.js(`${JSON.stringify(selectors)}.map(s=>getComputedStyle(document.querySelector(s)).fontFamily)`);
+        families.forEach((family,i)=>{
+            assert.match(family,/^["']?PingFang TC["']?,/,selectors[i]);
+            assert.doesNotMatch(family,/Lemi/i,selectors[i]);
+        });
+    }
     async function pressFeedback(view,selector,scheme) {
         await view.send("Page.bringToFront");
         const media=value=>view.send("Emulation.setEmulatedMedia",{features:[
@@ -1004,6 +1011,7 @@
         await main.click('[data-language="en"]');
         await wait('document.querySelector("#sheet .form-error").textContent.includes("测试写入失败")');
         assert.equal(await main.read("#sheet-title"),"设置");
+        await checkTraditionalFont(main,'[data-language="zh-Hant"]');
         await main.click('[data-language="en"]');
         await wait('document.documentElement.lang==="en" && document.querySelector("#sheet-title").textContent==="Settings"');
         await until(()=>widget.js('document.documentElement.lang==="en" && document.querySelector("#hide").textContent==="Hide"'),"widget language");
@@ -1072,6 +1080,8 @@
         await main.click('[data-language="zh-Hant"]');
         await wait('document.documentElement.lang==="zh-Hant" && document.querySelector("#sheet-title").textContent==="設定"');
         await until(()=>widget.js('document.documentElement.lang==="zh-Hant" && document.title==="CKYTODO 小組件"'),"Traditional widget");
+        await checkTraditionalFont(main,"#sheet-title",".settings-tabs button","#query","[data-id=study] .cut",".hour-axis span",'[data-pref="fontScalePercent"]');
+        await checkTraditionalFont(widget,"#scope","#date","#weekday",".edit b",".edit small","#hide");
         assert.equal(await main.js('document.querySelectorAll("[data-language][aria-pressed=true]").length'),1);
         assert.equal(await main.read('[data-language][aria-pressed=true]'),"繁體中文");
         assert.equal(await main.read('[data-id="study"] .cut'),"學習");
@@ -1079,6 +1089,8 @@
         assert.equal(await main.read('[data-calendar-view="week"]'),"週");
         assert.match(await main.js('document.getElementById("query").placeholder'),/搜尋任務、清單或標籤/);
         assert.ok(xml.includes("<Language>zh-Hant</Language>"));
+        await main.click('[data-tab="3"]');
+        assert.match(await main.read(".sheet-body"),/繁體中文使用系統字體 PingFang TC/);
         assert.deepEqual((await main.state()).tasks,preLanguage.tasks);
         assert.deepEqual((await main.state()).lists,preLanguage.lists);
         await main.click(".editor-actions [data-close]");
@@ -1092,6 +1104,7 @@
         assert.equal(await main.read('[data-id="lang-list"] .cut'),"任务、设置与日历","custom names match the user’s exact spelling");
         await act("newTask");
         assert.equal(await main.read("#sheet-title"),"新增任務");
+        await checkTraditionalFont(main,"#task-title","#field-date","#task-priority",".editor-actions [data-save]");
         assert.equal(await main.js('document.querySelector("#task-voice").title'),"語音輸入");
         await main.click(".editor-actions [data-close]");
         await act("settings");

@@ -313,6 +313,8 @@ namespace Dayfold.Tests
             WithDialog(() => planner.EditTask(task.Id), w => {
                 Check(Field(w, "任務名稱").Text == task.Title && Equals(Get<ComboBox>(w, "重複週期").SelectedItem, "每月"),
                     "Traditional recurrence, Simplified user text");
+                Check(w.FontFamily.Source.StartsWith("Microsoft JhengHei UI") && Field(w, "任務名稱").FontFamily == w.FontFamily &&
+                    Get<ComboBox>(w, "重複週期").FontFamily == w.FontFamily, "Traditional editor fields share the system font");
                 Click(w, "選日期");
                 var picker = PresentationSource.CurrentSources.Cast<PresentationSource>().Where(p => p.RootVisual != null && p.RootVisual != w)
                     .SelectMany(p => Descendants(p.RootVisual)).OfType<Calendar>().Single();
