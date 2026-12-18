@@ -159,13 +159,13 @@ namespace Dayfold
                 dialog = host.ScheduleDialog(UiLang.Pick("日程来源", "Calendar Sources"), 575, 600);
                 body.Children.Add(Wrapped(UiLang.Pick("日程来源", "Calendar Sources"), 24, Ink, true));
                 AddLabel(UiLang.Pick("可直接导入 .ics 文件或包含多个 .ics 的 ZIP 课表，也可添加订阅。重新导入同名文件可更新课表。", "Import an .ics file or a ZIP containing several .ics files, or add a subscription. Import a file with the same name to update a timetable."), 13);
-                AddAction(body, UiLang.Pick("导入课表文件", "Import Timetable"), PickFile);
+                AddAction(body, UiLang.Pick("导入课表文件", "Import Timetable"), PickFile, true);
                 AddLabel(UiLang.Pick("订阅链接（HTTPS / webcal）", "Subscription URL (HTTPS or webcal)"), 14);
                 Input(link, UiLang.Pick("日历订阅链接", "Calendar subscription URL"));
                 AddLabel(UiLang.Pick("订阅名称（可选）", "Subscription name (optional)"), 13); Input(name, UiLang.Pick("订阅名称", "Subscription name"));
                 // Validate the complete pasted URL before any request; truncating it can change a private token.
                 name.MaxLength = 120;
-                AddAction(body, UiLang.Pick("添加订阅", "Subscribe"), Subscribe);
+                AddAction(body, UiLang.Pick("添加订阅", "Subscribe"), Subscribe, true);
                 AddLabel(UiLang.Pick("订阅每 6 小时可在打开日历时自动刷新，也可手动刷新。私密链接会随 CKYTODO 备份保存。", "Opening Calendar refreshes subscriptions that are at least 6 hours old. You can also refresh manually. Full CKYTODO backups include private URLs."), 12);
                 status.Margin = new Thickness(0, 7, 0, 5); body.Children.Add(status);
                 body.Children.Add(Line(new Thickness(0, 8, 0, 10)));
@@ -187,14 +187,15 @@ namespace Dayfold
             void Input(Control input, string label)
             {
                 input.FontFamily = Brand.Font; input.FontSize = 14; input.Padding = new Thickness(7, 5, 7, 5);
+                input.Foreground = B(Ink); input.Background = B(CardPaper);
                 if (input is TextBox) input.Style = DialogTheme.Style("Input");
                 input.BorderBrush = B(ControlLine); input.BorderThickness = new Thickness(1);
                 AutomationProperties.SetName(input, label); body.Children.Add(input);
             }
 
-            static Button AddAction(Panel panel, string title, Action action)
+            static Button AddAction(Panel panel, string title, Action action, bool primary = false)
             {
-                var button = DialogTheme.Button(title, DialogTheme.Lavender, DialogTheme.Ink);
+                var button = DialogTheme.Button(title, primary ? DialogTheme.Purple : DialogTheme.Lavender, DialogTheme.Ink);
                 button.HorizontalAlignment = HorizontalAlignment.Left; button.Margin = new Thickness(0, 4, 5, 4);
                 AutomationProperties.SetName(button, title);
                 button.Click += delegate { action(); }; panel.Children.Add(button); return button;

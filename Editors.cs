@@ -16,8 +16,8 @@ namespace Dayfold
     internal static class DialogTheme
     {
         internal static readonly Brush Ink = Paint(Brand.Ink), Purple = Paint(Brand.Accent), Link = Paint(Brand.Link),
-            Canvas = Paint(Brand.Paper), Lavender = Paint("#F5EBFF"), Selected = Paint("#E2CCFF"),
-            Line = Paint("#D9C0F5"), FieldLine = Paint("#A980D2"), Muted = Paint("#6A4987"), Error = Paint("#A32D54");
+            Canvas = Paint(Brand.Paper), Lavender = Paint(Brand.Rail), Selected = Paint(Brand.Sidebar),
+            Line = Paint(Brand.Rule), FieldLine = Paint("#9763B9"), Muted = Paint(Brand.Muted), Error = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Mono;
         private static readonly ResourceDictionary Styles = CreateStyles();
 
@@ -32,7 +32,11 @@ namespace Dayfold
 
         private static ResourceDictionary CreateStyles()
         {
-            var parsed = (ResourceDictionary)XamlReader.Parse(StyleMarkup.Replace("ACCENT_COLOR", Brand.Accent));
+            var parsed = (ResourceDictionary)XamlReader.Parse(StyleMarkup
+                .Replace("ACCENT_COLOR", Brand.Accent).Replace("INK_COLOR", Brand.Ink)
+                .Replace("FOCUS_COLOR", Brand.Link).Replace("MUTED_COLOR", Brand.Muted)
+                .Replace("TINT_COLOR", Brand.Lavender).Replace("HOVER_COLOR", Brand.Sidebar)
+                .Replace("EDGE_COLOR", Brand.Soft));
             var result = new ResourceDictionary();
             foreach (string key in parsed.Keys)
             {
@@ -91,20 +95,20 @@ namespace Dayfold
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.52'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='ChoiceItem' TargetType='ComboBoxItem'>
-    <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='#241637'/>
+    <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='INK_COLOR'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
       <Border x:Name='Item' Background='White' BorderBrush='Transparent' BorderThickness='3,0,0,0' CornerRadius='1' Padding='6,6,9,6'>
         <TextBlock Text='{TemplateBinding Content}' TextTrimming='CharacterEllipsis' ToolTip='{TemplateBinding Content}'/>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='#DCCBFF'/><Setter TargetName='Item' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
-        <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='#241637'/></Trigger>
+        <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Item' Property='Background' Value='HOVER_COLOR'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Item' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Item' Property='BorderBrush' Value='INK_COLOR'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.5'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -113,12 +117,12 @@ namespace Dayfold
     <Setter Property='MaxDropDownHeight' Value='255'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'>
       <Grid>
-        <Border Margin='3,3,0,0' Background='#412B58' IsHitTestVisible='False'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR' IsHitTestVisible='False'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='#5E4477' BorderThickness='1'>
+        <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='EDGE_COLOR' BorderThickness='1'>
           <DockPanel IsHitTestVisible='False'>
-            <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='#E9DFFF' BorderBrush='#5E4477' BorderThickness='1,0,0,0'>
-              <Path Data='M0,0 L4,4 L8,0' Stroke='#553383' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='TINT_COLOR' BorderBrush='EDGE_COLOR' BorderThickness='1,0,0,0'>
+              <Path Data='M0,0 L4,4 L8,0' Stroke='INK_COLOR' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
             </Border>
             <ContentPresenter Margin='8,1,3,1' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
           </DockPanel>
@@ -129,32 +133,32 @@ namespace Dayfold
           <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
         <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False' IsOpen='{TemplateBinding IsDropDownOpen}'>
-          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='#553383' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
+          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='FOCUS_COLOR' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
             <ScrollViewer HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
           </Border>
         </Popup>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='#DCCBFF'/><Setter TargetName='Frame' Property='BorderBrush' Value='#7954AA'/></Trigger>
-        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/></Trigger>
-        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='HOVER_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.65'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='Day' TargetType='CalendarDayButton'>
     <Setter Property='FontSize' Value='13'/>
-    <Setter Property='MinWidth' Value='30'/><Setter Property='MinHeight' Value='27'/><Setter Property='Foreground' Value='#241637'/>
+    <Setter Property='MinWidth' Value='30'/><Setter Property='MinHeight' Value='27'/><Setter Property='Foreground' Value='INK_COLOR'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CalendarDayButton'>
       <Border x:Name='Cell' Background='Transparent' BorderThickness='1' BorderBrush='Transparent' CornerRadius='2'>
         <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='#82768A'/></Trigger>
-        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/></Trigger>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='#E4D7FC'/></Trigger>
-        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Cell' Property='BorderBrush' Value='#553383'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='#241637'/><Setter TargetName='Cell' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='MUTED_COLOR'/></Trigger>
+        <Trigger Property='IsToday' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='HOVER_COLOR'/></Trigger>
+        <Trigger Property='IsSelected' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Cell' Property='BorderBrush' Value='INK_COLOR'/><Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='FontWeight' Value='Bold'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='INK_COLOR'/><Setter TargetName='Cell' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -162,14 +166,14 @@ namespace Dayfold
   <Style x:Key='Swatch' TargetType='RadioButton'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
       <Grid Background='Transparent'>
-        <Border Margin='3,3,0,0' Background='#352345'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-          <Border Background='{TemplateBinding Background}' BorderBrush='#412B58' BorderThickness='1'/>
+          <Border Background='{TemplateBinding Background}' BorderBrush='INK_COLOR' BorderThickness='1'/>
           <Border x:Name='Wash' Opacity='0' Background='#7FFFFFFF' Margin='1'/>
           <Border x:Name='Active' BorderBrush='White' BorderThickness='2' Margin='2' Visibility='Hidden'>
-            <Border BorderBrush='#241637' BorderThickness='2'/>
+            <Border BorderBrush='INK_COLOR' BorderThickness='2'/>
           </Border>
-          <Border x:Name='Focus' BorderBrush='#241637' BorderThickness='2' Visibility='Hidden'/>
+          <Border x:Name='Focus' BorderBrush='INK_COLOR' BorderThickness='2' Visibility='Hidden'/>
         </Grid>
       </Grid>
       <ControlTemplate.Triggers>
@@ -182,41 +186,41 @@ namespace Dayfold
     <Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
       <Grid Background='Transparent' HorizontalAlignment='Left' VerticalAlignment='Center' Width='21' Height='21'>
-        <Border Margin='3,3,0,0' Background='#352345'/>
+        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-          <Border x:Name='Box' BorderThickness='1' BorderBrush='#412B58' Background='White'/>
+          <Border x:Name='Box' BorderThickness='1' BorderBrush='INK_COLOR' Background='White'/>
           <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
-          <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='#241637' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
+          <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='INK_COLOR' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
         </Grid>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Box' Property='Background' Value='#E4D7FC'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Box' Property='Background' Value='HOVER_COLOR'/></Trigger>
         <Trigger Property='IsChecked' Value='True'><Setter TargetName='Box' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Tick' Property='Visibility' Value='Visible'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='#241637'/><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='INK_COLOR'/><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key='Setting' TargetType='CheckBox'>
-    <Setter Property='Foreground' Value='#241637'/><Setter Property='Cursor' Value='Hand'/>
+    <Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
       <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='White' CornerRadius='2' Padding='4,7'>
         <DockPanel>
           <Grid DockPanel.Dock='Right' Width='43' Height='25' Margin='9,0,0,0' VerticalAlignment='Center'>
-            <Border Margin='3,3,0,0' Background='#352345'/>
+            <Border Margin='3,3,0,0' Background='INK_COLOR'/>
             <Grid x:Name='Plate' Margin='1,1,2,2'>
-              <Border x:Name='Track' Background='#F1EAFF' BorderBrush='#412B58' BorderThickness='1'/>
+              <Border x:Name='Track' Background='TINT_COLOR' BorderBrush='INK_COLOR' BorderThickness='1'/>
               <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
-              <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='4,0' Background='#69547F'/>
+              <Border x:Name='Thumb' VerticalAlignment='Center' HorizontalAlignment='Left' Width='14' Height='14' Margin='4,0' Background='MUTED_COLOR'/>
             </Grid>
           </Grid>
           <ContentPresenter VerticalAlignment='Center' RecognizesAccessKey='True'/>
         </DockPanel>
       </Border>
       <ControlTemplate.Triggers>
-        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='#F2ECFC'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='#241637'/></Trigger>
-        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#553383'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='TINT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
+        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='INK_COLOR'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.48'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>

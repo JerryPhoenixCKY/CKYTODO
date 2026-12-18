@@ -12,15 +12,19 @@
   --font-mono:"Space Mono",var(--font-main);
   --font-digits:var(--font-mono);
   color-scheme:light;
-  --ink:#301a48; --muted:#67487f; --line:#dfc6fa; --line-soft:#e8ddff; --control-line:#aa80d3;
-  --paper:#fcf9ff; --surface:#fff; --tint:#f5ebff; --hover:#eee2ff;
-  --side:#663399; --side-text:#fff; --side-muted:#faf5ff; --side-hover:#884fc1;
-  --side-row:#7841af; --side-line:#b17be7; --side-shadow:#441e6a; --side-badge:#552883;
-  --accent:#a882ff; --accent-hover:#c69eff; --accent-ink:#28133e; --link:#662999;
-  --button-line:#4b2979; --button-shadow:#321955; --button-soft:#8764bf;
-  --button-hover:#e4d3ff; --button-down:#cdafff;
+  /* Progress and the desktop date panel share a light face in either system appearance. */
+  --accent:#a882ff; --accent-hover:#c69eff; --accent-ink:#281735;
+  --hero:#d4adff; --progress:#7333b8; --deadline:#b7e875; --deadline-ink:#315326;
+  --ink:var(--accent-ink); --muted:#6d5082; --link:#622598;
+  --line:#e6d9ed; --line-soft:var(--line); --control-line:#a177cb;
+  --paper:#fffcf7; --surface:#fff; --tint:#f9f4ff; --hover:#f0e5ff;
+  --side:#eee0ff; --side-text:var(--ink); --side-muted:#573276; --side-hover:#e6d4ff;
+  --side-row:#f4ebff; --side-line:#decaf2; --side-shadow:#d7beeb; --side-badge:#e3cefc;
+  --side-label:#dcc1ff; --side-divider:#c7a4e5;
+  --button-line:var(--ink); --button-shadow:var(--ink); --button-soft:#a177cb;
+  --button-hover:#e6d4ff; --button-down:#e3cefc;
   --button-duration:145ms; --button-ease:cubic-bezier(.2,.78,.24,1);
-  --lavender:#ead7ff; --selected:#e2ccff; --focus:#7735ba;
+  --lavender:#f0e5ff; --selected:#e7d7ff; --focus:#7735ba;
   --today:#e0ecd7; --today-ink:#375437; --urgent:#9d3056; --urgent-fill:#fae8ef;
   --radius:8px; --shadow:0 2px 7px #39214e09;
 }
@@ -32,6 +36,7 @@
     --paper:#271a33; --surface:#322540; --tint:#402955; --hover:#50316f;
     --side:#432263; --side-text:#fcf9ff; --side-muted:#eee3ff; --side-hover:#703da3;
     --side-row:#552e7c; --side-line:#925abb; --side-shadow:#241035; --side-badge:#401b65;
+    --side-label:#653387; --side-divider:var(--side-line); --hero:#c39de6;
     --link:#d9beff; --lavender:#4a306b; --selected:#693e94; --focus:#e1ccff;
     --button-line:#b09aca; --button-shadow:#10091a; --button-soft:#170d23;
     --button-hover:#503466; --button-down:#654583;

@@ -86,7 +86,7 @@ Set a reminder for the deadline itself, or for 5, 10, 15, or 30 minutes, one hou
 
 ### Desktop widget
 
-The widget sits on the desktop beneath ordinary app windows. A large day number sits on a `#a882ff` header beside a pixel calendar that marks today and this month's deadlines. Tasks appear below in deadline order. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
+The widget sits on the desktop beneath ordinary app windows. The date header matches the lilac progress card in the main window. Beside the large day number, a pixel calendar marks today in purple and days with pending deadlines in green. A green stripe appears on today's purple square when something is due. Tasks appear below in deadline order. Click a task or list title to edit it. When you return to the desktop, a purple bookmark shows which item you opened. The bookmark clears when the item is completed or filtered out.
 
 Click the large date to open today in the calendar. To see another day this month, hover over the month map to read the date and weekday, then click that cell. The main window opens on the selected date in your current month, week or day view. Deadline markers on the widget follow the widget's own filters.
 
@@ -102,15 +102,15 @@ Drag the header to move the widget or its lower-right corner to resize it. Width
 
 The main window and desktop widget pair violet headers with ink outlines and offset shadows. The widget keeps the day, month and weekday on the left and the pixel calendar on the right. As the widget narrows, the calendar shrinks to leave room for the date. Green marks an unfinished task or visible list deadline. When something is due today, a green stripe shares the purple date marker. The main calendar uses green for deadlines in month, week and day views. [Visual reference – Loot Drop](https://www.loot-drop.io/)
 
-The sidebar keeps its original purple hue with a brighter `#663399` background and white lettering on `#7841AF` rows. The active row flips to dark lettering on `#A882FF` so you can see which view is open. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
+In light mode, a lilac `#EEE0FF` sidebar frames a cream `#FFFCF7` workspace. Ordinary rows have short, pale shadows. The active row stands out with dark plum `#281735` text on `#A882FF` and a solid shadow. English body text uses medium weight, list names use semibold, and monospaced digits keep times aligned. The Chinese interface retains its pixel styling.
 
-Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The dark New Task button sits on the violet toolbar. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
+Date, time and repeat controls use squared edges. Pale lavender panels group related choices. The `#A882FF` accent marks selected weekdays and the current calendar view. The New Task button uses the same purple fill and dark text as the selected sidebar item. A separate outline follows keyboard focus as you Tab between controls. [Task editor](docs/screenshots/task-schedule.png) · [Mac dark appearance](docs/screenshots/task-schedule-dark.png)
 
 A solid shadow sits below and to the right of each raised button. Hover to lift the face, press to push it down and release to let it rise again. The original click target stays in place. Calendar cells respond with color so you can scan across dates without moving the grid. Buttons still change color when your system reduces motion.
 
 ![The pointer hovers over Import, moves to Sources, presses it and moves away.](docs/screenshots/buttons.gif)
 
-A plum sidebar holds navigation, and outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
+Outlined cards group tasks. At the top of Today, a lavender card pairs a spiral notebook and lime checkmark with a large count of completed tasks out of those due today. Checking off a task updates both the count and the progress bar.
 
 ![The Today view shows one of four tasks complete and a progress bar at 25 percent.](docs/screenshots/today-en.png)
 

@@ -459,13 +459,13 @@ namespace Dayfold.Tests
 
         static void CheckTaskFonts(string selected)
         {
-            // At 270° red is halfway between green and blue. Keep that hue
-            // independent of the sidebar's brightness and saturation.
-            foreach (var brush in new[] { ((Border)Field("sideFrame")).Background, ButtonNamed("LAB").Background }) {
-                var color = ((SolidColorBrush)brush).Color;
-                Check(color.B > color.R && color.R > color.G && Math.Abs(2 * color.R - color.G - color.B) <= 2,
-                    "purple sidebar and list rows");
-            }
+            Check(((Border)Field("sideFrame")).Background.ToString() == "#FFEEE0FF" &&
+                ButtonNamed("LAB").Background.ToString() == "#FFF4EBFF", "light lilac sidebar and list rows");
+            var add = (Button)Field("addTask");
+            Check(add.Background.ToString() == "#FFA882FF" &&
+                Walk(add).OfType<TextBlock>().Any(t => t.Foreground.ToString() == "#FF281735"),
+                "new task uses ink on brand purple");
+            Check(ButtonNamed(selected).Background.ToString() == "#FFA882FF", "selected navigation uses brand purple");
             foreach (var name in new[] { selected, "LAB" }) {
                 var button = ButtonNamed(name);
                 var label = CheckTitleFits(button, name);
@@ -518,6 +518,8 @@ namespace Dayfold.Tests
             var art = Element("TodayProgressArt");
             var track = (Border)Element("TodayProgressTrack");
             var fill = Element("TodayProgressFill");
+            Check(Walk(card).OfType<Border>().Any(b => b.Background != null && b.Background.ToString() == "#FFD4ADFF") &&
+                ((Border)fill).Background.ToString() == "#FF7333B8", "lilac progress card and deep purple meter");
             var ratio = total == 0 ? 0.0 : (double)done / total;
             string pct = Math.Round(ratio * 100, MidpointRounding.AwayFromZero) + "%";
             var percent = Walk(card).OfType<TextBlock>().Single(t => t.Text == pct);

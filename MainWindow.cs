@@ -16,16 +16,17 @@ namespace Dayfold
 {
     public sealed partial class MainWindow : Window
     {
-        const string Ink = Brand.Ink, Soft = "#5D3A7B", Muted = "#6D5085", Rule = "#E3CEFB";
-        const string Paper = Brand.Paper, White = "#FFFFFF", Side = Brand.Sidebar, Violet = Brand.Accent, Link = Brand.Link, Lavender = "#EAD7FF", Lime = "#DAFA94", Urgent = "#A12E52";
-        const string Rail = "#F5EBFF", ControlLine = "#A177CB", CardPaper = "#FFFEF9";
-        const string TaskGreen = "#B7E875", TaskGreenInk = "#315326";
+        const string Ink = Brand.Ink, Soft = Brand.Soft, Muted = Brand.Muted, Rule = Brand.Rule;
+        const string Paper = Brand.Paper, White = Brand.CardPaper, Side = Brand.Sidebar, Violet = Brand.Accent, Link = Brand.Link;
+        const string Lavender = Brand.Lavender, Lime = "#DAFA94", Urgent = "#A12E52";
+        const string Rail = Brand.Rail, ControlLine = "#A177CB", CardPaper = Brand.CardPaper;
+        const string TaskGreen = Brand.TaskGreen, TaskGreenInk = Brand.TaskGreenInk;
         static readonly string[] ChineseWeek = { "日", "一", "二", "三", "四", "五", "六" };
         static readonly string[] EnglishWeek = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
         static string[] Week { get { return UiLang.En ? EnglishWeek : ChineseWeek; } }
         static readonly Dictionary<string, Brush> BrushesByColor = new Dictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, Geometry> Geometries = new Dictionary<string, Geometry>();
-        static readonly Style PageScroll = ScrollStyle("#AC8DDE"), SideScroll = ScrollStyle("#D2A8FC");
+        static readonly Style PageScroll = ScrollStyle("#AC8DDE"), SideScroll = ScrollStyle("#BC94DD");
 
         readonly Planner app;
         readonly Grid shell = new Grid(), workspace = new Grid(), page = new Grid();
@@ -102,7 +103,7 @@ namespace Dayfold
             Put(shell, workspace, 0, 1);
             workspace.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             workspace.RowDefinitions.Add(new RowDefinition());
-            var commandFrame = Surface(Violet, 0, Ink, new Thickness(0, 0, 0, 2));
+            var commandFrame = Surface(Paper, 0, Ink, new Thickness(0, 0, 0, 2));
             var commands = Columns(-1, 18, -2);
             commands.Margin = new Thickness(24, 12, 24, 12);
             commandFrame.Child = commands;
@@ -255,10 +256,10 @@ namespace Dayfold
                 </Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
             return (Style)XamlReader.Parse(xaml.Replace("THUMB_COLOR", thumbColor));
         }
-        static ScrollViewer Scroll(UIElement content, bool dark = false)
+        static ScrollViewer Scroll(UIElement content, bool inSidebar = false)
         {
             var viewer = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-            viewer.Resources.Add(typeof(ScrollBar), dark ? SideScroll : PageScroll); return viewer;
+            viewer.Resources.Add(typeof(ScrollBar), inSidebar ? SideScroll : PageScroll); return viewer;
         }
         static readonly Style MenuOption = (Style)XamlReader.Parse(
             @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='MenuItem'>
@@ -266,18 +267,18 @@ namespace Dayfold
                   <Border x:Name='option' Padding='6,5' Margin='1' CornerRadius='2' BorderThickness='1' BorderBrush='Transparent' Background='Transparent'>
                     <DockPanel>
                       <Grid x:Name='checkSpace' Width='16' Margin='0,0,6,0' Visibility='Collapsed'>
-                        <Path x:Name='mark' Visibility='Hidden' Data='M1 6 L5 10 L13 2' Stroke='#30204C' StrokeThickness='2' VerticalAlignment='Center'/>
+                        <Path x:Name='mark' Visibility='Hidden' Data='M1 6 L5 10 L13 2' Stroke='{TemplateBinding Foreground}' StrokeThickness='2' VerticalAlignment='Center'/>
                       </Grid>
                       <ContentPresenter ContentSource='Header' RecognizesAccessKey='True' VerticalAlignment='Center'/>
                     </DockPanel>
                   </Border>
                   <ControlTemplate.Triggers>
                     <Trigger Property='IsCheckable' Value='True'><Setter TargetName='checkSpace' Property='Visibility' Value='Visible'/></Trigger>
-                    <Trigger Property='IsChecked' Value='True'><Setter TargetName='mark' Property='Visibility' Value='Visible'/><Setter TargetName='option' Property='Background' Value='#DCCBFF'/></Trigger>
-                    <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='option' Property='Background' Value='#E8DCFC'/><Setter TargetName='option' Property='BorderBrush' Value='#553383'/></Trigger>
+                    <Trigger Property='IsChecked' Value='True'><Setter TargetName='mark' Property='Visibility' Value='Visible'/><Setter TargetName='option' Property='Background' Value='ACCENT_COLOR'/></Trigger>
+                    <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='option' Property='Background' Value='TINT_COLOR'/><Setter TargetName='option' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate></Setter.Value></Setter>
-              </Style>");
+              </Style>".Replace("ACCENT_COLOR", Violet).Replace("TINT_COLOR", Lavender).Replace("FOCUS_COLOR", Link));
 
         ContextMenu OptionsMenu()
         {
@@ -299,16 +300,16 @@ namespace Dayfold
         static StackPanel ActionLabel(string glyph, string label, bool primary)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            var icon = Glyph(glyph, primary ? Violet : Link, 15);
+            var icon = Glyph(glyph, primary ? Ink : Link, 15);
             icon.Margin = new Thickness(0, 0, 7, 0); row.Children.Add(icon);
-            row.Children.Add(glyph == "sort" ? MonoText(label, 12, Link, true) : Text(label, 13, primary ? White : Link, true));
+            row.Children.Add(glyph == "sort" ? MonoText(label, 12, Link, true) : Text(label, 13, primary ? Ink : Link, true));
             return row;
         }
         static Button ActionButton(string glyph, string label, Action action, bool primary = false)
         {
             var button = Btn(ActionLabel(glyph, label, primary), action, label);
             button.Template = primary ? ButtonChrome.Primary : ButtonChrome.Command;
-            button.Background = B(primary ? Ink : Rail);
+            button.Background = B(primary ? Violet : Rail);
             button.Padding = new Thickness(11, 6, 11, 6);
             return button;
         }
@@ -497,33 +498,33 @@ namespace Dayfold
             {
                 var actions = new StackPanel { Margin = new Thickness(3, 9, 3, 0) };
                 actions.Children.Add(Brand.Mark(30));
-                var reveal = Btn(Glyph("all", Lavender, 21), delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("打开导航与清单", "Open navigation and lists"));
+                var reveal = Btn(Glyph("all", Brand.SideIcon, 21), delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("打开导航与清单", "Open navigation and lists"));
                 SideButton(reveal);
                 reveal.Height = 34; reveal.Margin = new Thickness(0, 7, 0, 0); actions.Children.Add(reveal);
-                var label = Text(UiLang.Pick("导航", "Menu"), 11, Lavender, true); label.HorizontalAlignment = HorizontalAlignment.Center;
+                var label = Text(UiLang.Pick("导航", "Menu"), 11, Brand.SideIcon, true); label.HorizontalAlignment = HorizontalAlignment.Center;
                 actions.Children.Add(Btn(label, delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("导航", "Menu")));
-                var settings = Btn(Glyph("settings", Lavender, 20), delegate { app.OpenSettings(); }, UiLang.Pick("设置", "Settings")); settings.Height = 40;
+                var settings = Btn(Glyph("settings", Brand.SideIcon, 20), delegate { app.OpenSettings(); }, UiLang.Pick("设置", "Settings")); settings.Height = 40;
                 SideButton(settings);
                 DockPanel.SetDock(settings, Dock.Bottom); sidebar.Children.Add(settings); sidebar.Children.Add(actions); listScroll = null;
                 return;
             }
             if (navExpanded)
             {
-                var close = Btn(Text(UiLang.Pick("收起导航  ×", "Close menu  ×"), 12, White, true), delegate { navExpanded = false; RefreshView(); }, UiLang.Pick("收起导航", "Close menu"));
+                var close = Btn(Text(UiLang.Pick("收起导航  ×", "Close menu  ×"), 12, Ink, true), delegate { navExpanded = false; RefreshView(); }, UiLang.Pick("收起导航", "Close menu"));
                 close.HorizontalContentAlignment = HorizontalAlignment.Right; close.Padding = new Thickness(6, 8, 12, 0);
                 DockPanel.SetDock(close, Dock.Top); sidebar.Children.Add(close);
             }
             var brand = Columns(40, -1);
             brand.Margin = new Thickness(16, 22, 8, 22);
             brand.Children.Add(Brand.Mark(38));
-            var wordmark = Text("CKYTODO", compact ? 17 : 20, White, true); wordmark.Margin = new Thickness(6, 0, 0, 0);
+            var wordmark = Text("CKYTODO", compact ? 17 : 20, Ink, true); wordmark.Margin = new Thickness(6, 0, 0, 0);
             Put(brand, wordmark, 0, 1); DockPanel.SetDock(brand, Dock.Top); sidebar.Children.Add(brand);
 
             var bottom = new StackPanel { Margin = new Thickness(12, 8, 12, 12) };
             bottom.Children.Add(Line(new Thickness(3, 2, 3, 8), Brand.SideEdge));
             var widgetNode = Columns(27, -1, 22);
-            widgetNode.Children.Add(Glyph("widget", Lavender, 17)); Put(widgetNode, Text(UiLang.En && (compact || navExpanded) ? "Widget" : UiLang.Pick("桌面小组件", "Desktop widget"), 13, White), 0, 1);
-            var indicator = Surface(app.State.WidgetVisible ? Lime : "#D2A8FC", 7); indicator.Width = 21; indicator.Height = 12;
+            widgetNode.Children.Add(Glyph("widget", Brand.SideIcon, 17)); Put(widgetNode, Text(UiLang.En && (compact || navExpanded) ? "Widget" : UiLang.Pick("桌面小组件", "Desktop widget"), 13, Ink), 0, 1);
+            var indicator = Surface(app.State.WidgetVisible ? Lime : "#BC94DD", 7); indicator.Width = 21; indicator.Height = 12;
             var circle = Dot(Ink, 7);
             circle.HorizontalAlignment = app.State.WidgetVisible ? HorizontalAlignment.Right : HorizontalAlignment.Left; circle.Margin = new Thickness(2); indicator.Child = circle;
             Put(widgetNode, indicator, 0, 2);
@@ -552,7 +553,7 @@ namespace Dayfold
             menu.Children.Add(Line(new Thickness(6, 16, 6, 13), Brand.SideEdge));
             var listTitle = Columns(-1, 28); listTitle.Margin = new Thickness(0, 0, 0, 5);
             listTitle.Children.Add(SideLabel(UiLang.Pick("我的清单", "My Lists")));
-            var addList = Btn(Glyph("plus", Lavender, 14), delegate { app.EditList(); }, UiLang.Pick("新建清单  Ctrl+Shift+N", "New List  Ctrl+Shift+N"));
+            var addList = Btn(Glyph("plus", Brand.SideIcon, 14), delegate { app.EditList(); }, UiLang.Pick("新建清单  Ctrl+Shift+N", "New List  Ctrl+Shift+N"));
             SideButton(addList);
             Put(listTitle, addList, 0, 1); menu.Children.Add(listTitle);
             Paged(menu, app.State.Lists.Count, UiLang.Pick("清单导航", "My Lists"), 30, delegate(Panel parent, int start, int end) {
@@ -569,11 +570,11 @@ namespace Dayfold
         {
             var band = Columns(-2, -1);
             band.Margin = new Thickness(3, 3, 5, 6);
-            var labelFrame = Surface("#854DBD", 0);
+            var labelFrame = Surface(Brand.SideLabel, 0);
             labelFrame.Padding = new Thickness(5, 2, 5, 2);
-            labelFrame.Child = MonoText(label, 12, White, true);
+            labelFrame.Child = MonoText(label, 12, Ink, true);
             band.Children.Add(labelFrame);
-            var rule = Line(new Thickness(0), "#BF93EB"); rule.VerticalAlignment = VerticalAlignment.Center;
+            var rule = Line(new Thickness(0), Brand.SideRule); rule.VerticalAlignment = VerticalAlignment.Center;
             Put(band, rule, 0, 1);
             return band;
         }
@@ -601,21 +602,22 @@ namespace Dayfold
                 if (painted == selectedRow) return;
                 painted = selectedRow;
                 var node = Columns(tight ? 23 : 27, -1, -2);
-                if (glyph != null) node.Children.Add(Glyph(glyph, selectedRow ? Ink : "#F4EAFF", 17));
-                else { var swatch = Surface(color ?? "#8877A9", 2, selectedRow ? Ink : "#E9DCFF", new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
-                var caption = glyph != null ? MonoText(title, tight ? 12 : 13, selectedRow ? Ink : White, selectedRow) :
-                    Text(title, 13, selectedRow ? Ink : White, selectedRow);
+                if (glyph != null) node.Children.Add(Glyph(glyph, selectedRow ? Ink : Brand.SideIcon, 17));
+                else { var swatch = Surface(color ?? "#8877A9", 2, selectedRow ? Ink : Brand.SideIcon, new Thickness(1)); swatch.Width = swatch.Height = 10; node.Children.Add(swatch); }
+                var caption = glyph != null ? MonoText(title, tight ? 12 : 13, Ink, selectedRow) :
+                    Text(title, 13, Ink, selectedRow);
                 if (glyph == null && !selectedRow && Brand.HasEnglish(title)) caption.FontWeight = FontWeights.SemiBold;
                 Put(node, caption, 0, 1);
                 if (count.GetValueOrDefault() > 0) {
-                    var n = Number(count.Value.ToString(), 11, selectedRow ? Link : White, true);
-                    var badge = Surface(selectedRow ? "#F3EAFF" : "#552883", 2);
+                    var n = Number(count.Value.ToString(), 11, selectedRow ? Link : Ink, true);
+                    var badge = Surface(selectedRow ? "#F3EAFF" : Brand.SideBadge, 2);
                     int pad = tight ? 4 : 6;
                     badge.Padding = new Thickness(pad, 1, pad, 1); badge.Child = n;
                     badge.VerticalAlignment = VerticalAlignment.Center; Put(node, badge, 0, 2);
                 }
+                btn.Template = selectedRow ? ButtonChrome.Selected : ButtonChrome.Navigation;
                 btn.Content = node; btn.Background = B(selectedRow ? Violet : Brand.SideKey);
-                btn.BorderBrush = B(selectedRow ? "#F4ECFF" : Brand.SideEdge);
+                btn.BorderBrush = B(selectedRow ? Ink : Brand.SideEdge);
             };
             paint(current); if (register != null) register(paint); return btn;
         }
@@ -666,7 +668,7 @@ namespace Dayfold
                 if (aside.Parent == null) Put(page, aside, 0, 1);
             }
         }
-        const string ProgressInk = "#241637";
+        const string ProgressInk = Ink;
 
         Grid DayCard()
         {
@@ -677,7 +679,7 @@ namespace Dayfold
             shadow.IsHitTestVisible = false;
             card.Children.Add(shadow);
 
-            var face = Surface("#D2AEFF", 4, ProgressInk, new Thickness(2));
+            var face = Surface(Brand.Hero, 4, ProgressInk, new Thickness(2));
             face.Height = 155; face.Margin = new Thickness(0, 0, 4, 4); card.Children.Add(face);
             var columns = Columns(-1, -1); face.Child = columns;
             var copy = new StackPanel();
@@ -699,7 +701,7 @@ namespace Dayfold
             var segments = new Grid();
             segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
             segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1-ratio, GridUnitType.Star) });
-            var fill = Surface(ProgressInk, 0); AutomationProperties.SetAutomationId(fill, "TodayProgressFill");
+            var fill = Surface(Brand.Progress, 0); AutomationProperties.SetAutomationId(fill, "TodayProgressFill");
             segments.Children.Add(fill); track.Child = segments; meter.Children.Add(track);
             var percent = Number(Math.Round(100 * ratio, MidpointRounding.AwayFromZero) + "%", 13, ProgressInk, true);
             percent.Margin = new Thickness(8, 0, 0, 0); Put(meter, percent, 0, 1);
@@ -718,7 +720,7 @@ namespace Dayfold
         static Canvas CalendarArt()
         {
             var art = new Canvas { Width = 260, Height = 155 };
-            art.Children.Add(Shape("M33 35 H226 M22 57 H243 M12 79 H252 M21 101 H245 M31 123 H228 M48 22 V136 M72 14 V143 M96 12 V145 M120 8 V146 M144 8 V146 M168 12 V145 M192 14 V143 M216 22 V136", null, "#B498D9"));
+            art.Children.Add(Shape("M33 35 H226 M22 57 H243 M12 79 H252 M21 101 H245 M31 123 H228 M48 22 V136 M72 14 V143 M96 12 V145 M120 8 V146 M144 8 V146 M168 12 V145 M192 14 V143 M216 22 V136", null, "#BF93E9"));
             art.Children.Add(Shape("M57 122 L170 150 L222 121 L113 98 Z", "#A77FD6"));
             art.Children.Add(Shape("M100 22 L209 45 L180 136 L70 115 Z", ProgressInk, ProgressInk, 2.5));
             art.Children.Add(Shape("M98 18 L205 41 L176 132 L68 111 Z", "#9B71D9", ProgressInk, 2.5));
@@ -771,12 +773,12 @@ namespace Dayfold
             if (navigation) current = listPage; else pageNumbers.TryGetValue(key, out current);
             current = Math.Min(current, pages - 1);
             var bar = Columns(28, -1, 28); bar.Margin = new Thickness(1, 3, 1, 8);
-            var position = Number("", 12, navigation ? White : Ink, true); position.HorizontalAlignment = HorizontalAlignment.Center;
+            var position = Number("", 12, Ink, true); position.HorizontalAlignment = HorizontalAlignment.Center;
             Put(bar, position, 0, 1);
             var items = new StackPanel(); parent.Children.Add(bar); parent.Children.Add(items);
             Action update = null;
-            var prev = Btn(Glyph("left", navigation ? White : Ink, 14), delegate { current--; update(); }, key + UiLang.Pick("上一页", " · Previous page"));
-            var next = Btn(Glyph("right", navigation ? White : Ink, 14), delegate { current++; update(); }, key + UiLang.Pick("下一页", " · Next page"));
+            var prev = Btn(Glyph("left", Ink, 14), delegate { current--; update(); }, key + UiLang.Pick("上一页", " · Previous page"));
+            var next = Btn(Glyph("right", Ink, 14), delegate { current++; update(); }, key + UiLang.Pick("下一页", " · Next page"));
             foreach (var b in new[] { prev, next }) {
                 if (navigation) SideButton(b);
                 else { b.Template = ButtonChrome.Small; b.Background = B(White); }

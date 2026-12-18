@@ -744,6 +744,12 @@ namespace Dayfold.Tests
             for (int p = 0; p < pixels.Length; p += 4)
                 if (pixels[p] == 255 && pixels[p + 1] == 130 && pixels[p + 2] == 168 && pixels[p + 3] == 255) purple++;
             Check(purple > 40, "rasterized primary purple");
+            Check(((Border)root).Background.ToString() == "#FFFFFCF7" &&
+                Visuals(root).OfType<Border>().Any(b => b.Background != null && b.Background.ToString() == "#FFD4ADFF"),
+                "cream widget with a lilac date header");
+            var add = Visuals(root).OfType<Button>().Single(b => Equals(b.Content, "+"));
+            Check(add.Background.ToString() == "#FFA882FF" && add.Foreground.ToString() == "#FF281735",
+                "widget add action uses ink on brand purple");
             var title = Visuals(root).OfType<TextBlock>().First(t => t.Text == "CKYTODO");
             Check(RenderedFaces(title).All(f => f.FontUri.Scheme == "pack" &&
                 f.FamilyNames.Values.Any(n => n.StartsWith("Space Grotesk", StringComparison.OrdinalIgnoreCase))),

@@ -164,7 +164,7 @@ namespace Dayfold
             for (int i=0; i<days.Count; i++) {
                 DateTime date = days[i]; bool chosen = date == selected;
                 Put(header,TimeDateHeading(date,weekly),0,i+1);
-                var cell = Surface(chosen && weekly ? "#FAF7FF" : White,0,Rule,new Thickness(1,1,0,1));
+                var cell = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,1,0,1));
                 var notes = new StackPanel { Margin = new Thickness(2), VerticalAlignment = VerticalAlignment.Center };
                 var all = entries[i].Where(e=>e.AllDay).ToList();
                 int shown = narrow && all.Count > 1 ? 0 : Math.Min(2,all.Count);
@@ -178,7 +178,7 @@ namespace Dayfold
                 }
                 cell.Child = notes; Put(allDay,cell,0,i+1);
                 for (int hour=first; hour<end; hour++) {
-                    var slot = Surface(chosen && weekly ? "#FCFAFF" : White,0,Rule,new Thickness(1,0,0,1));
+                    var slot = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,0,0,1));
                     DateTime start = date.AddHours(hour);
                     slot.ToolTip = UiLang.Pick("双击空白处，在这个时段新建任务", "Double-click an empty slot to add a task at that time");
                     slot.MouseLeftButtonDown += (sender,e) => {
@@ -369,8 +369,8 @@ namespace Dayfold
             copy.Margin = new Thickness(weekly ? 3 : 7,0,2,0); Put(grid,copy,0,1);
             var button = Btn(grid,delegate { OpenCalendarItem(row); },(row.Event==null ? UiLang.Pick("编辑 ", "Edit ") : UiLang.Pick("查看日程 ", "View event "))+row.Title);
             button.ToolTip = row.Title+"\n"+when+" · "+row.Kind+(String.IsNullOrWhiteSpace(location) ? "" : "\n"+location);
-            button.Background = B(row.Event==null ? "#F8F6FA" : "#F0E9FC");
-            button.BorderBrush = B(row.Event==null ? Rule : "#D9CAED"); button.BorderThickness = new Thickness(1);
+            button.Background = B(row.Event==null ? Paper : Lavender);
+            button.BorderBrush = B(row.Event==null ? Rule : Brand.SideEdge); button.BorderThickness = new Thickness(1);
             button.Padding = new Thickness(3,2,2,2); button.VerticalContentAlignment = VerticalAlignment.Stretch;
             if (allDay) button.Margin = new Thickness(0,1,0,1);
             AddCompleteAction(button,row);

@@ -23,10 +23,10 @@ namespace Dayfold
     {
         const int CardWidth = 326;
         const int FrameCorner = 1;
-        static readonly Brush Ink = Paint("#241539"), Quiet = Paint("#624985"), Paper = Paint("#FFFEF9"),
-            Purple = Paint(Brand.Accent), Link = Paint(Brand.Link), Lavender = Paint("#EFE6FF"), SelectedFill = Paint("#E7D7FF"),
-            White = Brushes.White, Rule = Paint("#D6C6F4"), FieldLine = Paint("#73589A"), Lilac = Paint("#D2B8FF"),
-            DeadlineFill = Paint("#B7E875"), DeadlineInk = Paint("#315326"),
+        static readonly Brush Ink = Paint(Brand.Ink), Quiet = Paint(Brand.Muted), Paper = Paint(Brand.Paper),
+            Purple = Paint(Brand.Accent), Link = Paint(Brand.Link), Lavender = Paint(Brand.Lavender), SelectedFill = Paint(Brand.Sidebar),
+            White = Brushes.White, Rule = Paint(Brand.Rule), FieldLine = Paint(Brand.SideIcon), Lilac = Paint(Brand.Hero),
+            DeadlineFill = Paint(Brand.TaskGreen), DeadlineInk = Paint(Brand.TaskGreenInk),
             Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
         readonly Planner app;
         readonly DispatcherTimer timer;
@@ -468,7 +468,7 @@ namespace Dayfold
             foot.Children.Add(handle);
             var hide = ActionButton(UiLang.Pick("收起", "Hide"), UiLang.Pick("隐藏小组件，可在主窗口或托盘恢复", "Hide the widget. Show it again from CKYTODO or the system tray."), delegate { app.SetWidget(false); }, Ink, true);
             DockPanel.SetDock(hide, Dock.Right);
-            hide.Background = Paper;
+            hide.Background = Lavender;
             hide.BorderBrush = FieldLine; hide.BorderThickness = new Thickness(1);
             hide.Margin = new Thickness(0, 5, 2, 5);
             foot.Children.Add(hide);
@@ -476,6 +476,7 @@ namespace Dayfold
                 UiLang.Pick("查看全部 ", "View all ") + entries.Count + UiLang.Pick(" 项   ↗", "   ↗") : UiLang.Pick("打开 CKYTODO   ↗", "Open CKYTODO   ↗");
             openButton = ActionButton(openCaption, UiLang.Pick("打开 CKYTODO 主窗口", "Open CKYTODO"), app.ShowMain, Ink, true);
             openButton.Background = Purple;
+            openButton.Template = ButtonChrome.Selected;
             openButton.BorderBrush = Ink; openButton.BorderThickness = new Thickness(1);
             openButton.FontSize = 12;
             openButton.FontWeight = FontWeights.Bold;
@@ -502,7 +503,7 @@ namespace Dayfold
 
         UIElement BuildHeader(DateTime now, HashSet<int> dueDays, DayOfWeek firstWeekday)
         {
-            var inner = new Grid { Background = Purple };
+            var inner = new Grid { Background = Lilac };
             inner.ColumnDefinitions.Add(new ColumnDefinition());
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -512,10 +513,10 @@ namespace Dayfold
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
             }, Ink, true);
-            add.Template = ButtonChrome.Tiny;
+            add.Template = ButtonChrome.Selected;
             add.FontSize = 16;
             add.FontWeight = FontWeights.Bold;
-            add.Background = Paper;
+            add.Background = Purple;
             add.BorderBrush = Ink; add.BorderThickness = new Thickness(1.5);
             add.Padding = new Thickness(0);
             add.Margin = new Thickness(3, 0, 0, 0);
@@ -561,7 +562,7 @@ namespace Dayfold
             calendarStrip = new Border { Child = lower };
             AutomationProperties.SetAutomationId(calendarStrip, "WidgetDateBand");
             inner.Children.Add(calendarStrip);
-            var header = new Border { Background = Purple, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
+            var header = new Border { Background = Lilac, BorderBrush = Ink, BorderThickness = new Thickness(0, 0, 0, 2),
                 Child = inner, Cursor = Cursors.SizeAll, ToolTip = UiLang.Pick("拖动日期区域移动小组件", "Drag the date to move the widget") };
             Point? press = null;
             header.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
@@ -707,8 +708,9 @@ namespace Dayfold
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
-            }, Link, true);
-            add.Background = Lavender;
+            }, Ink, true);
+            add.Template = ButtonChrome.Selected;
+            add.Background = Purple;
             add.Padding = new Thickness(6, 3, 6, 3);
             add.FontSize = 11;
             add.FontWeight = FontWeights.SemiBold;
@@ -726,7 +728,7 @@ namespace Dayfold
             internal void MarkSelected(bool selected)
             {
                 Background = selected ? SelectedFill : Brushes.Transparent;
-                BorderBrush = selected ? Link : Brushes.Transparent;
+                BorderBrush = selected ? Purple : Brushes.Transparent;
                 Bookmark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
                 AutomationProperties.SetItemStatus(this, selected ? UiLang.Pick("已选", "Selected") : "");
                 AutomationProperties.SetItemStatus(Edit, selected ? UiLang.Pick("已选", "Selected") : "");

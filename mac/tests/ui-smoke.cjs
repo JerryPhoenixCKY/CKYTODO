@@ -116,6 +116,33 @@
         assert.notEqual(reduced.bg,rest.bg);
         await mouse("mouseMoved");await view.send("Emulation.setEmulatedMedia",{features:[]});
     }
+    async function checkPalette(main,widget){
+        const swatches=(view,selectors)=>view.js(`(${JSON.stringify(selectors)}).map(selector=>{
+            const css=getComputedStyle(document.querySelector(selector));
+            return [css.backgroundColor,css.color];
+        })`);
+        const primary=["rgb(168, 130, 255)","rgb(40, 23, 53)"];
+        for(const scheme of ["light","dark"]){
+            for(const view of [main,widget]){
+                await view.send("Emulation.setEmulatedMedia",{features:[
+                    {name:"prefers-color-scheme",value:scheme},{name:"prefers-reduced-motion",value:"reduce"}
+                ]});
+            }
+            const dark=scheme==="dark",hero=dark?"rgb(195, 157, 230)":"rgb(212, 173, 255)";
+            const [side,list,selected,add,card]=await swatches(main,
+                [".sidebar",".nav-row[data-id='study']",".nav-row[aria-current=page]",".toolbar .primary",".progress-card"]);
+            assert.deepEqual(side,dark?["rgb(67, 34, 99)","rgb(252, 249, 255)"]:["rgb(238, 224, 255)",primary[1]],scheme+" sidebar");
+            assert.deepEqual(list,dark?["rgb(85, 46, 124)","rgb(252, 249, 255)"]:["rgb(244, 235, 255)",primary[1]],scheme+" list");
+            assert.deepEqual(selected,primary,scheme+" selection");
+            assert.deepEqual(add,primary,scheme+" new task");
+            assert.deepEqual(card,[hero,primary[1]],scheme+" progress");
+            const [sheet,header,plus]=await swatches(widget,["#card","header","#add"]);
+            if(!dark)assert.equal(sheet[0],"rgb(255, 252, 247)","cream widget");
+            assert.deepEqual(header,card,scheme+" widget date and progress card match");
+            assert.deepEqual(plus,add,scheme+" matching add buttons");
+        }
+        for(const view of [main,widget])await view.send("Emulation.setEmulatedMedia",{features:[]});
+    }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
         const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
@@ -140,13 +167,7 @@
         const preLanguage=await main.state();
         await wait('document.querySelector(".row-title")?.textContent.includes("Task")');
         await fontUsed(main,".row-title","Space Grotesk","Bold");
-        const sidebarColors=await main.js(`[".sidebar",".nav-row[data-id='study']"].map(s=>
-            getComputedStyle(document.querySelector(s)).backgroundColor)`);
-        for(const rgb of sidebarColors){
-            const [r,g,b]=rgb.match(/\d+/g).map(Number);
-            // 270° purple, including the darker Mac palette.
-            assert.ok(b>r && r>g && Math.abs(2*r-g-b)<=2,"purple sidebar and list rows: "+rgb);
-        }
+        await checkPalette(main,widget);
         await main.click('[data-action="settings"]');
         failNext=true;
         await main.click('[data-language="en"]');
@@ -637,8 +658,16 @@
             await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
         }
         for(const p of pages)p.ws.close();
+        // DevTools disconnects before Chrome finishes flushing its profile on Windows.
+        if(child.exitCode===null && child.signalCode===null){
+            const exited=new Promise(resolve=>child.once("exit",resolve));
+            await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,4000).unref())]);
+            if(child.exitCode===null && child.signalCode===null){
+                child.kill();
+                await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
+            }
+        }
         await delay(450);
-        if(child.exitCode===null && child.signalCode===null)child.kill();
         const target=path.resolve(dir),tempRoot=path.resolve(os.tmpdir());
         if(path.dirname(target)===tempRoot && /^cky-mac-view-[a-zA-Z0-9]+$/.test(path.basename(target))){
             try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}

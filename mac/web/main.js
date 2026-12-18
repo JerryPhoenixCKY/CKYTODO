@@ -123,8 +123,8 @@
         if(draggingSidebar)return;
         const active=!$("#query").value.trim(),counts=workspaceCounts(clock), names=titles();
         navPage=Math.min(navPage,Math.max(0,Math.ceil(state.lists.length/navSize)-1));
-        $("#navigation").innerHTML=`<div class="nav-section">${tr("工作空间","Workspace")}</div>`+state.options.workspaceOrder.map(id=>navButton("view",id,names[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
-            `<div class="nav-section">${tr("我的清单","My Lists")}<button type="button" data-action="newList" aria-label="${tr("新建清单","New List")}">＋</button></div>`+
+        $("#navigation").innerHTML=`<div class="nav-section"><span>${tr("工作空间","Workspace")}</span></div>`+state.options.workspaceOrder.map(id=>navButton("view",id,names[id],`<span class="symbol">${icons[id]}</span>`,counts[id],active && view===id)).join("")+
+            `<div class="nav-section"><span>${tr("我的清单","My Lists")}</span><button type="button" data-action="newList" aria-label="${tr("新建清单","New List")}">＋</button></div>`+
             listNavRows(active)+
             pager("navPage",navPage,Math.ceil(state.lists.length/navSize));
         $("#widget-button").setAttribute("aria-pressed",String(state.widgetVisible));

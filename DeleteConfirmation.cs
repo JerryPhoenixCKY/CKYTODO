@@ -16,7 +16,7 @@ namespace Dayfold
         internal DeleteConfirmation(string action, string itemName, string impact, Action<bool> finish)
         {
             this.finish = finish;
-            Background = DialogTheme.Paint("#64342942");
+            Background = DialogTheme.Paint("#64" + Brand.Ink.Substring(1));
             KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(this, KeyboardNavigationMode.Cycle);
 
@@ -26,7 +26,7 @@ namespace Dayfold
                 Background = DialogTheme.Ink, Margin = new Thickness(5,5,0,0), IsHitTestVisible = false
             };
             panel.Children.Add(shadow);
-            var surface = new Border { Background = Brushes.White, BorderBrush = DialogTheme.Ink,
+            var surface = new Border { Background = DialogTheme.Canvas, BorderBrush = DialogTheme.Ink,
                 BorderThickness = new Thickness(2), Margin = new Thickness(0,0,5,5) };
             AutomationProperties.SetAutomationId(surface, "EditorDeletePrompt");
             panel.Children.Add(surface);

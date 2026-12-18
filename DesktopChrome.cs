@@ -24,7 +24,7 @@ namespace Dayfold
                     var handle = new WindowInteropHelper(window).Handle;
                     if (handle == IntPtr.Zero) return;
                     int background = ColorTranslator.ToWin32(ColorTranslator.FromHtml(Brand.Sidebar));
-                    int foreground = ColorTranslator.ToWin32(Color.White);
+                    int foreground = ColorTranslator.ToWin32(ColorTranslator.FromHtml(Brand.Ink));
                     DwmSetWindowAttribute(handle, CaptionColor, ref background, sizeof(int));
                     DwmSetWindowAttribute(handle, CaptionTextColor, ref foreground, sizeof(int));
                 }));
@@ -44,19 +44,20 @@ namespace Dayfold
 
         sealed class TrayColors : Forms.ProfessionalColorTable
         {
-            internal static readonly Color Paper = Color.FromArgb(248, 246, 252);
-            internal static readonly Color Ink = Color.FromArgb(48, 37, 62);
-            static readonly Color Lavender = Color.FromArgb(238, 230, 252);
-            static readonly Color Rule = Color.FromArgb(221, 214, 232);
+            internal static readonly Color Paper = ColorTranslator.FromHtml(Brand.Paper);
+            internal static readonly Color Ink = ColorTranslator.FromHtml(Brand.Ink);
+            static readonly Color Lavender = ColorTranslator.FromHtml(Brand.Lavender);
+            static readonly Color Rule = ColorTranslator.FromHtml(Brand.Rule);
+            static readonly Color Accent = ColorTranslator.FromHtml(Brand.Accent);
             public override Color ToolStripDropDownBackground { get { return Paper; } }
             public override Color MenuBorder { get { return Rule; } }
             public override Color MenuItemBorder { get { return Rule; } }
-            public override Color MenuItemSelected { get { return Lavender; } }
+            public override Color MenuItemSelected { get { return Accent; } }
             public override Color ImageMarginGradientBegin { get { return Paper; } }
             public override Color ImageMarginGradientMiddle { get { return Paper; } }
             public override Color ImageMarginGradientEnd { get { return Paper; } }
             public override Color CheckBackground { get { return Lavender; } }
-            public override Color CheckSelectedBackground { get { return Lavender; } }
+            public override Color CheckSelectedBackground { get { return Accent; } }
             public override Color SeparatorDark { get { return Rule; } }
             public override Color SeparatorLight { get { return Paper; } }
         }
