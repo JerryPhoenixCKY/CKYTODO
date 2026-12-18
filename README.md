@@ -4,11 +4,11 @@
 
 把课表、会议和待办放在同一张日历上。**CKYTODO** 是一款本地保存数据的桌面应用。你可以在电脑上离线整理任务，回到桌面用小组件查看下一项安排，也可以接入自己的语音和 AI 服务，口述一段话生成可编辑的任务草稿。
 
-**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe)
+**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe)
 
-[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50278061308) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-[安装](#安装与启动) · [清单与任务](#清单与任务) · [语音输入](#语音输入) · [日历与课表](#日历与课表) · [重复与提醒](#重复与提醒) · [桌面小组件](#桌面小组件) · [界面与设置](#界面与设置) · [数据迁移](#备份与迁移) · [开发历程](#开发历程)
+[安装](#安装与启动) · [清单与任务](#清单与任务) · [回收站](#批量删除与回收站) · [语音输入](#语音输入) · [日历与课表](#日历与课表) · [重复与提醒](#重复与提醒) · [桌面小组件](#桌面小组件) · [界面与设置](#界面与设置) · [数据迁移](#备份与迁移) · [自定义字体](#自定义界面字体) · [开发历程](#开发历程)
 
 ![Windows 香芋紫主题。今天有四项任务，已完成一项，右边的迷你日历标出临近的截止日。](docs/screenshots/today.png)
 
@@ -18,9 +18,9 @@
 
 | 平台 | 第一次使用 | 如何找到正在运行的应用 |
 | --- | --- | --- |
-| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
-| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
-| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
+| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
+| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
+| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
 
 **Mac 首次打开**　此版本采用临时签名，尚未经过 Apple 公证。如果系统提示无法验证开发者，请先核对下载来源和校验值，再参照 [Apple 的单个应用打开说明](https://support.apple.com/zh-cn/102445)。通知、麦克风与登录启动均受本机权限控制。
 
@@ -29,7 +29,7 @@
 <details>
 <summary>如何核对安装包完整性</summary>
 
-在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) 中同名文件的值。
+在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt) 中同名文件的值。
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS 终端　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -63,9 +63,11 @@
 
 **撤销勾选。** 在主窗口勾选或重新打开任务后，有 **8 秒**可点「撤销」。如果刚生成了下一次重复任务，撤销会一并移除该副本并恢复原有小组件顺序。切换视图、改动搜索或保存其他更改会结束这次撤销机会。关闭有改动的编辑器时可选择继续编辑。删除自建清单会把所含任务移回收集箱。
 
-### 批量删除与回收站（1.23.0 起）
+### 批量删除与回收站
 
 进入「已完成 → 批量删除」，逐项勾选，或点「全选」选中所有分页。核对数量后确认移入回收站。批量操作只处理已完成的任务，保留后续尚未完成的重复任务、清单截止日期和导入的日程。
+
+![跨页选择已完成的任务。工具栏可全选、取消或移入回收站。](docs/screenshots/bulk-delete.png)
 
 在「设置 → 回收站」可以查看剩余时间，逐项或全部还原，也可以确认后彻底删除。还原会保留完成状态、子步骤、备注和截止时间。原清单已删除时，任务会回到收集箱。
 
@@ -219,6 +221,7 @@
 | 新建任务 / 清单 | `Ctrl + N` / `Ctrl + Shift + N` | `⌘ N` / `⌘ ⇧ N` |
 | 搜索 | `Ctrl + F` | `⌘ F` |
 | 在任务列表撤销勾选 | `Ctrl + Z` | `⌘ Z` |
+| 批量选择时选中所有已完成任务 | `Ctrl + A` | `⌘ A` |
 | 保存编辑 | `Ctrl + Enter` | `⌘ Return` |
 | 关闭当前弹窗或取消拖动 | `Esc` | `Esc` |
 
@@ -238,6 +241,8 @@
 
 <details>
 <summary>展开版本时间线和早期性能实测</summary>
+
+时间线按原始构建日期排列。标为 **Windows 归档** 的版本保留了原始 EXE，MSI 使用同一安装模板重新封装。这些版本缺少可核对的完整源码和 Mac 安装包，GitHub 生成的源码压缩包仅含更新说明与校验值。旧版可能丢失新版数据，请优先使用[最新版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest)。
 
 | 日期 | 公开版本 | 这一版解决了什么 |
 | --- | --- | --- |
@@ -269,8 +274,24 @@
 | 2026-12-15 | [v1.15.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.0) | 主窗口、编辑器和桌面小组件采用方形按钮与硬阴影。悬停时按钮抬起，按下后落下，支持系统的减少动态效果设置。 |
 | 2026-12-15 | [v1.15.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.1) | 调亮紫色侧栏和进度卡，加粗英文正文、清单名和时间标签。在窄窗口里为英文导航和数量角标预留空间。 |
 | 2026-12-15 | [v1.15.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.2) | 恢复原来的紫色色相，保留更明亮的侧栏、加粗的英文和按钮动效。 |
+| 2026-12-15 | [v1.15.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.3) | 主窗口和小组件改用浅紫侧栏、暖白底色和深色描边。紫色标出今天和选中项，绿色标出有待办的日期。 |
+| 2026-12-15 | [v1.16.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.0) · Windows 归档 | 在设置中单独控制主题、动画、今日进度卡、右侧预览、周末底色以及小组件的字号和显示内容。 |
+| 2026-12-15 | [v1.16.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.1) · Windows 归档 | 清单编辑器换用与主题协调的色板，也可输入六位十六进制色号。 |
+| 2026-12-15 | [v1.16.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.2) · Windows 归档 | 左右侧栏都能拖动调整宽度，分别记住设置。双击分隔线恢复自动宽度，也可用键盘调整。 |
+| 2026-12-17 | [v1.16.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.3) · Windows 归档 | 移除侧栏边缘突出的点状把手。将指针放在分隔线上仍能直接拖动。 |
+| 2026-12-17 | [v1.17.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.0) · Windows 归档 | 长按小组件中的任务并上下拖动即可排序。可以在设置里恢复按截止时间排列。 |
+| 2026-12-17 | [v1.17.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.1) · Windows 归档 | 隐藏左侧栏的竖向滚动条，保留滚动操作。桌面小组件开关改为方形。 |
+| 2026-12-17 | [v1.17.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.2) · Windows 归档 | 移除小组件开关的黑色外框，保留通过颜色和滑块位置识别开关状态的方式。 |
 | 2026-12-17 | [v1.18.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) | 增加个性化设置、清单色板、可调宽度的双侧栏和小组件长按排序。新增组合搜索、子步骤进度、勾选撤销和编辑防误关。改进月末翻页、窄屏周视图和大字号小组件。Windows 恢复备份前会保留不同的历史副本。 |
+| 2026-12-17 | [v1.19.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.19.0) · Windows 归档 | 首次支持将一段录音转写并解析为可编辑的任务草稿。可以在创建前核对时间、优先级和重复周期。 |
+| 2026-12-18 | [v1.19.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.19.1) · Windows 归档 | 录音、说话示例和配置提示移到任务编辑器，语音服务的 API 与模型配置并入设置。 |
+| 2026-12-18 | [v1.20.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.0) · Windows 归档 | 支持多种服务接口格式，可获取服务提供的模型列表，或直接填写自定义模型 ID。 |
+| 2026-12-18 | [v1.20.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.1) · Windows 归档 | 主题颜色同步到主窗口、编辑器、日历和小组件。海洋蓝替代樱花粉。 |
+| 2026-12-18 | [v1.20.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.2) · Windows 归档 | 加入爱马仕橙与暮云蓝。暮云蓝在进度卡和小组件日期栏加入像素天空。 |
 | 2026-12-18 | [v1.21.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.0) | 新增繁體中文、普通话和英语语音草稿、自选转写与解析模型、四套全局主题。Mac 通用版通过 Apple 芯片及 Intel 原生测试，验证 Windows 与 Mac 的备份往返。 |
+| 2026-12-18 | [v1.21.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.1) | 繁體中文在 Windows 优先使用微軟正黑體 UI，在 Mac 优先使用蘋方。切换语言后，主窗口、设置、编辑器及小组件的字体随之更新。 |
+| 2026-12-18 | [v1.22.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) | 在「设置 → 数据与字体」选择系统字体或导入 TTF、OTF 文件。输入自己的文字预览，三种语言分别保存字体，主窗口和小组件即时更新。 |
+| 2026-12-18 | [v1.23.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) | 在「已完成」中跨页多选或全选。单条和批量删除的任务都可以在「设置 → 回收站」中还原，满 30 天自动彻底删除。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 
@@ -280,7 +301,7 @@
 
 Windows 的数据文件及自动备份位于 `%LOCALAPPDATA%\Dayfold`。目录沿用早期名称，方便旧版直接升级。在「设置 → 数据与字体」可以手动导出备份，换到另一台电脑后再导入。恢复前会在数据文件夹保留当前数据的 `.ckytodo` 副本。若原自动备份内容不同，还会保存一份带时间戳的 `.bak`。旧版 `.dayfold` 备份也可导入。
 
-### 自定义界面字体（1.22.0 起）
+### 自定义界面字体
 
 1. 在「设置 → 工作区」切到要调整的语言，打开「数据与字体」。选择电脑上已安装的字体，或点「导入字体」一次选取多个 TTF / OTF 文件，每个文件最大 64 MiB。Windows 还可以将文件拖入字体区域。
 2. 在预览框输入常用的字、数字或任务标题，切换字体比较效果。点「应用字体」后，主界面和小组件立即更新。简体中文、繁體中文和 English 分别记住选择。

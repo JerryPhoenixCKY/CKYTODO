@@ -4,11 +4,11 @@
 
 **CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe)
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe)
 
-[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50278061308) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-[Install](#installation) · [Tasks](#tasks-and-lists) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [History](#development-history)
+[Install](#installation) · [Tasks](#tasks-and-lists) · [Trash](#bulk-deletion-and-trash) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [Fonts](#custom-interface-fonts) · [History](#development-history)
 
 ![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
@@ -20,16 +20,16 @@
 
 | Platform | First launch | Returning to the app |
 | --- | --- | --- |
-| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
-| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
-| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
+| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
+| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
 **Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
 <details>
 <summary>Verify the download</summary>
 
-Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt).
+Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt).
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS Terminal　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -65,9 +65,11 @@ The screenshots use sample tasks and classes. Mac images show a preview of the a
 
 Closing an edited task or list lets you return to the unsaved draft. Deleting a custom list moves its tasks to Inbox.
 
-### Bulk deletion and Trash (1.23.0 and later)
+### Bulk deletion and Trash
 
 Open **Completed → Bulk delete**. Pick individual tasks or select all pages, check the count, then confirm the move to Trash. Only completed tasks move. Upcoming occurrences, list deadlines and imported calendar events stay in place.
+
+![Select completed tasks across pages and review the count before moving them to Trash.](docs/screenshots/bulk-delete-en.png)
 
 In **Settings → Trash**, check how much time remains, restore one or all tasks, or confirm permanent deletion. Restored tasks keep their completion status, steps, notes and deadlines. If the original list is gone, the task returns to Inbox.
 
@@ -221,6 +223,7 @@ Click a card above for a full workspace preview. Buttons lift on hover and press
 | New task / list | `Ctrl + N` / `Ctrl + Shift + N` | `⌘ N` / `⌘ ⇧ N` |
 | Search | `Ctrl + F` | `⌘ F` |
 | Undo a checkmark in the main list | `Ctrl + Z` | `⌘ Z` |
+| Select all completed tasks in bulk mode | `Ctrl + A` | `⌘ A` |
 | Save an edit | `Ctrl + Enter` | `⌘ Return` |
 | Dismiss a popover or cancel a drag | `Esc` | `Esc` |
 
@@ -240,6 +243,8 @@ Early development focused on two everyday needs. The calendar needed to show eac
 
 <details>
 <summary>View the release timeline and earlier performance measurements</summary>
+
+Dates refer to the original builds. **Windows archive** entries provide the original EXE and an MSI repacked with the same installer template. Complete source and verified Mac installers were unavailable for these builds. Their automatic source archives contain only release notes and checksums. Older builds may discard newer data. Use the [latest release](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest) for everyday work.
 
 | Date | Release | What changed |
 | --- | --- | --- |
@@ -271,8 +276,24 @@ Early development focused on two everyday needs. The calendar needed to show eac
 | Dec 15, 2026 | [v1.15.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.0) | Added hard shadows and hover and press feedback to buttons in the main window, editors and widget. Motion follows the system preference. |
 | Dec 15, 2026 | [v1.15.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.1) | Brightened the violet sidebar and progress card. Increased the weight of English text, list names and time labels. Adjusted spacing for English navigation and count badges in narrow windows. |
 | Dec 15, 2026 | [v1.15.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.2) | Restored the original purple hue while keeping the brighter sidebar, heavier English text and button motion. |
+| Dec 15, 2026 | [v1.15.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.15.3) | The main window and widget pair a lilac sidebar with warm paper and dark outlines. Purple marks today and selections. Green marks days with open tasks. |
+| Dec 15, 2026 | [v1.16.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.0) · Windows archive | The Personalize page adds controls for the theme, motion, Today card, side preview, weekend tint, widget text size and visible details. |
+| Dec 15, 2026 | [v1.16.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.1) · Windows archive | Choose a list color from the new palette or enter a six-digit hex value. |
+| Dec 15, 2026 | [v1.16.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.2) · Windows archive | Resize either sidebar independently. Widths are saved. Double-click the divider to reset it or adjust it with the keyboard. |
+| Dec 17, 2026 | [v1.16.3](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.16.3) · Windows archive | The dotted handles are gone. Drag directly on a sidebar divider to resize it. |
+| Dec 17, 2026 | [v1.17.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.0) · Windows archive | Press and hold a task in the widget, then drag it up or down. Reset the order in Settings to sort by deadline again. |
+| Dec 17, 2026 | [v1.17.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.1) · Windows archive | The sidebar still scrolls with its vertical scrollbar hidden. The desktop widget switch uses a square design. |
+| Dec 17, 2026 | [v1.17.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.17.2) · Windows archive | The widget switch drops the black outline. Color and thumb position show whether it is on. |
 | Dec 17, 2026 | [v1.18.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.18.0) | Added personalization, list colors, resizable sidebars and drag ordering in the widget. Added search across fields, step progress, checkmark undo and protection for unsaved edits. Improved month navigation, narrow week views and large text in the widget. Windows preserves distinct backup versions before a restore. |
+| Dec 17, 2026 | [v1.19.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.19.0) · Windows archive | Turn a spoken description into an editable task draft. Review the time, priority and recurrence before creating the task. |
+| Dec 18, 2026 | [v1.19.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.19.1) · Windows archive | Record inside the task editor with an example and setup shortcut. Voice API and model configuration move into Settings. |
+| Dec 18, 2026 | [v1.20.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.0) · Windows archive | Choose from several API formats, fetch available models from a provider or enter a custom model ID. |
+| Dec 18, 2026 | [v1.20.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.1) · Windows archive | Theme colors extend to the main window, editors, calendar and widget. Blue replaces the pink theme. |
+| Dec 18, 2026 | [v1.20.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.20.2) · Windows archive | Hermès Orange and Dusk join the palette. Dusk adds pixel skies to the progress card and widget header. |
 | Dec 18, 2026 | [v1.21.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.0) | Added Traditional Chinese, English and Mandarin voice drafts, configurable speech and extraction models, and four coordinated themes for Windows and Mac. Verified the universal Mac app on Apple silicon and Intel and tested backup transfers between platforms. |
+| Dec 18, 2026 | [v1.21.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.1) | Traditional Chinese uses Microsoft JhengHei UI on Windows and PingFang TC on Mac. Changing languages updates the typeface in the main window, settings, editors and widget. |
+| Dec 18, 2026 | [v1.22.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) | Choose a system font or import TTF and OTF files in Settings → Data & font. Preview your own text and save a font for each language. The main window and widget update immediately. |
+| Dec 18, 2026 | [v1.23.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) | Select completed tasks across pages or select all. Restore individual or bulk deletions from Settings → Trash. Tasks are permanently deleted after 30 days. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
@@ -282,7 +303,7 @@ Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample ta
 
 On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Before restoring, CKYTODO saves the current data as a `.ckytodo` file and keeps a timestamped `.bak` if the automatic backup contains a different version. Older `.dayfold` backups can also be imported.
 
-### Custom interface fonts (1.22.0 and later)
+### Custom interface fonts
 
 1. Choose the interface language in **Settings → Workspace**, then open **Data & font**. Pick an installed font or use **Import font** to select one or more TTF or OTF files up to 64 MiB each. On Windows, you can also drag files into the font panel.
 2. Type your own sample text to compare fonts. **Apply font** updates the workspace and desktop widget immediately. Simplified Chinese, Traditional Chinese and English each remember their own selection.
