@@ -235,13 +235,28 @@ namespace Dayfold.Tests
 
         static void CheckListPalette(Planner planner, Store store)
         {
-            Check(planner.UpdateOptions(o => { o.Appearance = "rose"; o.FontScalePercent = 150; }), "test large rose palette");
+            foreach (var theme in new[] { new { Key = "orange", Accent = "#FF6900" }, new { Key = "dusk", Accent = "#35569B" } }) {
+                Check(planner.UpdateOptions(o => o.Appearance = theme.Key), "choose " + theme.Key);
+                WithDialog(() => planner.EditList(), w => {
+                    var code = Field(w, "清单色号");
+                    Check(code.Text == theme.Accent, "new list inherits " + theme.Key);
+                    if (theme.Key == "dusk")
+                        Check(code.Foreground.ToString() == "#FFF1F3FF" && code.Background.ToString() == "#FF152D59",
+                            "dusk keeps the editor field readable");
+                    Check(Get<RadioButton>(w, "薄荷绿").Background.ToString() == "#FF62D9B9" &&
+                        Get<RadioButton>(w, "杏子橙").Background.ToString() == "#FFFFAD68", "existing list swatches keep their colors");
+                    Click(w, "取消");
+                });
+            }
+            Check(planner.UpdateOptions(o => { o.Appearance = "blue"; o.FontScalePercent = 150; }), "test large blue palette");
             WithDialog(() => planner.EditList(), w => {
-                Check(Get<RadioButton>(w, "樱花粉").IsChecked == true, "new list uses selected accent");
+                Check(Field(w, "清单色号").Text == "#69B5FF", "new list uses the selected blue accent");
                 w.Width = 410; w.UpdateLayout();
                 var colors = Descendants(w).OfType<RadioButton>().Where(b => b.GroupName == "ListColor").ToList();
                 Check(colors.Count == 10 && colors.Select(b => b.Background.ToString()).Distinct().Count() == 10,
                     "ten distinct swatches");
+                Check(colors.Any(b => b.Background.ToString() == "#FFA882FF") &&
+                    colors.Any(b => b.Background.ToString() == "#FF72CDFF"), "existing list colors remain independent of the active theme");
                 Check(colors.Select(b => b.TranslatePoint(new Point(), w).Y).Distinct().Count() == 2 &&
                     colors.All(b => b.ActualWidth > 26 && b.TranslatePoint(new Point(b.ActualWidth, 0), w).X <= w.ActualWidth),
                     "narrow 150 percent palette fits two rows");
@@ -291,7 +306,39 @@ namespace Dayfold.Tests
         {
             var original = store.Load();
             var task = original.Tasks.Single(t => t.Title == "周期编辑验证");
+            const string mixedTitle = "安排学习 / 安排學習 · Study";
+            const string mixedNotes = "设置 → 設定 → Settings · {0}";
+            const string mixedTags = "学习 學習 Study";
+            Check(planner.UpdateOptions(o => o.Language = "zh-Hant"), "switch editor locale to Traditional Chinese");
+            WithDialog(() => planner.EditTask(task.Id), w => {
+                Check(Field(w, "任務名稱").Text == task.Title && Equals(Get<ComboBox>(w, "重複週期").SelectedItem, "每月"),
+                    "Traditional recurrence, Simplified user text");
+                Click(w, "選日期");
+                var picker = PresentationSource.CurrentSources.Cast<PresentationSource>().Where(p => p.RootVisual != null && p.RootVisual != w)
+                    .SelectMany(p => Descendants(p.RootVisual)).OfType<Calendar>().Single();
+                Check(String.Equals(picker.Language.IetfLanguageTag, "zh-HK", StringComparison.OrdinalIgnoreCase), "Traditional calendar picker");
+                SendDialogKey(picker, Key.Escape);
+                Field(w, "任務名稱").Text = mixedTitle;
+                Field(w, "備註").Text = mixedNotes;
+                Field(w, "標籤").Text = mixedTags;
+                Click(w, "儲存更改");
+            });
+            var stored = store.Load().Tasks.Single(t => t.Id == task.Id);
+            Check(stored.Title == mixedTitle && stored.Notes == mixedNotes && stored.Tags == mixedTags, "mixed script fields saved unchanged");
+            WithDialog(() => planner.EditList("study"), w => {
+                Check(Field(w, "清單名稱").Text == "學習", "Traditional built-in list name");
+                Click(w, "儲存更改");
+            });
+            Check(store.Load().Lists.Single(l => l.Id == "study").Title == "学习", "Traditional labels leave storage intact");
             Check(planner.UpdateOptions(o => o.Language = "en"), "switch the active UI to English");
+            WithDialog(() => planner.EditTask(task.Id), w => {
+                Check(Field(w, "Task name").Text == mixedTitle && Field(w, "Notes").Text == mixedNotes &&
+                    Field(w, "Tags").Text == mixedTags, "mixed language data unchanged when reopened in English");
+                Field(w, "Task name").Text = task.Title;
+                Field(w, "Notes").Text = task.Notes;
+                Field(w, "Tags").Text = task.Tags;
+                Click(w, "Save Changes");
+            });
             Click(main, "Week view"); Click(main, "Day view"); Click(main, "Month view");
             WithDialog(() => Click(main, "Sources"), w => {
                 Check(w.Title == "Calendar Sources · CKYTODO", "calendar sources in English");

@@ -15,13 +15,68 @@ namespace Dayfold
 {
     internal static class DialogTheme
     {
-        internal static readonly Brush Ink = Paint(Brand.Ink), Link = Paint(Brand.Link),
-            Canvas = Paint(Brand.Paper), Lavender = Paint(Brand.Rail), Selected = Paint(Brand.Sidebar),
-            Line = Paint(Brand.Rule), FieldLine = Paint("#9763B9"), Muted = Paint(Brand.Muted), Error = Paint("#A32D54");
+        // These brushes stay attached to open windows, including a task editor behind Settings.
+        internal static readonly SolidColorBrush Ink = new SolidColorBrush(), Link = new SolidColorBrush(),
+            Canvas = new SolidColorBrush(), Lavender = new SolidColorBrush(), Selected = new SolidColorBrush(),
+            Line = new SolidColorBrush(), FieldLine = new SolidColorBrush(), Muted = new SolidColorBrush(),
+            Purple = new SolidColorBrush(), Soft = new SolidColorBrush(), Tint = new SolidColorBrush(),
+            SideIcon = new SolidColorBrush(), Wash = new SolidColorBrush(),
+            Surface = new SolidColorBrush(), Shadow = new SolidColorBrush(),
+            Error = new SolidColorBrush(), DangerFill = new SolidColorBrush();
+        internal static readonly Brush DangerButton = Paint("#A32D54");
         internal static readonly FontFamily Mono = Brand.Mono;
-        internal static Brush Purple { get { return Personalization.Current.AccentBrush; } }
         private static ResourceDictionary styles;
-        private static string styledAccent;
+
+        static DialogTheme() { Apply(Personalization.Current); }
+
+        internal static void Apply(Personalization.Swatch palette)
+        {
+            Ink.Color = ColorOf(palette.Ink);
+            Link.Color = ColorOf(palette.Link);
+            Canvas.Color = ColorOf(palette.Paper);
+            Surface.Color = ColorOf(palette.Surface);
+            Shadow.Color = ColorOf(palette.Shadow);
+            Error.Color = ColorOf(palette.Danger);
+            DangerFill.Color = ColorOf(palette.DangerFill);
+            Lavender.Color = ColorOf(palette.Rail);
+            Selected.Color = ColorOf(palette.Sidebar);
+            Line.Color = ColorOf(palette.Rule);
+            FieldLine.Color = ColorOf(palette.FieldLine);
+            Muted.Color = ColorOf(palette.Muted);
+            Purple.Color = ColorOf(palette.Accent);
+            Soft.Color = ColorOf(palette.Soft);
+            Tint.Color = ColorOf(palette.Lavender);
+            SideIcon.Color = ColorOf(palette.SideIcon);
+            Wash.Color = Color.FromArgb(64, Purple.Color.R, Purple.Color.G, Purple.Color.B);
+            if (Application.Current == null) return;
+            // ResourceDictionary can freeze its values. Keep snapshots separate from the
+            // live brushes held by existing controls, even when the popup has been opened.
+            var resources = Application.Current.Resources;
+            resources["CKYTODO.ScrollThumb"] = Paint(palette.ScrollThumb);
+            resources["CKYTODO.Field.Accent"] = Purple.GetAsFrozen();
+            resources["CKYTODO.Field.Ink"] = Ink.GetAsFrozen();
+            resources["CKYTODO.Field.Surface"] = Surface.GetAsFrozen();
+            resources["CKYTODO.Field.Shadow"] = Shadow.GetAsFrozen();
+            resources["CKYTODO.Field.Link"] = Link.GetAsFrozen();
+            resources["CKYTODO.Field.Muted"] = Muted.GetAsFrozen();
+            resources["CKYTODO.Field.Tint"] = Tint.GetAsFrozen();
+            resources["CKYTODO.Field.Hover"] = Selected.GetAsFrozen();
+            resources["CKYTODO.Field.Edge"] = Soft.GetAsFrozen();
+            resources["CKYTODO.Field.Wash"] = Wash.GetAsFrozen();
+        }
+
+        static Color ColorOf(string hex) { return (Color)ColorConverter.ConvertFromString(hex); }
+
+        internal static ScrollViewer VerticalScroll(UIElement content = null, bool focusable = true)
+        {
+            var viewer = new ScrollViewer {
+                Content = content, Focusable = focusable, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            viewer.Resources.Add(typeof(ScrollBar), MainWindow.PageScroll);
+            viewer.Resources.Add(SystemParameters.VerticalScrollBarWidthKey, 8.0);
+            return viewer;
+        }
 
         internal static Brush Paint(string color)
         {
@@ -32,20 +87,19 @@ namespace Dayfold
 
         internal static Style Style(string key)
         {
-            if (styledAccent != Personalization.Current.Accent) {
-                styles = CreateStyles();
-                styledAccent = Personalization.Current.Accent;
-            }
+            if (styles == null) styles = CreateStyles();
             return (Style)styles[key];
         }
 
         private static ResourceDictionary CreateStyles()
         {
             var parsed = (ResourceDictionary)XamlReader.Parse(StyleMarkup
-                .Replace("ACCENT_COLOR", Personalization.Current.Accent).Replace("INK_COLOR", Brand.Ink)
-                .Replace("FOCUS_COLOR", Brand.Link).Replace("MUTED_COLOR", Brand.Muted)
-                .Replace("TINT_COLOR", Brand.Lavender).Replace("HOVER_COLOR", Brand.Sidebar)
-                .Replace("EDGE_COLOR", Brand.Soft));
+                .Replace("ACCENT_COLOR", "{DynamicResource CKYTODO.Field.Accent}").Replace("INK_COLOR", "{DynamicResource CKYTODO.Field.Ink}")
+                .Replace("SURFACE_COLOR", "{DynamicResource CKYTODO.Field.Surface}").Replace("SHADOW_COLOR", "{DynamicResource CKYTODO.Field.Shadow}")
+                .Replace("SWATCH_TICK", Brand.Ink)
+                .Replace("FOCUS_COLOR", "{DynamicResource CKYTODO.Field.Link}").Replace("MUTED_COLOR", "{DynamicResource CKYTODO.Field.Muted}")
+                .Replace("TINT_COLOR", "{DynamicResource CKYTODO.Field.Tint}").Replace("HOVER_COLOR", "{DynamicResource CKYTODO.Field.Hover}")
+                .Replace("EDGE_COLOR", "{DynamicResource CKYTODO.Field.Edge}").Replace("WASH_COLOR", "{DynamicResource CKYTODO.Field.Wash}"));
             var result = new ResourceDictionary();
             foreach (string key in parsed.Keys)
             {
@@ -68,7 +122,7 @@ namespace Dayfold
                 Background = bg,
                 Padding = new Thickness(10, 4, 10, 4),
                 MinHeight = 31, Cursor = Cursors.Hand, FontSize = 13, FontWeight = FontWeights.SemiBold,
-                Template = bg == Error ? ButtonChrome.Danger : fg == Error ? ButtonChrome.Remove :
+                Template = bg == DangerButton ? ButtonChrome.Danger : fg == Error ? ButtonChrome.Remove :
                     bg == Purple ? ButtonChrome.Command : ButtonChrome.Small
             };
             return button;
@@ -112,7 +166,7 @@ namespace Dayfold
   <Style x:Key='ChoiceItem' TargetType='ComboBoxItem'>
     <Setter Property='FontSize' Value='13'/><Setter Property='Foreground' Value='INK_COLOR'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
-      <Border x:Name='Item' Background='White' BorderBrush='Transparent' BorderThickness='3,0,0,0' CornerRadius='1' Padding='6,6,9,6'>
+        <Border x:Name='Item' Background='SURFACE_COLOR' BorderBrush='Transparent' BorderThickness='3,0,0,0' CornerRadius='1' Padding='6,6,9,6'>
         <TextBlock Text='{TemplateBinding Content}' TextTrimming='CharacterEllipsis' ToolTip='{TemplateBinding Content}'/>
       </Border>
       <ControlTemplate.Triggers>
@@ -126,32 +180,119 @@ namespace Dayfold
     <Setter Property='MaxDropDownHeight' Value='255'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBox'>
       <Grid>
-        <Border Margin='3,3,0,0' Background='INK_COLOR' IsHitTestVisible='False'/>
+        <Border Margin='3,3,0,0' Background='SHADOW_COLOR' IsHitTestVisible='False'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
         <Border x:Name='Frame' Background='{TemplateBinding Background}' BorderBrush='EDGE_COLOR' BorderThickness='1'>
           <DockPanel IsHitTestVisible='False'>
             <Border x:Name='ArrowTile' DockPanel.Dock='Right' Width='23' Background='TINT_COLOR' BorderBrush='EDGE_COLOR' BorderThickness='1,0,0,0'>
               <Path Data='M0,0 L4,4 L8,0' Stroke='INK_COLOR' StrokeThickness='1.7' HorizontalAlignment='Center' VerticalAlignment='Center'/>
             </Border>
-            <ContentPresenter Margin='8,1,3,1' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
+            <ContentPresenter x:Name='SelectedLabel' Margin='8,1,3,1' Content='{TemplateBinding SelectionBoxItem}' ContentTemplate='{TemplateBinding SelectionBoxItemTemplate}' VerticalAlignment='Center' ClipToBounds='True'/>
           </DockPanel>
         </Border>
-        <Border x:Name='Wash' Opacity='0' Background='#40A882FF' IsHitTestVisible='False'/>
+        <Border x:Name='Wash' Opacity='0' Background='WASH_COLOR' IsHitTestVisible='False'/>
         </Grid>
         <ToggleButton Focusable='False' IsTabStop='False' Cursor='Hand' ClickMode='Press' IsChecked='{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}'>
           <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'><Border Background='Transparent'/></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
+        <TextBox x:Name='PART_EditableTextBox' Visibility='Collapsed' Margin='4,4,27,5' Padding='4,0'
+                 BorderThickness='0' Background='SURFACE_COLOR' Foreground='{TemplateBinding Foreground}' IsReadOnly='{TemplateBinding IsReadOnly}'
+                 VerticalContentAlignment='Center' MaxLength='256' CaretBrush='FOCUS_COLOR' />
         <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' Focusable='False' IsOpen='{TemplateBinding IsDropDownOpen}'>
-          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='White' RenderOptions.ClearTypeHint='Enabled' BorderBrush='FOCUS_COLOR' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
+          <Border Width='{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='{TemplateBinding MaxDropDownHeight}' Margin='0,2,0,1' Background='SURFACE_COLOR' RenderOptions.ClearTypeHint='Enabled' BorderBrush='FOCUS_COLOR' BorderThickness='1,1,1,2' CornerRadius='2' Padding='2'>
             <ScrollViewer HorizontalScrollBarVisibility='Disabled' VerticalScrollBarVisibility='Auto' CanContentScroll='True'><ItemsPresenter KeyboardNavigation.DirectionalNavigation='Contained'/></ScrollViewer>
           </Border>
         </Popup>
       </Grid>
       <ControlTemplate.Triggers>
+        <Trigger Property='IsEditable' Value='True'>
+          <Setter TargetName='SelectedLabel' Property='Visibility' Value='Collapsed'/>
+          <Setter TargetName='PART_EditableTextBox' Property='Visibility' Value='Visible'/>
+          <Setter Property='IsTabStop' Value='False'/>
+        </Trigger>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='HOVER_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
         <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='ArrowTile' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
         <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/><Setter TargetName='Frame' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.65'/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- Keep CalendarItem's standard parts for keyboard navigation and month/year switching.
+       Its system template hard-codes dark weekday labels and arrows even on a dark panel. -->
+  <Style x:Key='DateGrid' TargetType='CalendarItem'>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CalendarItem'>
+      <ControlTemplate.Resources>
+        <DataTemplate x:Key='{x:Static CalendarItem.DayTitleTemplateResourceKey}'>
+          <TextBlock Text='{Binding}' FontSize='11' FontWeight='Bold' Margin='0,5' Foreground='FOCUS_COLOR' HorizontalAlignment='Center'/>
+        </DataTemplate>
+        <Style x:Key='DateNav' TargetType='Button'>
+          <Setter Property='Cursor' Value='Hand'/><Setter Property='Focusable' Value='False'/>
+          <Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='Height' Value='26'/>
+          <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+            <Border x:Name='Face' Background='Transparent'>
+              <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Face' Property='Background' Value='HOVER_COLOR'/></Trigger>
+              <Trigger Property='IsPressed' Value='True'><Setter TargetName='Face' Property='Background' Value='ACCENT_COLOR'/></Trigger>
+              <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.4'/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate></Setter.Value></Setter>
+        </Style>
+      </ControlTemplate.Resources>
+      <Border x:Name='PART_Root' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
+              BorderThickness='{TemplateBinding BorderThickness}' Padding='3'>
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition/><ColumnDefinition Width='30'/></Grid.ColumnDefinitions>
+          <Button x:Name='PART_PreviousButton' Style='{StaticResource DateNav}'>
+            <Button.ContentTemplate><DataTemplate><Path Data='M6,0 L1,5 L6,10' Stroke='INK_COLOR' StrokeThickness='1.8'/></DataTemplate></Button.ContentTemplate>
+          </Button>
+          <Button x:Name='PART_HeaderButton' Grid.Column='1' Style='{StaticResource DateNav}' FontSize='12' FontWeight='Bold'/>
+          <Button x:Name='PART_NextButton' Grid.Column='2' Style='{StaticResource DateNav}'>
+            <Button.ContentTemplate><DataTemplate><Path Data='M0,0 L5,5 L0,10' Stroke='INK_COLOR' StrokeThickness='1.8'/></DataTemplate></Button.ContentTemplate>
+          </Button>
+          <Grid x:Name='PART_MonthView' Grid.Row='1' Grid.ColumnSpan='3'>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+              <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+              <RowDefinition/><RowDefinition/><RowDefinition/>
+            </Grid.RowDefinitions>
+          </Grid>
+          <Grid x:Name='PART_YearView' Grid.Row='1' Grid.ColumnSpan='3'>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+          </Grid>
+        </Grid>
+      </Border>
+      <ControlTemplate.Triggers>
+        <DataTrigger Binding='{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}' Value='Month'>
+          <Setter TargetName='PART_YearView' Property='Visibility' Value='Hidden'/>
+        </DataTrigger>
+        <DataTrigger Binding='{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}' Value='Year'>
+          <Setter TargetName='PART_MonthView' Property='Visibility' Value='Hidden'/>
+        </DataTrigger>
+        <DataTrigger Binding='{Binding DisplayMode, RelativeSource={RelativeSource AncestorType=Calendar}}' Value='Decade'>
+          <Setter TargetName='PART_MonthView' Property='Visibility' Value='Hidden'/>
+        </DataTrigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key='Period' TargetType='CalendarButton'>
+    <Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='FontSize' Value='12'/>
+    <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CalendarButton'>
+      <Border x:Name='Cell' Background='Transparent' BorderThickness='1' BorderBrush='Transparent'>
+        <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property='IsInactive' Value='True'><Setter Property='Foreground' Value='MUTED_COLOR'/></Trigger>
+        <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Cell' Property='Background' Value='HOVER_COLOR'/></Trigger>
+        <Trigger Property='HasSelectedDays' Value='True'><Setter TargetName='Cell' Property='Background' Value='ACCENT_COLOR'/><Setter Property='Foreground' Value='INK_COLOR'/></Trigger>
+        <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Cell' Property='BorderBrush' Value='INK_COLOR'/></Trigger>
+        <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -175,13 +316,13 @@ namespace Dayfold
   <Style x:Key='Swatch' TargetType='RadioButton'>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
       <Grid Background='Transparent'>
-        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
+        <Border Margin='3,3,0,0' Background='SHADOW_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
           <Border Background='{TemplateBinding Background}' BorderBrush='INK_COLOR' BorderThickness='1'/>
           <Border x:Name='Wash' Opacity='0' Background='#7FFFFFFF' Margin='1'/>
-          <Path x:Name='Active' Data='M1 6 L6 11 L16 1' Stroke='INK_COLOR' StrokeThickness='3'
+          <Path x:Name='Active' Data='M1 6 L6 11 L16 1' Stroke='SWATCH_TICK' StrokeThickness='3'
               HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
-          <Border x:Name='Focus' BorderBrush='INK_COLOR' BorderThickness='1' Margin='3' Visibility='Hidden'/>
+          <Border x:Name='Focus' BorderBrush='SWATCH_TICK' BorderThickness='1' Margin='3' Visibility='Hidden'/>
         </Grid>
       </Grid>
       <ControlTemplate.Triggers>
@@ -194,9 +335,9 @@ namespace Dayfold
     <Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
       <Grid Background='Transparent' HorizontalAlignment='Left' VerticalAlignment='Center' Width='21' Height='21'>
-        <Border Margin='3,3,0,0' Background='INK_COLOR'/>
+        <Border Margin='3,3,0,0' Background='SHADOW_COLOR'/>
         <Grid x:Name='Plate' Margin='1,1,2,2'>
-          <Border x:Name='Box' BorderThickness='1' BorderBrush='INK_COLOR' Background='White'/>
+          <Border x:Name='Box' BorderThickness='1' BorderBrush='INK_COLOR' Background='SURFACE_COLOR'/>
           <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
           <Path x:Name='Tick' Data='M0,4 L3,7 L9,0' Stroke='INK_COLOR' StrokeThickness='2' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
         </Grid>
@@ -212,10 +353,10 @@ namespace Dayfold
   <Style x:Key='Setting' TargetType='CheckBox'>
     <Setter Property='Foreground' Value='INK_COLOR'/><Setter Property='Cursor' Value='Hand'/>
     <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='CheckBox'>
-      <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='White' CornerRadius='2' Padding='4,7'>
+      <Border x:Name='Frame' BorderThickness='1' BorderBrush='Transparent' Background='SURFACE_COLOR' CornerRadius='2' Padding='4,7'>
         <DockPanel>
           <Grid DockPanel.Dock='Right' Width='43' Height='25' Margin='9,0,0,0' VerticalAlignment='Center'>
-            <Border Margin='3,3,0,0' Background='INK_COLOR'/>
+            <Border Margin='3,3,0,0' Background='SHADOW_COLOR'/>
             <Grid x:Name='Plate' Margin='1,1,2,2'>
               <Border x:Name='Track' Background='TINT_COLOR' BorderBrush='INK_COLOR' BorderThickness='1'/>
               <Border x:Name='Wash' Opacity='0' Margin='1' Background='ACCENT_COLOR'/>
@@ -245,14 +386,16 @@ namespace Dayfold
         private static Brush Accent { get { return DialogTheme.Purple; } }
         private static readonly Brush Tint = DialogTheme.Lavender;
 
-        public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete, bool retry = false)
+        public static bool Task(Window owner, AppState state, TodoItem draft, bool existing, out bool delete, bool retry = false,
+            Action<Window> voiceSettings = null, Func<IVoiceRecorder> createRecorder = null)
         {
             EditorDialog dialog = new EditorDialog(owner, existing ? UiLang.Pick("编辑任务", "Edit Task") : UiLang.Pick("新建任务", "New Task"), existing ? UiLang.Pick("保存更改", "Save Changes") : UiLang.Pick("创建任务", "Create Task"), 795, state.Options.FontScalePercent);
             TextBox title = Input(draft.Title, UiLang.Pick("任务名称", "Task name"));
             title.Height = 42;
             title.FontSize = 17;
             title.FontWeight = FontWeights.SemiBold;
-            dialog.Field(UiLang.Pick("任务名称", "Task name"), title);
+            VoiceEntry voice = existing ? null : new VoiceEntry(dialog, title, voiceSettings, createRecorder);
+            dialog.Field(UiLang.Pick("任务名称", "Task name"), voice == null ? (FrameworkElement)title : voice.Panel);
 
             List<TodoList> lists = state.Lists.ToList();
             ComboBox category = Choices(lists.Select(UiLang.ListName), lists.FindIndex(x => x.Id == draft.ListId), UiLang.Pick("所属清单", "List"));
@@ -271,7 +414,7 @@ namespace Dayfold
                 Math.Max(0, reminderValues.IndexOf(draft.ReminderMinutes)), UiLang.Pick("提醒", "Reminder"));
             var options = state.Options;
             string hour = options.AllDayReminderHour.ToString("00", CultureInfo.InvariantCulture) + ":00";
-            reminder.ToolTip = UiLang.Pick("全天任务以当天 " + hour + " 计算提醒时间", "All-day reminders are based on " + hour + " on the due date.");
+            reminder.ToolTip = string.Format(UiLang.Pick("全天任务以当天 {0} 计算提醒时间", "All-day reminders are based on {0} on the due date."), hour);
             if (!existing && !draft.Due.HasValue && draft.ReminderMinutes < 0 && options.DefaultReminder >= 0)
                 ApplyReminderOnDate(due, reminder, reminderValues.IndexOf(options.DefaultReminder));
             dialog.Pair(UiLang.Pick("重复周期", "Repeat"), repeat.Frequency, UiLang.Pick("提醒", "Reminder"), reminder);
@@ -289,6 +432,9 @@ namespace Dayfold
             dialog.Field(UiLang.Pick("备注", "Notes"), notes);
             TextBox tags = Input(draft.Tags, UiLang.Pick("标签", "Tags"));
             dialog.Field(UiLang.Pick("标签", "Tags"), tags);
+            if (voice != null)
+                voice.Bind(lists, category, priority, due, repeat,
+                    reminder, reminderValues, notes, tags, steps);
 
             dialog.OnSave = delegate
             {
@@ -320,8 +466,8 @@ namespace Dayfold
             {
                 int count = draft.Steps == null ? 0 : draft.Steps.Count;
                 string impact = count == 0 ? UiLang.Pick("这项任务将从待办列表中删除。", "This task will be removed from your list.") :
-                    UiLang.Pick("任务及其 " + count + " 个子步骤会一并删除。",
-                        "This task and " + UiLang.Count(count, "step", "steps") + " will be deleted.");
+                    UiLang.En ? "This task and " + UiLang.Count(count, "step", "steps") + " will be deleted." :
+                    string.Format(UiLang.Zh("任务及其 {0} 个子步骤会一并删除。"), count);
                 dialog.EnableDelete(UiLang.Pick("删除任务", "Delete Task"), draft.Title, impact);
             }
             return dialog.Open(title, out delete, retry, () => new object[] {
@@ -362,10 +508,9 @@ namespace Dayfold
                 TodoList inbox = state.Lists.FirstOrDefault(x => x.Id == "inbox");
                 string inboxName = inbox == null ? UiLang.Pick("收集箱", "Inbox") : UiLang.ListName(inbox);
                 int count = state.Tasks.Count(x => x.ListId == draft.Id);
-                string impact = count > 0 ?
-                    UiLang.Pick("清单中的 " + count + " 个任务会移入「" + inboxName + "」。",
-                        UiLang.Count(count, "task", "tasks") + " will move to “" + inboxName + "”.") :
-                    UiLang.Pick("这是一个空清单，删除后会从「我的清单」移除。", "This empty list will be removed from My Lists.");
+                string impact = count == 0 ? UiLang.Pick("这是一个空清单，删除后会从「我的清单」移除。", "This empty list will be removed from My Lists.") :
+                    UiLang.En ? UiLang.Count(count, "task", "tasks") + " will move to “" + inboxName + "”." :
+                    string.Format(UiLang.Zh("清单中的 {0} 个任务会移入「{1}」。"), count, inboxName);
                 dialog.EnableDelete(UiLang.Pick("删除清单", "Delete List"), displayName, impact);
             }
             return dialog.Open(title, out delete, retry, () => new object[] {
@@ -383,9 +528,9 @@ namespace Dayfold
                 if (value % 60 == 0) return UiLang.Count(value / 60, "hour", "hours") + " before";
                 return value + " min before";
             }
-            if (value % 1440 == 0) return "提前 " + value / 1440 + " 天";
-            if (value % 60 == 0) return "提前 " + value / 60 + " 小时";
-            return "提前 " + value + " 分钟";
+            if (value % 1440 == 0) return string.Format(UiLang.Zh("提前 {0} 天"), value / 1440);
+            if (value % 60 == 0) return string.Format(UiLang.Zh("提前 {0} 小时"), value / 60);
+            return string.Format(UiLang.Zh("提前 {0} 分钟"), value);
         }
 
         private static void ApplyReminderOnDate(DueField due, ComboBox reminder, int defaultIndex)
@@ -413,7 +558,7 @@ namespace Dayfold
             TextBox field = new TextBox
             {
                 Text = value ?? "", MinHeight = 36, Padding = new Thickness(9, 4, 9, 4), FontSize = 14,
-                Background = Brushes.White, Foreground = Ink, BorderBrush = DialogTheme.FieldLine,
+                Background = DialogTheme.Surface, Foreground = Ink, BorderBrush = DialogTheme.FieldLine,
                 CaretBrush = DialogTheme.Link, SelectionBrush = Accent, SelectionOpacity = .30,
                 Style = DialogTheme.Style("Input"),
                 VerticalContentAlignment = VerticalAlignment.Center
@@ -428,7 +573,7 @@ namespace Dayfold
             {
                 ItemsSource = names.ToList(), SelectedIndex = selected, MinHeight = 36,
                 Padding = new Thickness(7, 3, 6, 3), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center,
-                Background = Brushes.White, BorderBrush = DialogTheme.FieldLine, Foreground = Ink,
+                Background = DialogTheme.Surface, BorderBrush = DialogTheme.FieldLine, Foreground = Ink,
                 Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem")
             };
             box.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
@@ -447,16 +592,18 @@ namespace Dayfold
         private sealed class EditorDialog
         {
             internal readonly Window Window;
-            private readonly StackPanel body = new StackPanel { Margin = new Thickness(26, 16, 26, 6) };
+            internal readonly StackPanel body = new StackPanel { Margin = new Thickness(26, 16, 26, 6) };
+            internal readonly ScrollViewer scroll = DialogTheme.VerticalScroll();
             private readonly TextBlock error = new TextBlock
             {
                 Foreground = DialogTheme.Error, TextWrapping = TextWrapping.Wrap,
                 Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8)
             };
-            private readonly Grid layers = new Grid();
+            internal readonly Grid layers = new Grid();
             private readonly DockPanel form = new DockPanel { Background = Paper };
             private readonly Grid actions;
-            private readonly Button save, cancel;
+            internal readonly Button save;
+            private readonly Button cancel;
             private readonly string heading;
             private bool deleted, discarded;
             private DeleteConfirmation prompt;
@@ -492,6 +639,9 @@ namespace Dayfold
                 Border head = DialogTheme.Header(heading, heading.EndsWith(UiLang.Pick("任务", "Task"), StringComparison.Ordinal) ? "\uE70F" : "\uE8FD");
                 DockPanel.SetDock(head, Dock.Top);
                 form.Children.Add(head);
+                layers.SizeChanged += delegate {
+                    head.Visibility = layers.ActualHeight < 265 ? Visibility.Collapsed : Visibility.Visible;
+                };
 
                 StackPanel footContent = new StackPanel { Margin = new Thickness(24, 13, 24, 13) };
                 footContent.Children.Add(error);
@@ -509,7 +659,7 @@ namespace Dayfold
                 save.Click += delegate { Save(); };
                 Grid.SetColumn(save, 2);
                 actions.Children.Add(save);
-                cancel = Action(UiLang.Pick("取消", "Cancel"), Brushes.White, Ink);
+                cancel = Action(UiLang.Pick("取消", "Cancel"), DialogTheme.Surface, Ink);
                 cancel.Margin = new Thickness(0, 0, 8, 0);
                 cancel.Click += delegate { Window.DialogResult = false; };
                 Grid.SetColumn(cancel, 1);
@@ -520,7 +670,8 @@ namespace Dayfold
                 Border foot = new Border { Child = footContent, Background = Tint, BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0) };
                 DockPanel.SetDock(foot, Dock.Bottom);
                 form.Children.Add(foot);
-                form.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+                scroll.Content = body;
+                form.Children.Add(scroll);
                 Window.KeyDown += delegate(object sender, KeyEventArgs e)
                 {
                     // Let the input method and the focused text control process their keys first.
@@ -539,13 +690,14 @@ namespace Dayfold
 
             private void Save()
             {
+                if (!save.IsEnabled) return;
                 error.Visibility = Visibility.Collapsed;
                 if (OnSave != null && OnSave()) Window.DialogResult = true;
             }
 
             internal void EnableDelete(string label, string name, string impact)
             {
-                Button remove = Action(label, DialogTheme.Paint("#FFF1F4"), DialogTheme.Error);
+                Button remove = Action(label, DialogTheme.DangerFill, DialogTheme.Error);
                 remove.Padding = new Thickness(7, 4, 7, 4);
                 remove.HorizontalAlignment = HorizontalAlignment.Left;
                 actions.SizeChanged += delegate {
@@ -681,6 +833,13 @@ namespace Dayfold
                 FocusStep(steps.Count - 1);
             }
 
+            internal void AddSteps(IEnumerable<string> names)
+            {
+                foreach (var name in names)
+                    if (!steps.Any(s => s.Title == name)) steps.Add(new TodoStep { Title = name });
+                Render();
+            }
+
             private void FocusStep(int index)
             {
                 if (page != index / PageSize || index >= page * PageSize + visible.Count)
@@ -717,7 +876,7 @@ namespace Dayfold
                 TextBox name = Input(step.Title, UiLang.Pick("子步骤名称", "Step name"));
                 name.TextChanged += delegate { step.Title = name.Text; };
                 visible.Add(name); Grid.SetColumn(name, 1); row.Children.Add(name);
-                Button remove = Action("×", Brushes.White, Muted);
+                Button remove = Action("×", DialogTheme.Surface, Muted);
                 remove.Padding = new Thickness(0); remove.Margin = new Thickness(5, 0, 0, 0);
                 remove.ToolTip = UiLang.Pick("移除此步骤", "Remove step"); remove.FontSize = 19;
                 AutomationProperties.SetName(remove, UiLang.Pick("移除此步骤", "Remove step"));

@@ -229,7 +229,32 @@
         }
         section.addEventListener("input",changed);section.addEventListener("change",changed);
         refresh();
-        return readRule;
+        function fill(proposal) {
+            if(proposal.time!=null)fieldTime.value=proposal.time;
+            if(proposal.date){
+                fieldDate.value=proposal.date;
+                announceDay();
+            }
+            if(proposal.repeat){
+                frequency.value=proposal.repeat;
+                $("#repeat-interval").value=proposal.interval??1;
+                weekdayMask=(proposal.weekdays||[]).reduce((mask,n)=>mask|(1<<n),0);
+                $("#repeat-month-day").value=proposal.monthDay??0;
+                defaultOrdinal=proposal.ordinal==null;
+                pattern.value=defaultOrdinal?"day":"weekday";
+                if(defaultOrdinal)useDateForOrdinal(selectedDay());
+                else{
+                    $("#repeat-ordinal").value=proposal.ordinal;
+                    $("#repeat-weekday").value=proposal.weekday;
+                }
+                end.value=proposal.until?"date":proposal.count?"count":"never";
+                $("#repeat-until").value=proposal.until||"";
+                $("#repeat-count").value=proposal.count??10;
+            }
+            calendar.open=clock.open=false;
+            refresh();
+        }
+        return {readRule,fill};
     }
     window.CKTaskSchedule={markup,attach};
 })();

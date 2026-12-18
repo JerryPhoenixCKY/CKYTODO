@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 160" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="cloud" x1="0" y1="0" x2=".1" y2="1">
+      <stop stop-color="#ffd1cd"/>
+      <stop offset=".28" stop-color="#ac82a8"/>
+      <stop offset=".73" stop-color="#68598b"/>
+      <stop offset="1" stop-color="#354781"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="black" offset=".12"/>
+      <stop stop-color="white" offset=".56"/>
+    </linearGradient>
+    <mask id="haze"><rect width="640" height="160" fill="url(#fade)"/></mask>
+  </defs>
+  <g fill="#dbeaff">
+    <path opacity=".78" d="M79 9h2v2h-2zm133 13h2v2h-2zm-34 50h2v2h-2zm100-15h2v2h-2zm35-51h2v2h-2zm107 26h2v2h-2zm51-23h2v2h-2zm61 40h2v2h-2zm63-20h2v2h-2zm22-20h2v2h-2z"/>
+    <path opacity=".5" d="M8 84h2v2H8zm143-64h2v2h-2zm83 67h2v2h-2zm13-42h2v2h-2zm50 30h2v2h-2zm56-40h2v2h-2zm39-23h2v2h-2zm118 5h2v2h-2zm110 36h2v2h-2zm-64 10h2v2h-2z"/>
+    <path d="M264 17h2v4h4v2h-4v4h-2v-4h-4v-2h4zM192 48h2v2h2v2h-2v2h-2v-2h-2v-2h2zM556 12h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/>
+  </g>
+  <g mask="url(#haze)">
+    <path fill="#ecafc8" opacity=".4" d="M202 101l63-9-11 4 29-2-39 7zM306 64l51-8-19 6zM490 75l40-4-12 3z"/>
+    <path fill="url(#cloud)" d="M68 160V143Q108 139 149 124Q166 112 183 117Q188 106 206 110Q229 100 246 108Q255 95 267 96Q265 79 283 80Q291 68 306 75Q313 54 327 56Q327 37 344 40Q352 27 367 38Q385 37 381 60Q402 64 403 83Q425 74 434 86Q476 107 513 100Q516 81 540 81Q544 69 556 71Q569 82 580 66Q576 48 595 47Q613 28 629 40H640V160Z"/>
+    <path fill="#4b528b" opacity=".88" d="M120 160V136Q180 118 225 129Q244 111 265 120Q264 98 284 99Q284 76 311 81Q316 64 331 65Q330 45 348 47Q358 29 371 46Q383 44 384 65Q400 67 401 93Q431 87 449 105Q501 118 516 109Q533 83 571 97Q572 79 591 80Q589 47 613 48Q628 31 640 57V160Z"/>
+    <path fill="#2c407f" d="M128 160V144Q164 147 206 136Q262 123 293 138Q287 114 310 115Q304 100 322 91Q346 87 351 69Q354 54 366 63Q388 52 390 76Q409 76 411 104Q438 92 457 110Q500 144 550 112Q552 91 590 95Q609 101 603 75Q616 49 640 69V160Z"/>
+    <path fill="#122c5d" d="M164 160V152Q209 155 240 141T311 140Q320 125 344 129Q342 110 370 105Q379 84 401 98Q422 92 428 113Q453 104 464 124Q507 144 561 125Q584 112 598 116Q609 94 640 102V160Z"/>
+    <path fill="#d69fb7" opacity=".6" d="M230 146Q269 136 282 140L257 141L282 144ZM268 111Q285 103 306 108L296 110Z"/>
+  </g>
+</svg>

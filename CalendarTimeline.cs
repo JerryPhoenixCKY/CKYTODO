@@ -23,7 +23,7 @@ namespace Dayfold
             readonly Grid hours;
             readonly int column, firstHour;
             readonly List<TextBlock> labels;
-            readonly TextBlock time = CenterText("", 11, White, true);
+            readonly TextBlock time = CenterText("", 11, "#FFFFFF", true);
             readonly Border tag = Surface(Berry, 1);
             readonly Border line = Surface(Berry, 0);
             readonly Border point = Surface(Berry, 4);
@@ -119,7 +119,7 @@ namespace Dayfold
                     periods[i].Add(block);
                 }
             }
-            var frame = Surface(CardPaper,1,Ink,new Thickness(1));
+            var frame = Surface(CardPaper,1,Theme.Outline,new Thickness(1));
             frame.Padding = new Thickness(4);
             var table = new Grid { MinWidth = weekly ? TimeGutter + 75*days.Count + 8 : 0 };
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -188,7 +188,7 @@ namespace Dayfold
                         if (!locateCurrentTime) RevealDayColumn(heading, viewer);
                     };
                 }
-                var cell = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,1,0,1));
+                var cell = Surface(chosen && weekly ? Rail : CardPaper,0,Rule,new Thickness(1,1,0,1));
                 var notes = new StackPanel { Margin = new Thickness(2), VerticalAlignment = VerticalAlignment.Center };
                 var all = entries[i].Where(e=>e.AllDay).ToList();
                 int shown = narrow && all.Count > 1 ? 0 : Math.Min(2,all.Count);
@@ -196,13 +196,13 @@ namespace Dayfold
                 if (all.Count > shown) {
                     int additional = all.Count - shown;
                     string label = UiLang.En ? (shown == 0 ? UiLang.Count(additional, "item", "items") : "+" + additional + " more") :
-                        (shown == 0 ? "" : "+") + additional + " 项";
+                        (shown == 0 ? "" : "+") + additional + UiLang.Zh(" 项");
                     var more = Btn(Text(label,11,Link,true),delegate { ShowTimeGroup(date,all,UiLang.Pick("全天安排", "All-day events")); },UiLang.Pick("查看全部全天安排", "Show all all-day items"));
                     more.Padding = new Thickness(5,2,5,2); notes.Children.Add(more);
                 }
                 cell.Child = notes; Put(allDay,cell,0,i+1);
                 for (int hour=first; hour<end; hour++) {
-                    var slot = Surface(chosen && weekly ? Rail : White,0,Rule,new Thickness(1,0,0,1));
+                    var slot = Surface(chosen && weekly ? Rail : CardPaper,0,Rule,new Thickness(1,0,0,1));
                     DateTime start = date.AddHours(hour);
                     slot.ToolTip = UiLang.Pick("双击空白处，在这个时段新建任务", "Double-click an empty slot to add a task at that time");
                     slot.MouseLeftButtonDown += (sender,e) => {
@@ -251,13 +251,13 @@ namespace Dayfold
             var face = Surface(chosen ? Lavender : Rail,0,chosen ? Link : Rule,chosen ? new Thickness(1,0,1,2) : new Thickness(1,0,0,0));
             if (weekly) {
                 var info = new StackPanel { Margin = new Thickness(2,3,2,3) };
-                string name = (UiLang.En ? "" : "周") + Week[(int)day.DayOfWeek];
+                string name = UiLang.Pick("周", "") + Week[(int)day.DayOfWeek];
                 if (!narrow) info.Children.Add(CenterText(name,10,Soft));
                 var date = DateStamp(day, narrow ? name+" "+day.Day : day.ToString("M/d"),13,chosen ? Link : Ink);
                 info.Children.Add(date);
                 var open = Btn(info, delegate {
                     SetCalendarDate(day); app.UpdateOptions(o => o.CalendarView = "day");
-                },UiLang.En ? "View schedule for " + AgendaDate(day) : "查看"+AgendaDate(day)+"的日程");
+                },string.Format(UiLang.Pick("查看{0}的日程", "View schedule for {0}"), AgendaDate(day)));
                 AutomationProperties.SetItemStatus(open, AutomationProperties.GetItemStatus(date));
                 face.Child = open;
             } else {
@@ -351,8 +351,9 @@ namespace Dayfold
                     if (block.Overflow==null) card = TimeCard(block.Item,weekly,block);
                     else {
                         var entries = block.Overflow;
-                        var label = Text(UiLang.En ? "+" + entries.Count : entries.Count+" 项",12,Link,true); label.TextAlignment = TextAlignment.Center;
-                        var button = Btn(label,delegate { ShowTimeGroup(day,entries,UiLang.Pick("重叠安排", "Overlapping items")); },UiLang.En ? "Show " + entries.Count + " overlapping items" : "查看"+entries.Count+"项重叠安排");
+                        var label = Text(UiLang.En ? "+" + entries.Count : entries.Count + UiLang.Zh(" 项"),12,Link,true); label.TextAlignment = TextAlignment.Center;
+                        var button = Btn(label,delegate { ShowTimeGroup(day,entries,UiLang.Pick("重叠安排", "Overlapping items")); },
+                            string.Format(UiLang.Pick("查看{0}项重叠安排", "Show {0} overlapping items"), entries.Count));
                         button.Background = B(Lavender); button.BorderBrush = B(Violet); button.BorderThickness = new Thickness(1);
                         button.ToolTip = string.Join("\n",entries.Take(8).Select(e=>e.Title));
                         card = button;
@@ -398,7 +399,7 @@ namespace Dayfold
             var button = Btn(grid,delegate { OpenCalendarItem(row); },(row.Event==null ? UiLang.Pick("编辑 ", "Edit ") : UiLang.Pick("查看日程 ", "View event "))+row.Title);
             button.ToolTip = row.Title+"\n"+when+" · "+row.Kind+(String.IsNullOrWhiteSpace(location) ? "" : "\n"+location);
             button.Background = B(row.Event==null ? Paper : Lavender);
-            button.BorderBrush = B(row.Event==null ? Rule : Brand.SideEdge); button.BorderThickness = new Thickness(1);
+            button.BorderBrush = B(row.Event==null ? Rule : Theme.SideEdge); button.BorderThickness = new Thickness(1);
             button.Padding = new Thickness(3,2,2,2); button.VerticalContentAlignment = VerticalAlignment.Stretch;
             if (allDay) button.Margin = new Thickness(0,1,0,1);
             AddCompleteAction(button,row);

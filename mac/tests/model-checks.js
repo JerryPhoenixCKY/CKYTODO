@@ -12,6 +12,10 @@ function CKRunModelChecks(fixture) {
 
     const loaded = m.parseXML(fixture);
     expect(loaded.options.language === "en" && m.fresh().options.language === "zh", "saved and default languages");
+    const traditional = m.parseXML(fixture.replace("<Language>en</Language>", "<Language>zh-Hant</Language>"));
+    expect(m.parseXML(m.toXML(traditional)).options.language === "zh-Hant", "Traditional Chinese survives XML round trip");
+    equal(traditional.lists, loaded.lists, "Traditional Chinese preserves the stored list names");
+    equal(traditional.tasks, loaded.tasks, "Traditional Chinese preserves existing task contents");
     for (const replacement of ["", "<Language>invalid</Language>", "<Language>EN</Language>"]) {
         const fallback = m.parseXML(fixture.replace("<Language>en</Language>", replacement));
         expect(fallback.options.language === "zh", "unknown or missing language falls back to Chinese");
@@ -91,22 +95,33 @@ function CKRunModelChecks(fixture) {
         highlightWeekends: false, reduceMotion: false,
         widgetCalendar: true, widgetCategories: true, widgetPriority: true, widgetCompact: false
     };
-    const overrides = { ...builtIn, appearance: "mint", upcomingRows: 8, widgetFontScalePercent: 115 };
+    // The Windows fixture deliberately retains a pre-1.20.2 theme ID.
+    const overrides = { ...builtIn, appearance: "dusk", upcomingRows: 8, widgetFontScalePercent: 115 };
     let unconfigured = fixture;
     for (const [key, value] of Object.entries(builtIn)) {
         if (typeof value === "boolean") overrides[key] = !value;
         expect(m.fresh().options[key] === value && m.personalizationDefaults[key] === value, "default " + key);
         expect(loaded.options[key] === overrides[key], "Windows preference " + key);
         const tag = key[0].toUpperCase() + key.slice(1);
-        const field = "<" + tag + ">" + overrides[key] + "</" + tag + ">";
+        const field = "<" + tag + ">" + (key === "appearance" ? "mint" : overrides[key]) + "</" + tag + ">";
         unconfigured = unconfigured.replace(field, "");
         const repaired = m.parseXML(fixture.replace(field, "<" + tag + ">invalid</" + tag + ">"));
         equal(repaired, { ...loaded, options: { ...loaded.options, [key]: value } }, "repair only " + key);
     }
     equal(m.parseXML(unconfigured), { ...loaded, options: { ...loaded.options, ...builtIn } },
         "old Windows backups keep other preferences, tasks and schedules");
+    for (const [legacy, appearance] of [["ROSE", "blue"], ["APRICOT", "orange"], ["MINT", "dusk"]]) {
+        const oldXML = fixture.replace("<Appearance>mint</Appearance>", "<Appearance> " + legacy + " </Appearance>");
+        const migrated = m.parseXML(oldXML);
+        equal(migrated, { ...loaded, options: { ...loaded.options, appearance } },
+            "legacy " + legacy + " migrates to " + appearance + " without recoloring lists");
+        expect(m.toXML(migrated).includes("<Appearance>" + appearance + "</Appearance>"), "canonical theme in new backups");
+    }
+    expect(m.defaultListColor("blue") === "#69B5FF", "new lists use ocean blue");
+    expect(m.defaultListColor("orange") === "#FF6900" && m.defaultListColor("dusk") === "#35569B",
+        "new lists follow the orange and dusk themes");
     for (const [key, values] of Object.entries({
-        appearance: ["lilac", "rose", "apricot", "mint"], upcomingRows: [3, 5, 8, 10],
+        appearance: ["lilac", "blue", "orange", "dusk"], upcomingRows: [3, 5, 8, 10],
         widgetFontScalePercent: [0, 85, 100, 115, 130, 150]
     })) {
         for (const value of values) {

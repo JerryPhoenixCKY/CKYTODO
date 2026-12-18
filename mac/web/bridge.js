@@ -12,7 +12,7 @@
     let currentFont = null, lastConfig = "", locked = true, queue = Promise.resolve();
     let recoveryRevision = -1, startupLanguage = "zh";
     const language = () => state?.options?.language ?? startupLanguage;
-    const t = (zh, en) => language() === "en" ? en : zh;
+    const {t} = window.CKLocale;
 
     function send(message) { window.webkit.messageHandlers.cky.postMessage(message); }
     function native(name, payload = {}) { send({ type: "command", name, payload }); }
@@ -64,7 +64,7 @@
     function receiveState(event) {
         if (event.revision < revision) return;
         // The first validation error can precede a usable planner snapshot.
-        if (!state && event.language === "en") startupLanguage = "en";
+        if (!state && (event.language === "en" || event.language === "zh-Hant")) startupLanguage = event.language;
         const xml = event.xml ?? null;
         if (state && !locked && previousXML === xml && revision === event.revision) return;
         revision = event.revision;
@@ -178,6 +178,9 @@
             break;
         case "scheduleResult":
             window.CKSchedules?.receive(event);
+            break;
+        case "voiceResult": case "voiceCancelled":
+            window.CKVoice?.receive(event);
             break;
         case "action":
             if (["widgetSize", "widgetVisible", "widgetPosition"].includes(event.name)) {

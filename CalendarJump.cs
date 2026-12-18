@@ -46,7 +46,7 @@ namespace Dayfold
             if (dateJump != null && dateJump.IsOpen) return;
             var popup = new Popup { PlacementTarget = anchor, Placement = PlacementMode.Bottom,
                 StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
-            var frame = Surface(White, 4, ControlLine, new Thickness(1));
+            var frame = Surface(CardPaper, 4, ControlLine, new Thickness(1));
             frame.Padding = new Thickness(12);
             var body = new StackPanel { Width = UiLang.En ? 248 : 222 };
             KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Cycle);
@@ -59,7 +59,7 @@ namespace Dayfold
             var input = new TextBox { Text = selected.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 4, 6, 4),
                 Style = DialogTheme.Style("Input"),
-                FontFamily = Brand.Font, FontWeight = Brand.BodyWeight, Foreground = B(Ink), Background = B(White), BorderBrush = B(ControlLine) };
+                FontFamily = Brand.Font, FontWeight = Brand.BodyWeight, Foreground = B(Ink), Background = B(CardPaper), BorderBrush = B(ControlLine) };
             AutomationProperties.SetName(input, UiLang.Pick("目标日期，年-月-日", "Go to date, YYYY-MM-DD"));
             input.ToolTip = UiLang.Pick("年-月-日", "YYYY-MM-DD");
             row.Children.Add(input);
@@ -85,7 +85,8 @@ namespace Dayfold
 
             var calendar = new System.Windows.Controls.Calendar { DisplayDate = selected, SelectedDate = selected,
                 FirstDayOfWeek = WorkspaceOptions.FirstWeekday(app.State.Options), FontFamily = Brand.Font,
-                CalendarDayButtonStyle = DialogTheme.Style("Day"), Background = B(White), Foreground = B(Ink),
+                CalendarItemStyle = DialogTheme.Style("DateGrid"), CalendarButtonStyle = DialogTheme.Style("Period"),
+                CalendarDayButtonStyle = DialogTheme.Style("Day"), Background = B(CardPaper), Foreground = B(Ink),
                 BorderBrush = B(Rule), Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name),
                 Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
             AutomationProperties.SetName(calendar, UiLang.Pick("选择目标日期", "Choose date"));

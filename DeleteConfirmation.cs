@@ -18,14 +18,14 @@ namespace Dayfold
             this.finish = finish;
             string kind = discard ? "Discard" : "Delete";
             string question = discard ? UiLang.Pick("放弃更改？", "Discard changes?") : action + UiLang.Pick("？", "?");
-            Background = DialogTheme.Paint("#64" + Brand.Ink.Substring(1));
+            Background = DialogTheme.Paint("#64" + Personalization.Current.Shadow.Substring(1));
             KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(this, KeyboardNavigationMode.Cycle);
 
             var panel = new Grid { MaxWidth = 394, Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Center };
             Children.Add(panel);
             var shadow = new Border {
-                Background = DialogTheme.Ink, Margin = new Thickness(5,5,0,0), IsHitTestVisible = false
+                Background = DialogTheme.Shadow, Margin = new Thickness(5,5,0,0), IsHitTestVisible = false
             };
             panel.Children.Add(shadow);
             var surface = new Border { Background = DialogTheme.Canvas, BorderBrush = DialogTheme.Ink,
@@ -78,11 +78,11 @@ namespace Dayfold
 
             var actions = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(12, 9, 16, 10) };
-            cancel = DialogTheme.Button(discard ? UiLang.Pick("继续编辑", "Keep editing") : UiLang.Pick("取消", "Cancel"), Brushes.White, DialogTheme.Ink);
+            cancel = DialogTheme.Button(discard ? UiLang.Pick("继续编辑", "Keep editing") : UiLang.Pick("取消", "Cancel"), DialogTheme.Surface, DialogTheme.Ink);
             cancel.MinWidth = 68; cancel.MinHeight = 34;
             cancel.Margin = new Thickness(0, 0, 7, 0);
-            confirm = DialogTheme.Button(action, DialogTheme.Error, Brushes.White);
-            confirm.MinHeight = 34; confirm.BorderBrush = DialogTheme.Error;
+            confirm = DialogTheme.Button(action, DialogTheme.DangerButton, Brushes.White);
+            confirm.MinHeight = 34; confirm.BorderBrush = DialogTheme.DangerButton;
             KeyboardNavigation.SetTabIndex(cancel, 0);
             KeyboardNavigation.SetTabIndex(confirm, 1);
             AutomationProperties.SetAutomationId(cancel, kind + "Cancel");
@@ -112,8 +112,7 @@ namespace Dayfold
 
         static ScrollViewer TextViewport(TextBlock text, string label, int tabIndex)
         {
-            var scroll = new ScrollViewer { Content = text, Focusable = false,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            var scroll = DialogTheme.VerticalScroll(text, focusable: false);
             AutomationProperties.SetName(scroll, label);
             KeyboardNavigation.SetTabIndex(scroll, tabIndex);
             scroll.ScrollChanged += delegate { scroll.Focusable = scroll.ScrollableHeight > 0; };

@@ -30,7 +30,7 @@ namespace Dayfold
             var previous = app.State.ScheduleSources.FirstOrDefault(s => String.IsNullOrEmpty(s.Url) &&
                 String.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase));
             if (previous != null && previous.Content.Replace("\r\n", "\n") != content.Replace("\r\n", "\n") &&
-                MessageBox.Show(owner, UiLang.Pick("用选中的文件更新「" + previous.Name + "」？", "Update “" + previous.Name + "” with the selected file?"), UiLang.Pick("更新同名课表", "Update Timetable"),
+                MessageBox.Show(owner, string.Format(UiLang.Pick("用选中的文件更新「{0}」？", "Update “{0}” with the selected file?"), previous.Name), UiLang.Pick("更新同名课表", "Update Timetable"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
             return SaveCalendar(name, "", content, previous);
         }
@@ -187,8 +187,9 @@ namespace Dayfold
             void Input(Control input, string label)
             {
                 input.FontFamily = Brand.Font; input.FontSize = 14; input.Padding = new Thickness(7, 5, 7, 5);
-                input.Foreground = B(Ink); input.Background = B(CardPaper);
+                input.Foreground = DialogTheme.Ink; input.Background = DialogTheme.Surface;
                 if (input is TextBox) input.Style = DialogTheme.Style("Input");
+                if (input is PasswordBox) ((PasswordBox)input).CaretBrush = DialogTheme.Link;
                 input.BorderBrush = B(ControlLine); input.BorderThickness = new Thickness(1);
                 AutomationProperties.SetName(input, label); body.Children.Add(input);
             }
@@ -218,7 +219,7 @@ namespace Dayfold
                     var actions = new WrapPanel(); sources.Children.Add(actions);
                     if (!String.IsNullOrEmpty(s.Url)) AddAction(actions, UiLang.Pick("刷新", "Refresh"), delegate { Refresh(s); });
                     AddAction(actions, UiLang.Pick("移除", "Remove"), delegate {
-                        if (MessageBox.Show(dialog, UiLang.Pick("要从日历移除「" + s.Name + "」及其中的日程吗？", "Remove “" + s.Name + "” and all its events from the calendar?"), UiLang.Pick("移除日程来源", "Remove Calendar Source"), MessageBoxButton.YesNo,
+                        if (MessageBox.Show(dialog, string.Format(UiLang.Pick("要从日历移除「{0}」及其中的日程吗？", "Remove “{0}” and all its events from the calendar?"), s.Name), UiLang.Pick("移除日程来源", "Remove Calendar Source"), MessageBoxButton.YesNo,
                             MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) {
                             host.app.Commit(state => state.ScheduleSources.RemoveAll(x => x.Id == s.Id));
                             host.staleFailures.Remove(s.Id); host.refreshAttempts.Remove(s.Id);

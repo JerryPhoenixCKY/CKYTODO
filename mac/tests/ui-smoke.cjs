@@ -477,23 +477,45 @@
         const normal=await widget.js('document.querySelector(".row").offsetHeight');
         await settings();
         assert.equal(await main.read('[data-tab="4"]'),"Personalize");
-        assert.equal(await main.js('document.querySelectorAll(".swatches button").length'),4);
+        assert.deepEqual(await main.js('[...document.querySelectorAll(".swatches button")].map(b=>b.textContent)'),["Lilac","Blue","Hermès Orange","Dusk"]);
         assert.equal(await main.read('.swatches [aria-pressed="true"]'),"Lilac");
         await set("reduceMotion",true);
-        for(const [name,accent,hero] of [
-            ["rose","rgb(255, 146, 187)","rgb(255, 208, 224)"],
-            ["apricot","rgb(255, 173, 104)","rgb(255, 216, 168)"],
-            ["mint","rgb(98, 217, 185)","rgb(184, 241, 223)"]
+        const paint=(view,selectors)=>view.js(`(${JSON.stringify(selectors)}).map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor)`);
+        for(const [name,accent,hero,sidebar,night] of [
+            ["blue","rgb(105, 181, 255)","rgb(174, 218, 255)","rgb(220, 238, 255)","rgb(19, 54, 85)"],
+            ["orange","rgb(255, 105, 0)","rgb(255, 148, 77)","rgb(255, 215, 181)","rgb(76, 36, 14)"],
+            ["dusk","rgb(53, 86, 155)","rgb(37, 71, 143)","rgb(17, 40, 82)","rgb(17, 40, 82)"]
         ]) {
             await main.click(`.swatches [data-appearance="${name}"]`);
             await wait(`document.activeElement.dataset.appearance==="${name}" && document.activeElement.ariaPressed==="true"`);
             await until(()=>widget.js(`document.documentElement.dataset.appearance==="${name}"`),"widget theme "+name);
-            for(const [view,button,banner] of [[main,".toolbar .primary",".progress-card"],[widget,"#add","header"]]){
-                assert.deepEqual(await view.js(`(()=>{
-                    const add=getComputedStyle(document.querySelector("${button}"));
-                    return [add.backgroundColor,getComputedStyle(document.querySelector("${banner}")).backgroundColor,parseFloat(add.transitionDuration)];
-                })()`),[accent,hero,0]);
+            await wait(`document.querySelector(".progress-art")?.src.endsWith("#${name}") && document.querySelector(".progress-art").naturalWidth>0`);
+            if(name==="dusk"){
+                assert.ok(await main.js('(()=>{const sky=new Image();sky.src="dusk-sky.svg";return sky.decode().then(()=>sky.naturalWidth>0);})()'));
             }
+            for(const mode of ["dark","light"]){
+                for(const view of [main,widget]){
+                    await view.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-color-scheme",value:mode}]});
+                    assert.equal(await view.js('parseFloat(getComputedStyle(document.querySelector("button")).transitionDuration)'),0);
+                }
+                const [side,rail,card,create,settings,tab,tag]=await paint(main,[".sidebar",".rail",".progress-card",".toolbar .primary","#sheet .sheet-header",".settings-tabs .selected",".meta .tags"]);
+                assert.deepEqual([side,card,create,tab],[mode==="dark"?night:sidebar,hero,accent,accent],name+" "+mode);
+                assert.deepEqual(await paint(widget,["header","#add","#hide"]),[hero,accent,settings]);
+                assert.equal(tag,settings);
+                if(name==="dusk"){
+                    assert.deepEqual(await paint(main,["body",".task-rows"]),["rgb(13, 28, 61)","rgb(21, 45, 89)"]);
+                    for(const [view,sel] of [[main,".progress-card"],[widget,"header"]]){
+                        assert.equal(await view.js('getComputedStyle(document.documentElement).colorScheme'),"dark");
+                        assert.ok(await view.js(`getComputedStyle(document.querySelector("${sel}")).backgroundImage.includes("dusk-sky.svg")`));
+                    }
+                }
+                for(const fill of [rail,settings,...await paint(widget,["#card","footer"])]){
+                    const [r,g,b]=fill.match(/\d+/g).map(Number);
+                    assert.ok(name==="orange"?r>g&&g>b:b>g&&g>r,name+" "+mode+" expected matching tint, got "+fill);
+                }
+            }
+            assert.deepEqual((await main.state()).lists,before.lists,"theme changes preserve list colors");
+            for(const view of [main,widget])await view.send("Emulation.setEmulatedMedia",{features:[]});
         }
         await set("widgetCompact",true);
         await until(()=>widget.js(`document.querySelector(".row").offsetHeight<${normal}`),"compact rows");
@@ -503,7 +525,7 @@
         await set("highlightWeekends",true);
         await close();
         await main.receive({type:"action",name:"newList",payload:{}});
-        assert.equal(await main.read("#color-name"),"Mint · #62D9B9","new list uses the current accent");
+        assert.equal(await main.read("#color-name"),"Dusk · #35569B","new list uses the current accent");
         await close();
         assert.equal(await main.js('document.querySelectorAll(".aside-sect .rail-card").length'),8);
         assert.equal(await main.js('document.querySelectorAll(".progress-card,.nav-row small,.meta .cat,.meta .tags").length'),0);
@@ -531,6 +553,421 @@
         await main.click('.nav-row[data-id="today"]');
         await main.js(`CKHost.change(s=>{s.tasks=${JSON.stringify(initial.tasks)};s.options.sundayFirst=false;})`);
         await main.send("Emulation.clearDeviceMetricsOverride");
+    }
+    async function checkVoice(main,act) {
+        const wait=expr=>until(()=>main.js(expr),expr);
+        const initialRevision=revision, voiceCalls=()=>commands.filter(c=>c.name.startsWith("voice"));
+        let seq=0;
+        const command=async name=>{
+            await until(()=>voiceCalls().length>seq,name);
+            const cmd=voiceCalls()[seq++];
+            assert.equal(cmd.name,name);
+            return cmd.payload;
+        };
+        const respond=async(name,response)=>{
+            const req=await command(name);
+            await main.receive({type:"voiceResult",id:req.id,ok:true,...response});
+            return req;
+        };
+        const config={speechUrl:"https://transcribe.invalid/v1",speechModel:"gpt-transcribe",hasSpeechKey:true,
+            chatUrl:"https://custom.invalid/v2",chatModel:"provider/custom-1",hasChatKey:true,shared:false,canTranscribe:true,canParse:true};
+        const layout=selector=>main.js(`[...document.querySelectorAll("${selector}")].every(box=>box.scrollWidth<=box.clientWidth+1 && box.clientHeight>0)`);
+        const select=(id,value)=>main.js(`(()=>{const el=document.getElementById("${id}");el.value=${JSON.stringify(value)};el.dispatchEvent(new Event("change",{bubbles:true}));})()`);
+        const value=id=>main.js(`document.getElementById("${id}").value`);
+        const options=id=>main.js(`Array.from(document.getElementById("${id}").options,o=>o.value)`);
+        const phase=value=>wait('document.getElementById("task-voice")?.dataset.phase==='+JSON.stringify(value));
+        const tap=async selector=>{
+            await main.send("Page.bringToFront");
+            const point=await main.js(`(button=>{
+                const r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                return button.contains(document.elementFromPoint(x,y))?{x,y}:null;
+            })(document.querySelector(${JSON.stringify(selector)}))`);
+            assert.ok(point,selector+" is reachable by pointer without scrolling");
+            for(const type of ["mousePressed","mouseReleased"])
+                await main.send("Input.dispatchMouseEvent",{type,...point,button:"left",clickCount:1});
+        };
+        const mic=()=>tap("#task-voice");
+        const idle=async()=>{
+            await phase("idle");
+            assert.ok(await main.js('document.querySelector("#voice-popover").hidden && !document.querySelector("#sheet [data-save]").disabled'));
+        };
+        const anchored=async()=>{
+            assert.ok(await main.js('document.querySelector("#sheet").open && document.querySelectorAll("dialog[open]").length===1 && !document.querySelector("#voice-input,#voice-config,#voice-text")'),
+                "no second dialog or transcription form");
+            assert.ok(await layout("#voice-popover,#sheet .sheet-body"),"guidance fits the editor at 150%");
+            assert.ok(await main.js(`(()=>{
+                const rect=id=>document.getElementById(id).getBoundingClientRect();
+                const tip=rect("voice-popover"),mic=rect("task-voice"),list=rect("task-list"),priority=rect("task-priority");
+                return tip.width>0 && tip.height>0 && tip.left>=0 && tip.right<=innerWidth+1 && tip.top>=mic.bottom-1 &&
+                    tip.top<priority.bottom && tip.bottom>list.top && tip.bottom<=innerHeight+1 &&
+                    !!document.elementFromPoint(mic.left+mic.width/2,mic.top+mic.height/2)?.closest("#task-voice");
+            })()`),"guidance overlays list/priority below the microphone without blocking it");
+        };
+        const snapshot=()=>main.js('Array.from(document.querySelectorAll("#sheet input,#sheet select,#sheet textarea"),el=>[el.id,el.value,el.checked])');
+        const unconfigured=async missing=>{
+            await mic();await respond("voiceConfig",{config:missing});
+            await phase("setup");
+            assert.equal(voiceCalls().length,seq,"both APIs must be ready before requesting microphone access");
+            assert.ok(await main.js('document.querySelector("#voice-pref").getClientRects().length>0'));
+            await anchored();
+        };
+        const settingsLink=async missing=>{
+            await tap("#voice-pref");
+            await respond("voiceConfig",{config:missing});
+            await wait('document.querySelector("#sheet .settings-tabs [data-tab=\\"5\\"].selected") && !document.querySelector("#voice-save").disabled');
+            assert.equal(await main.read("#sheet-title"),"设置");
+            assert.ok(await main.js('!document.querySelector("#voice-config,#voice-input") && document.querySelectorAll("dialog[open]").length===1'));
+        };
+        const begin=async()=>{
+            await mic();await respond("voiceConfig",{config});
+            await respond("voiceStart",{});
+            await phase("recording");
+            assert.ok(await main.js(`(()=>{
+                const mic=document.getElementById("task-voice");
+                return mic.getAttribute("aria-pressed")==="true" && getComputedStyle(mic.querySelector("svg")).display==="none" &&
+                    getComputedStyle(mic,"::after").content!=="none" && document.querySelector("#sheet [data-save]").disabled;
+            })()`),"mic changes to stop while recording, save waits for the draft");
+        };
+        const stop=async text=>{
+            await mic();await respond("voiceStop",{text});await phase("parsing");
+        };
+        const taskFields=async()=>{
+            await main.fill("#task-title","手动输入");
+            await main.fill("#task-notes","保留笔记");
+            await select("task-list","life");await select("task-priority","1");
+            await select("field-date","2027-02-10");await select("field-time","08:30");
+            await select("task-reminder","5");await select("task-repeat","daily");
+            await main.fill("#repeat-interval","3");await main.fill("#task-tags","私人");
+            await main.click("[data-step]");
+            await main.fill("#steps input[type=text]","手动步骤");
+            await main.click("#steps input[type=checkbox]");
+            await main.js('document.querySelector("#sheet .sheet-body").scrollTop=0');
+        };
+        assert.equal(voiceCalls().length,0,"no mic, Keychain or API access on launch and normal editing");
+        await act("newTask");
+        await taskFields();
+        assert.ok(await main.js(`(()=>{
+            const field=document.getElementById("task-title"),a=field.getBoundingClientRect(),b=document.getElementById("task-voice").getBoundingClientRect();
+            return b.right<a.right && b.top>a.top && b.bottom<a.bottom && b.left>=a.right-parseFloat(getComputedStyle(field).paddingRight);
+        })()`),"microphone sits inside the right edge and outside the title text");
+        const before=await snapshot(), noChat={...config,canParse:false,hasChatKey:false},noMic={...config,canTranscribe:false,hasSpeechKey:false};
+        await unconfigured(noChat);
+        await settingsLink(noChat);
+        assert.equal(await value("speech-format"),"transcribe");
+        assert.equal(await value("chat-format"),"chat");
+        assert.equal(await value("chat-preset"),"");
+        assert.equal(await value("chat-model"),config.chatModel,"preserve legacy custom model");
+        assert.deepEqual((await options("chat-format")).sort(),["anthropic","chat","deepseek","gemini","responses"]);
+        const savedHint=await main.js('document.querySelector("#speech-key").placeholder');
+        await main.fill("#speech-url","HTTPS://TRANSCRIBE.invalid/v1/models/");
+        assert.equal(await main.js('document.querySelector("#speech-key").placeholder'),savedHint,"normalized endpoint recognizes saved key");
+        await main.fill("#chat-url","https://gateway.invalid/v1/chat/completions");
+        await select("chat-format","responses");
+        assert.equal(await value("chat-url"),"https://gateway.invalid/v1");
+        assert.equal(await value("chat-model"),config.chatModel,"compatible format changes preserve custom models");
+        await select("chat-format","chat");
+        await main.click("#voice-shared");
+        await select("chat-preset","gpt-5.4-mini");
+        await select("chat-format","responses");
+        assert.equal(await value("chat-model"),"gpt-5.4-mini","switching compatible formats keeps the chosen model");
+        assert.ok(await main.js('document.querySelector("#voice-shared").checked && !document.querySelector("#voice-shared").disabled'));
+        const gpt=await options("chat-preset");
+        assert.ok(gpt.some(id=>/^gpt-6/.test(id)) && gpt.some(id=>id.includes("nano")) && gpt.includes("gpt-4o-mini"));
+        await select("chat-format","anthropic");
+        assert.ok(await main.js('document.querySelector("#voice-shared").disabled && !document.querySelector("#voice-shared").checked && !document.querySelector("#voice-split").hidden && !document.querySelector("#chat-endpoint").hidden'));
+        assert.equal(await value("chat-url"),"https://api.anthropic.com/v1");
+        assert.match(await value("chat-model"),/^claude-/);
+        await main.fill("#chat-key","test-claude");
+        await select("chat-format","deepseek");
+        assert.match(await value("chat-model"),/^deepseek-/);
+        assert.match(await value("chat-url"),/^https:\/\/api\.deepseek\.com/);
+        assert.equal(await value("chat-key"),"");
+        await select("speech-format","gemini");
+        await select("chat-format","gemini");
+        assert.ok(await main.js('!document.querySelector("#voice-shared").disabled && !document.querySelector("#voice-shared").checked'));
+        await main.click("#voice-shared");
+        await main.fill("#speech-url","https://mock.invalid/v1beta/models/my-gemini:generateContent");
+        assert.equal(await value("speech-model"),"my-gemini");
+        await main.fill("#speech-key","mock-gemini");
+        assert.equal(voiceCalls().length,seq,"model and key edits never query the network");
+        await main.click("#chat-fetch");
+        const gemini=await respond("voiceModels",{models:["my-gemini","my-gemini","test-flash"]});
+        assert.equal(gemini.speech,false);
+        assert.equal(gemini.config.speechKey,"mock-gemini");
+        assert.equal(gemini.config.chatKey,"");
+        assert.equal(gemini.config.chatFormat,"gemini");
+        assert.equal((await options("chat-preset")).filter(id=>id==="my-gemini").length,1);
+        await main.click("#speech-fetch");
+        const stopped=await command("voiceModels");
+        assert.equal(stopped.speech,true);
+        await main.fill("#speech-url","https://changed.invalid/v1beta");
+        await command("voiceCancel");
+        await main.receive({type:"voiceResult",id:stopped.id,ok:true,models:["stale"]});
+        assert.ok(!(await options("speech-preset")).includes("stale") && !(await options("chat-preset")).includes("my-gemini"));
+        assert.equal(await value("speech-key"),"");
+        await main.click("#voice-clear");
+        assert.equal(voiceCalls().length,seq,"clear requires confirmation");
+        await main.click("#voice-dismiss");await idle();
+        assert.deepEqual(await snapshot(),before,"cancel settings preserves unsaved schedule, title, notes and steps");
+        await unconfigured(noMic);
+        await settingsLink(noMic);
+        assert.ok(await layout("#sheet .sheet-body,#sheet .editor-actions"),"voice settings fit at 150%");
+        assert.ok(await main.js('document.querySelector("#speech-key").type==="password" && document.querySelector("#speech-key").value===""'));
+        assert.equal(await main.js('document.querySelector("#chat-model").value'),config.chatModel);
+        await main.fill("#speech-key","test-token");
+        await main.fill("#speech-url","https://new.invalid/v1");
+        assert.equal(await main.js('document.querySelector("#speech-key").value'),"","typing another URL does not transfer the key");
+        await main.fill("#speech-key","new-test-token");
+        await select("speech-preset","whisper-1");
+        await main.click("#voice-shared");
+        assert.ok(await main.js('document.querySelector("#chat-endpoint").hidden'));
+        assert.ok(await main.js('!document.querySelector("#voice-shared-warning").hidden'));
+        await main.click("#voice-shared");
+        const customID="vendor/custom-voice-model:"+"x".repeat(230);
+        await main.fill("#chat-model",customID);
+        assert.equal(await value("chat-preset"),"");
+        assert.equal(await main.js('document.querySelector("#chat-model").maxLength'),256);
+        await main.click("#chat-fetch");
+        const lookup=await respond("voiceModels",{models:["vendor/custom:v2","vendor/custom:v2","<b>untrusted</b>","no spaces"]});
+        assert.equal(lookup.config.speechKey,"","discovery only passes the selected credential");
+        assert.equal(lookup.config.chatUrl,config.chatUrl);
+        assert.equal(await value("chat-model"),customID);
+        assert.deepEqual((await options("chat-preset")).slice(0,2),["vendor/custom:v2","<b>untrusted</b>"]);
+        assert.ok(await main.js('!document.querySelector("#chat-preset b")'));
+        await main.click("#chat-fetch");
+        await respond("voiceModels",{ok:false,message:"Provider unavailable"});
+        assert.match(await main.read("#chat-status"),/Provider unavailable/);
+        assert.ok((await options("chat-preset")).includes("vendor/custom:v2"));
+        assert.ok(await layout("#sheet .sheet-body,#sheet .editor-actions"),"long custom ID and provider error fit");
+        await main.receive({type:"environment",loginEnabled:false});
+        await main.click("#voice-save");
+        const saved=await respond("voiceSave",{config});
+        assert.deepEqual(saved.config,{speechFormat:"transcribe",speechUrl:"https://new.invalid/v1",speechModel:"whisper-1",speechKey:"new-test-token",
+            chatFormat:"chat",chatUrl:config.chatUrl,chatModel:customID,chatKey:"",shared:false});
+        await idle();
+        assert.deepEqual(await snapshot(),before,"saving settings restores the same draft");
+        assert.equal(voiceCalls().length,seq,"return from settings never opens the microphone");
+        assert.equal(revision,initialRevision);
+        await mic();
+        const delayed=await command("voiceConfig");
+        await mic();
+        for(const type of ["keyDown","keyUp"])
+            await main.send("Input.dispatchKeyEvent",{type,key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+        await command("voiceCancel");await idle();
+        await main.receive({type:"voiceResult",id:delayed.id,ok:true,config});
+        assert.equal(voiceCalls().length,seq,"duplicate taps and a late Keychain reply cannot start recording after Escape");
+        assert.deepEqual(await snapshot(),before);
+        await mic();await respond("voiceConfig",{config});
+        await respond("voiceStart",{ok:false,message:"No microphone"});
+        await phase("error");assert.match(await main.read("#voice-status"),/No microphone/);
+        await main.click("#voice-cancel");await idle();
+        await begin();
+        await main.receive({type:"voiceCancelled",message:"Interrupted"});
+        await idle();
+        assert.match(await main.read("#voice-hint"),/Interrupted/);
+        await begin();
+        await anchored();
+        assert.match(await main.read("#voice-routing"),/transcribe.invalid.*custom.invalid/);
+        const example=await main.read("#voice-guide");
+        for(const detail of [/周/,/点/,/清单/,/紧急|重要/,/提醒/,/先.*再/])assert.match(example,detail);
+        await tap("#voice-cancel");await command("voiceCancel");await idle();
+        assert.deepEqual(await snapshot(),before,"discard audio changes no draft fields");
+        await begin();
+        await main.js("performance.now=()=>Performance.prototype.now.call(performance)+300001;true");
+        await phase("full");
+        await main.js("delete performance.now");
+        assert.equal(voiceCalls().length,seq,"five-minute limit does not upload before explicit stop");
+        await mic();await respond("voiceStop",{ok:false,retry:true,message:"Offline"});
+        await phase("retry");assert.match(await main.read("#voice-status"),/Offline/);
+        await main.click("#voice-retry");await respond("voiceStop",{text:"组会原文"});
+        const stale=await command("voiceParse");
+        assert.deepEqual(stale,{id:stale.id,text:"组会原文"},"only the captured transcript goes to native parse");
+        await main.click("#voice-cancel");await command("voiceCancel");await idle();
+        await begin();
+        await main.receive({type:"voiceResult",id:stale.id,ok:true,text:'{"title":"stale"}'});
+        await phase("recording");
+        assert.deepEqual(await snapshot(),before,"a cancelled parse may not replace the newer recording");
+        await stop("请整理任务");
+        await respond("voiceParse",{ok:false,message:"Try later"});
+        await phase("retryParse");
+        for(const bad of [
+            {date:"2027-02-29"},{time:"25:00"},{priority:"2"},{steps:[null]},{tags:["x".repeat(65)]},
+            {date:"2027-01-04",repeat:"weekly",weekdays:[1,1]}, {repeat:"none",interval:2},
+            {date:"next"},{date:"next",repeat:"daily"},{date:"next",repeat:"weekly"},
+            {date:"next",repeat:"weekly",weekdays:[]},{date:"next",repeat:"weekly",weekdays:[7]},
+            {date:"next ",repeat:"weekly",weekdays:[1]},{date:"NEXT",repeat:"weekly",weekdays:[1]},
+            {date:"next",repeat:"weekly",weekdays:[1],until:"next"},
+            {date:"next",repeat:"weekly",weekdays:[1],until:"0001-01-01"},
+            {repeat:"monthly",ordinal:-1},{reminderMinutes:43201},{unknown:true},{notes:"\u0000"},
+            {date:"2027-01-04",repeat:"daily",until:"2027-01-05",count:2}
+        ]){
+            await main.click("#voice-retry");
+            const req=await respond("voiceParse",{text:JSON.stringify({title:"Invalid",...bad})});
+            assert.equal(req.text,"请整理任务","parse retry does not re-record or re-upload");
+            await phase("retryParse");
+            assert.deepEqual(await snapshot(),before,"invalid proposal leaves all unsaved fields intact");
+        }
+        const proposal={title:"语音测试",date:"2027-01-04",time:"00:00",list:"学习",priority:2,repeat:"weekly",interval:2,
+            weekdays:[1,3],count:8,reminderMinutes:20,tags:["组会","<img>"],steps:["第一步","<button>"],notes:"实验室"};
+        await main.click("#voice-retry");
+        await respond("voiceParse",{text:"```json\n"+JSON.stringify(proposal)+"\n```"});await idle();
+        assert.ok(await main.js('document.querySelector("#sheet").open'));
+        assert.equal(revision,initialRevision,"AI never commits a task");
+        assert.equal(await main.js('document.querySelectorAll("#repeat-preview .date-chip").length'),3);
+        assert.equal(await main.js('document.querySelector("#task-title").value'),proposal.title);
+        await resizeMain(main,960,760);
+        await begin();await anchored();
+        await stop("重新录音");
+        const corrected=await respond("voiceParse",{text:JSON.stringify(proposal)});
+        assert.deepEqual(corrected,{id:corrected.id,text:"重新录音"},"a second recording does not leak previous content");
+        await idle();
+        await main.fill("#task-title","核对完成");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        const last=(await main.state()).tasks.at(-1);
+        assert.deepEqual([last.title,last.listId,last.priority,last.due,last.hasDueTime,last.reminderMinutes,last.repeat,last.repeatInterval,last.repeatWeekdays,last.repeatCount,
+            last.notes,last.tags,last.steps.map(s=>s.title),last.steps[0].done],
+            ["核对完成","study",2,"2027-01-04T00:00:00",true,20,"weekly",2,10,8,"保留笔记\n实验室","私人 组会 <img>",["手动步骤",...proposal.steps],true]);
+        for(const secret of ["new-test-token","custom.invalid","请整理任务","组会原文","重新录音"])assert.ok(!xml.includes(secret));
+        await act("newTask");await select("task-list","study");
+        await begin();await stop("每月最后一个周五");
+        await respond("voiceParse",{text:JSON.stringify({title:"汇报",list:"不存在的清单",date:"2027-01-29",time:"",
+            repeat:"monthly",ordinal:-1,weekday:5,until:"2027-12-31"})});
+        await idle();
+        assert.ok(await main.js('document.querySelector("#voice-hint").classList.contains("danger")'));
+        assert.deepEqual(await main.js('["task-list","repeat-pattern","repeat-ordinal","repeat-weekday","repeat-end","repeat-until"].map(id=>document.getElementById(id).value)'),
+            ["study","weekday","-1","5","date","2027-12-31"]);
+        await main.click(".editor-actions [data-close]");await main.click("[data-confirm-delete]");
+        await act("settings");await main.click('[data-tab="5"]');
+        await respond("voiceConfig",{config});await main.click("#voice-clear");await main.click("#voice-clear");
+        await respond("voiceClear",{config:{...config,canTranscribe:false,canParse:false}});
+        assert.equal(revision,initialRevision+1,"voice configuration and cancelled drafts do not modify planner state");
+        await resizeMain(main,400,520);
+        const language=async code=>{
+            await act("settings");
+            await main.click('[data-language="'+code+'"]');
+            await wait('document.documentElement.lang==='+JSON.stringify(code==="zh"?"zh-Hans":code));
+            await main.click(".editor-actions [data-close]");
+        };
+        await language("en");
+        await act("settings");await main.click('[data-tab="5"]');
+        await respond("voiceConfig",{config:{...config,speechFormat:"transcribe",chatFormat:"anthropic",chatModel:"claude-custom"}});
+        assert.equal(await value("chat-model"),"claude-custom");
+        assert.match(await main.read("#chat-fetch"),/Fetch models/);
+        assert.match(await main.read("#voice-split"),/separate/);
+        assert.ok(await layout("#sheet .sheet-body,#sheet .editor-actions"),"English voice settings fit narrow windows");
+        await main.click("#chat-fetch");
+        await command("voiceModels");
+        await main.receive({type:"voiceCancelled",message:"Interrupted"});
+        assert.match(await main.read("#chat-fetch"),/Fetch models/);
+        await main.click("#speech-fetch");await command("voiceModels");
+        await main.click('[data-tab="0"]');await command("voiceCancel");
+        await main.click('[data-tab="5"]');
+        await respond("voiceConfig",{config});
+        await select("chat-format","anthropic");
+        await main.fill("#chat-url","https://gateway.invalid/v1/messages");
+        await main.fill("#chat-key","fake-key");
+        await main.click("#chat-fetch");
+        await respond("voiceModels",{models:["vendor/claude-test:one"]});
+        await select("chat-preset","vendor/claude-test:one");
+        assert.equal(await value("chat-model"),"vendor/claude-test:one");
+        await main.click("#voice-save");
+        const partial={...noMic,speechFormat:"transcribe",chatFormat:"anthropic",chatUrl:"https://gateway.invalid/v1",
+            chatModel:"vendor/claude-test:one",hasChatKey:true};
+        const split=await respond("voiceSave",{config:partial});
+        assert.deepEqual(split.config,{speechFormat:"transcribe",speechUrl:config.speechUrl,speechModel:config.speechModel,speechKey:"",
+            chatFormat:"anthropic",chatUrl:"https://gateway.invalid/v1/messages",chatModel:"vendor/claude-test:one",chatKey:"fake-key",shared:false});
+        assert.match(await main.read("#sheet .form-error"),/Saved.*transcription.*recording/);
+        assert.equal(await value("chat-key"),"");
+        assert.match(await main.js('document.querySelector("#chat-key").placeholder'),/Saved/);
+        await main.fill("#speech-key","fake-speech");
+        await main.click("#voice-save");
+        const retry=await respond("voiceSave",{config:{...partial,hasSpeechKey:true,canTranscribe:true}});
+        assert.equal(retry.config.chatKey,"","newly saved key is preserved by native, never sent back to the page");
+        assert.equal(retry.config.chatUrl,partial.chatUrl);
+        await act("newTask");await unconfigured(noChat);
+        assert.match(await main.read("#voice-pref"),/Settings/i);
+        await main.click("#voice-cancel");await idle();
+        await begin();await anchored();
+        assert.match(await main.read("#voice-guide"),/Mandarin or English/);
+        await main.click("#voice-cancel");await command("voiceCancel");await idle();
+        await main.click(".editor-actions [data-close]");
+        await wait('!document.querySelector("#sheet").open');
+        // Exercise cross-language drafts with simulated native transcription and extraction replies.
+        for (const [ui,text,title,list,guide] of [
+            ["en","周一早上九点复习，放到学习清单","复习","学习",/Mandarin or English/],
+            ["zh-Hant","Study every Monday at nine in the morning on my Study list.","Study","Study list",/普通話或英語/],
+            ["zh","每週一早上九點看書，放進學習清單","看書","學習清單",/普通话或英语/]
+        ]) {
+            await language(ui);
+            await act("newTask");await begin();await anchored();
+            assert.match(await main.read("#voice-guide"),guide);
+            await stop(text);
+            const request=await respond("voiceParse",{text:JSON.stringify({title,list,date:"2027-01-04",time:"09:00",repeat:"weekly",weekdays:[1]})});
+            assert.equal(request.text,text,"dictation is passed through verbatim, regardless of UI language");
+            await idle();
+            assert.deepEqual(await main.js('["task-title","task-list","field-time","task-repeat"].map(id=>document.getElementById(id).value)'),
+                [title,"study","09:00","weekly"]);
+            await main.click(".editor-actions [data-close]");await main.click("[data-confirm-delete]");
+            await wait('!document.querySelector("#sheet").open');
+        }
+        await act("newTask");
+        for(const [clock,weekdays,time,date,expected] of [
+            ["2027-12-31T21:30:59",[1],"09:00","next","2028-01-03"],
+            ["2027-12-31T21:30:59",[5],"21:30","next","2027-12-31"],
+            ["2027-12-31T21:30:59",[5],"21:29","next","2028-01-07"],
+            ["2027-12-31T21:30:59",[5,1,0],"09:00","next","2028-01-02"],
+            ["2027-12-31T21:30:59",[5],"","next","2027-12-31"],
+            ["2028-02-28T23:55:00",[2],"12:00","next","2028-02-29"],
+            ["2027-03-13T23:55:00",[1],"08:00","next","2027-03-15"],
+            ["2027-03-13T23:55:00",[1],"08:00","2027-04-05","2027-04-05"]
+        ]){
+            await begin();
+            // The extraction response arrives under a different clock, even across midnight.
+            await main.js(`window.RealDate=Date;window.Date=class extends RealDate {
+                constructor(...args){super(...(args.length?args:[${JSON.stringify(clock)}]));}
+            };true`);
+            try {await stop("weekly at "+time);}
+            finally {await main.js("window.Date=RealDate;delete window.RealDate;true");}
+            await respond("voiceParse",{text:JSON.stringify({title:"Weekly",date,time,repeat:"weekly",weekdays})});
+            await idle();
+            assert.equal(await value("field-date"),expected,"civil weekday for "+[clock,weekdays,time,date]);
+        }
+        await main.click(".editor-actions [data-close]");await main.click("[data-confirm-delete]");
+        await act("newTask");
+        const ambiguous=await snapshot();
+        for(const text of ["not every Monday", "Every Monday and Thursday", "Every Monday except holidays",
+            "Every Friday starting in March", "Do not repeat every Thursday", "每週一、三下午兩點", "每周一到周五",
+            "下星期二开始每周一开会", "每個星期三，不要重複", "每周四，隔周一次", "每週一次健身", "每周三次", "每週一個任務", "Tuesday"]){
+            await begin();await stop(text);
+            await respond("voiceParse",{text:JSON.stringify({title:"Ambiguous",date:"next"})});
+            await phase("retryParse");
+            assert.deepEqual(await snapshot(),ambiguous,"no inferred rule for "+text);
+            await main.click("#voice-cancel");await command("voiceCancel");await idle();
+        }
+        const meeting="每週一下午兩點開會,放到工作清單,標為重要提前十分鐘提醒我";
+        const study="Study English every Friday at 3 in the afternoon. Add it to the Study List. This task is important. Remind me 15 minutes before.";
+        for(const [text,fields,weekday] of [
+            [meeting,{date:"2028-01-07"},null], // Friday is incompatible with the spoken Monday.
+            [meeting,{date:"next",time:"14:00"},1],
+            [study,{date:"2028-01-07",time:"15:00"},5],
+            ["每个星期三早上背单词",{date:"next",repeat:"weekly"},3],
+            ["每個禮拜天散步",{date:"next"},0],
+            [study,{date:"next",repeat:"weekly",weekdays:[4]},4],
+            [study,{date:"2028-01-07",repeat:"none"},null]
+        ]){
+            await begin();await stop(text);
+            await respond("voiceParse",{text:JSON.stringify({title:"Review",...fields})});await idle();
+            assert.equal(await value("task-repeat"),weekday===null?"none":"weekly",text);
+            const day=await value("field-date");
+            if(fields.date!=="next")assert.equal(day,fields.date,"preserve explicit dates");
+            if(weekday!==null){
+                assert.equal(new Date(day+"T00:00:00Z").getUTCDay(),weekday);
+                assert.deepEqual(await main.js('Array.from(document.querySelectorAll("[data-weekday][aria-pressed=true]"),b=>Number(b.dataset.weekday))'),[weekday]);
+            }
+        }
+        await main.click(".editor-actions [data-close]");await main.click("[data-confirm-delete]");
+        assert.equal(voiceCalls().length,seq);
+        console.log("PASS: Voice settings, multi-provider formats, editable and fetched models, credential isolation, inline guidance, recording, retry, cancellation, extraction, local weekly dates and editable draft.");
     }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
@@ -632,8 +1069,35 @@
         assert.equal(await main.read("#sources-title"),"Calendar Sources");
         await main.click("#sources [data-dismiss]");
         await act("settings");
+        await main.click('[data-language="zh-Hant"]');
+        await wait('document.documentElement.lang==="zh-Hant" && document.querySelector("#sheet-title").textContent==="設定"');
+        await until(()=>widget.js('document.documentElement.lang==="zh-Hant" && document.title==="CKYTODO 小組件"'),"Traditional widget");
+        assert.equal(await main.js('document.querySelectorAll("[data-language][aria-pressed=true]").length'),1);
+        assert.equal(await main.read('[data-language][aria-pressed=true]'),"繁體中文");
+        assert.equal(await main.read('[data-id="study"] .cut'),"學習");
+        assert.equal(await main.read('[data-id="calendar"] .cut'),"日曆");
+        assert.equal(await main.read('[data-calendar-view="week"]'),"週");
+        assert.match(await main.js('document.getElementById("query").placeholder'),/搜尋任務、清單或標籤/);
+        assert.ok(xml.includes("<Language>zh-Hant</Language>"));
+        assert.deepEqual((await main.state()).tasks,preLanguage.tasks);
+        assert.deepEqual((await main.state()).lists,preLanguage.lists);
+        await main.click(".editor-actions [data-close]");
+        await act("editList",{id:"study"});
+        assert.equal(await main.js('document.getElementById("list-title").value'),"學習");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        assert.deepEqual((await main.state()).lists,preLanguage.lists,"the display name does not replace the saved original");
+        await act("editList",{id:"lang-list"});
+        await main.fill("#list-title","任务、设置与日历");
+        await main.click("[data-save]");await wait('!document.querySelector("#sheet").open');
+        assert.equal(await main.read('[data-id="lang-list"] .cut'),"任务、设置与日历","custom names match the user’s exact spelling");
+        await act("newTask");
+        assert.equal(await main.read("#sheet-title"),"新增任務");
+        assert.equal(await main.js('document.querySelector("#task-voice").title'),"語音輸入");
+        await main.click(".editor-actions [data-close]");
+        await act("settings");
         await main.click('[data-language="zh"]');
         await wait('document.documentElement.lang==="zh-Hans" && document.querySelector("#sheet-title").textContent==="设置"');
+        assert.equal(await main.read('[data-id="lang-list"] .cut'),"任务、设置与日历");
         await until(()=>widget.js('document.querySelector("#hide").textContent==="收起"'),"widget language restored");
         assert.match(await widget.js('getComputedStyle(document.querySelector("#date")).fontFamily'),/^CKYLemi/);
         await main.click(".editor-actions [data-close]");
@@ -1050,7 +1514,7 @@
             const box=last.getBoundingClientRect(), y=(Math.max(box.top,agenda.getBoundingClientRect().top)+Math.min(box.bottom,footer.top))/2;
             return agenda.clientHeight>44 && footer.bottom<=innerHeight && last.contains(document.elementFromPoint(box.left+4,y));
         })()`),"a task remains reachable above the pinned footer at minimum size");
-        for(const [language,fallback] of [["zh",false],["en",false],["zh",true]]){
+        for(const [language,fallback] of [["zh",false],["zh-Hant",false],["en",false],["zh",true]]){
             await main.js(`CKHost.change(s=>{s.options.language=${JSON.stringify(language)};})`);
             await until(()=>widget.js(`CKHost.state.options.language==="${language}"`),"widget language for layout");
             await widget.js("document.fonts.ready.then(()=>true)");
@@ -1110,15 +1574,23 @@
         await main.click(".editor-actions [data-close]");
         // At 150% the language choice remains reachable even on a small screen.
         await act("settings");
-        await main.click('[data-language="en"]');
-        await wait('document.querySelector("#sheet-title").textContent==="Settings"');
-        assert.ok(await main.js(`(()=>{
+        const visibleLanguages=()=>main.js(`(()=>{
             const body=document.querySelector(".sheet-body"),bounds=body.getBoundingClientRect();
-            return body.scrollWidth<=body.clientWidth+1 && [...document.querySelectorAll("[data-language]")].every(b=>{
+            const choices=[...document.querySelectorAll("[data-language]")];
+            return choices.length===3 && body.scrollWidth<=body.clientWidth+1 && choices.every(b=>{
                 const rect=b.getBoundingClientRect();
                 return rect.top>=bounds.top && rect.bottom<=bounds.bottom && rect.right<=bounds.right;
             });
-        })()`),"language buttons fit in a narrow settings panel");
+        })()`);
+        await resizeMain(main,520,395);
+        for (const code of ["zh-Hant","zh","en"]) {
+            await main.click('[data-language="'+code+'"]');
+            await wait('CKHost.state.options.language==='+JSON.stringify(code));
+            assert.ok(await visibleLanguages(),"all language choices fit at minimum height: "+code);
+        }
+        await resizeMain(main,400,520);
+        await wait('document.querySelector("#sheet-title").textContent==="Settings"');
+        assert.ok(await visibleLanguages(),"language buttons fit in a narrow settings panel");
         await until(()=>widget.js('document.documentElement.lang==="en"'),"narrow widget in English");
         assert.ok(await widget.js('document.querySelector("#hide").getBoundingClientRect().right<=innerWidth'));
         await main.click('[data-tab="4"]');
@@ -1131,6 +1603,7 @@
         await wait('document.documentElement.lang==="zh-Hans"');
         assert.equal(await main.read('[data-tab="4"]'),"个性化");
         await main.click(".editor-actions [data-close]");
+        await checkVoice(main,act);
         assert.equal(exception.join("\n"),"");
         console.log("PASS: pointer edges, press feedback, reduced motion, bundled fonts, language switch and persistence, task and list CRUD, list palette and custom color recovery, date/time pickers, custom recurrence and previews, calendar, Chinese input, write recovery, simultaneous widget completion, editor focus, settings, personalization and scoped reset, backup, sidebar drag, splitters with keyboard, cancel, reset and persistence, narrow Retina layout, desktop-card actions and long-press widget ordering with auto-scroll, cancel, retry and reset.");
     }
@@ -1144,8 +1617,16 @@
             await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
         }
         for(const p of pages)p.ws.close();
+        // DevTools disconnects before Chrome finishes flushing its profile on Windows.
+        if(child.exitCode===null && child.signalCode===null){
+            const exited=new Promise(resolve=>child.once("exit",resolve));
+            await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,4000).unref())]);
+            if(child.exitCode===null && child.signalCode===null){
+                child.kill();
+                await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,2000).unref())]);
+            }
+        }
         await delay(450);
-        if(child.exitCode===null && child.signalCode===null)child.kill();
         const target=path.resolve(dir),tempRoot=path.resolve(os.tmpdir());
         if(path.dirname(target)===tempRoot && /^cky-mac-view-[a-zA-Z0-9]+$/.test(path.basename(target))){
             try{fs.rmSync(target,{recursive:true,force:true,maxRetries:3,retryDelay:200});}

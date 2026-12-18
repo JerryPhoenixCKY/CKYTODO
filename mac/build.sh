@@ -23,6 +23,7 @@ cp "$root/third_party/fonts/SpaceGrotesk-"{Regular,Medium,SemiBold,Bold}.ttf \
 cp "$root/third_party/fonts/"{SpaceGrotesk,SpaceMono}-OFL.txt "$contents/Resources/"
 cp "$root/third_party/Unicode-LICENSE.txt" "$contents/Resources/"
 cp "$root/assets/CKYTODO.png" "$contents/Resources/web/icon.png"
+cp "$root/assets/voice-prompt.txt" "$contents/Resources/"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do
     name="icon_${size}x${size}"
@@ -54,7 +55,7 @@ else
   xcrun lipo -create "${slices[@]}" -output "$contents/MacOS/CKYTODO"
 fi
 xcrun lipo "$contents/MacOS/CKYTODO" -verify_arch "${arches[@]}"
-codesign --force --options runtime --sign "${CKY_SIGN_IDENTITY:--}" "$app"
+codesign --force --options runtime --entitlements "$root/mac/CKYTODO.entitlements" --sign "${CKY_SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict --deep "$app"
 # ditto replaces individual files in an existing bundle. Always publish a fresh bundle.
 if [[ -e "$out/CKYTODO.app" ]]; then mv "$out/CKYTODO.app" "$work/previous.app"; fi

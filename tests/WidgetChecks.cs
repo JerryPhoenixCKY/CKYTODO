@@ -51,6 +51,10 @@ namespace Dayfold.Tests
                     Run("SetVisible", true);
                     var empty = FindWidget();
                     Check(TextIn(empty).Contains("暂无待办"), "empty agenda");
+                    Check(planner.UpdateOptions(o => o.Language = "zh-Hant"), "set Traditional Chinese widget language");
+                    Run("RefreshView");
+                    Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("暫無待辦") && TextIn(empty).Contains("待辦日程"),
+                        "widget switches Chinese scripts without replacing its host");
                     Check(planner.UpdateOptions(o => o.Language = "en"), "set widget language");
                     Run("RefreshView");
                     Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("No tasks") && TextIn(empty).Contains("My tasks"),
@@ -422,6 +426,8 @@ namespace Dayfold.Tests
             var source = FindWidget();
             var saved = planner.State.Options;
             var options = planner.State.Options = saved.Copy();
+            // Keep the task/list references used by the selection test while applying the same palette as an options commit.
+            var apply = AppAssembly.GetType("Dayfold.Personalization", true).GetMethod("Apply", BindingFlags.Static | BindingFlags.NonPublic);
             Action refresh = delegate {
                 Run("RefreshView");
                 ((FrameworkElement)source.RootVisual).UpdateLayout();
@@ -450,14 +456,33 @@ namespace Dayfold.Tests
 
                 var accents = new HashSet<string>();
                 var headers = new HashSet<string>();
-                foreach (string theme in new[] { "lilac", "rose", "apricot", "mint" })
+                var papers = new HashSet<string>();
+                var frames = new HashSet<string>();
+                var selections = new HashSet<string>();
+                var secondaryButtons = new HashSet<string>();
+                foreach (string theme in new[] { "lilac", "blue", "orange", "dusk" })
                 {
                     options.Appearance = theme;
+                    apply.Invoke(null, new object[] { options });
                     refresh();
-                    var add = Visuals(source.RootVisual).OfType<Button>().Single(b => Equals(b.Content, "+"));
+                    var card = (Border)source.RootVisual;
+                    var add = Visuals(card).OfType<Button>().Single(b => Equals(b.Content, "+"));
+                    var hide = Visuals(card).OfType<Button>().Single(b => Equals(b.Content, "收起"));
                     var plot = Visuals(source.RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
                     var cell = plot.Children.OfType<Border>().ElementAt(DateTime.Today.Day - 1);
                     string primary = add.Background.ToString();
+                    Check(theme != "blue" || primary == "#FF69B5FF", "widget uses the blue theme");
+                    if (theme == "orange")
+                        Check(primary == "#FFFF6900" && card.Background.ToString() == "#FFFFFBF5" &&
+                            add.Foreground.ToString() == "#FF32190D", "widget uses orange and dark ink");
+                    if (theme == "dusk")
+                        Check(primary == "#FF35569B" && card.Background.ToString() == "#FF0D1C3D" &&
+                            add.Foreground.ToString() == "#FFF1F3FF" &&
+                            Visuals(row()).OfType<TextBlock>().Any(t => t.Text == task.Title && t.Foreground.ToString() == "#FFF1F3FF"),
+                            "widget uses dusk ink on dark card and selection");
+                    Check(papers.Add(card.Background.ToString()) && frames.Add(card.BorderBrush.ToString()) &&
+                        selections.Add(row().Background.ToString()) && secondaryButtons.Add(hide.Background.ToString()),
+                        theme + " updates the widget surface, frame, selected row and footer");
                     Check(accents.Add(primary) && headers.Add(((Grid)add.Parent).Background.ToString()) &&
                         row().BorderBrush.ToString() == primary && cell.Background.ToString() == primary &&
                         ((Border)cell.Child).Background.ToString() == "#FFB7E875", "palette changes today and selection while preserving deadline green");
@@ -487,6 +512,7 @@ namespace Dayfold.Tests
             finally
             {
                 planner.State.Options = saved;
+                apply.Invoke(null, new object[] { saved });
                 refresh();
             }
             Check(shows(list.Title) && dot() && shows("重要"), "restoring the defaults restores hidden details");

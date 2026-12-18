@@ -19,6 +19,10 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     var cardView: WKWebView!
     var window: NSWindow!
     var card: DesktopCard!
+    private lazy var voice = VoiceInput(testing: testing, language: { [weak self] in self?.language ?? .zh }) { [weak self] event in
+        guard let self = self, self.mainReady else { return }
+        self.send(self.mainView, event)
+    }
     let fileQueue = DispatchQueue(label: "CKYTODO.storage", qos: .userInitiated)
     var revision = 0
     var xml: String?, previous: String?
@@ -35,7 +39,9 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The validated planner settings are authoritative. Keep the last selection
         // for menus and errors shown before the web view can read the planner.
-        if !testing && UserDefaults.standard.string(forKey: "interfaceLanguage") == "en" { language = .en }
+        if !testing, let saved = UserDefaults.standard.string(forKey: "interfaceLanguage") {
+            language = MacLanguage(rawValue: saved) ?? .zh
+        }
         do {
             let root: URL
             if testing {
@@ -134,7 +140,12 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                         isBundledPage(navigationAction.request.url, in: webView) ? .allow : .cancel)
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView === mainView { voice.cancel() }
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === mainView { voice.cancel() }
         if webView === mainView { mainReady = false } else { cardReady = false }
         do { try loadPage(webView, webView === mainView ? "index" : "widget") }
         catch { alert(describe(error)) }
@@ -261,8 +272,12 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
     func applicationDidChangeScreenParameters(_ notification: Notification) { card?.fit() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    func windowWillClose(_ notification: Notification) { voice.cancel(notify: true) }
+    func windowWillMiniaturize(_ notification: Notification) { voice.cancel(notify: true) }
+    func applicationDidHide(_ notification: Notification) { voice.cancel(notify: true) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        voice.cancel(notify: true)
         if finishing || !mainReady { return .terminateNow }
         finishing = true
         let group = DispatchGroup()
@@ -329,6 +344,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         case "setLogin": setLogin(payload["enabled"] as? Bool == true)
         case "requestNotifications": authorizeNotifications()
         case "notify": scheduleNotification(payload)
+        case "voiceConfig", "voiceSave", "voiceClear", "voiceModels", "voiceStart", "voiceStop", "voiceParse", "voiceCancel":
+            voice.command(name, payload, visible: window.isVisible && !window.isMiniaturized && !NSApp.isHidden && !finishing)
         default: break
         }
     }

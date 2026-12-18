@@ -55,7 +55,8 @@ namespace Dayfold
         {
             var trigger = Action(UiLang.Pick("选日期", "Date"), Tint, DialogTheme.Link);
             AutomationProperties.SetName(trigger, label);
-            var calendar = new System.Windows.Controls.Calendar { FirstDayOfWeek = first, Background = Brushes.White, Foreground = Ink, FontFamily = Brand.Font,
+            var calendar = new System.Windows.Controls.Calendar { FirstDayOfWeek = first, Background = DialogTheme.Surface, Foreground = Ink, FontFamily = Brand.Font,
+                CalendarItemStyle = DialogTheme.Style("DateGrid"), CalendarButtonStyle = DialogTheme.Style("Period"),
                 BorderThickness = new Thickness(0), CalendarDayButtonStyle = DialogTheme.Style("Day"), Language = XmlLanguage.GetLanguage(UiLang.Culture.Name) };
             var frame = new Border { Background = Tint, BorderBrush = DialogTheme.Link, BorderThickness = new Thickness(1,1,1,2),
                 Padding = new Thickness(3), CornerRadius = new CornerRadius(3), Child = calendar };
@@ -88,7 +89,7 @@ namespace Dayfold
 
         private static Button Chip(string name, Action callback)
         {
-            var button = Action(name, Brushes.White, DialogTheme.Link);
+            var button = Action(name, DialogTheme.Surface, DialogTheme.Link);
             button.Padding = new Thickness(7, 2, 7, 2); button.Margin = new Thickness(0, 1, 4, 2);
             button.FontSize = 12; button.MinHeight = 25;
             AutomationProperties.SetName(button, name);
@@ -98,7 +99,7 @@ namespace Dayfold
 
         private static void SelectChip(Button button, bool selected)
         {
-            button.Background = selected ? Accent : Brushes.White;
+            button.Background = selected ? Accent : DialogTheme.Surface;
             button.Foreground = selected ? Ink : DialogTheme.Link;
             button.FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold;
             AutomationProperties.SetItemStatus(button, selected ? UiLang.Pick("已选", "Selected") : "");
@@ -180,8 +181,8 @@ namespace Dayfold
                 var trigger = Action(UiLang.Pick("选时间", "Time"), Tint, DialogTheme.Link);
                 AutomationProperties.SetName(trigger, UiLang.Pick("选时间", "Time"));
                 var grid = new UniformGrid { Columns = 4 };
-                var scroll = new ScrollViewer { Content = grid, MaxHeight = 180, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+                var scroll = DialogTheme.VerticalScroll(grid);
+                scroll.MaxHeight = 180;
                 var frame = new Border { Background = Tint, BorderBrush = DialogTheme.Link, BorderThickness = new Thickness(1,1,1,2), CornerRadius = new CornerRadius(3),
                     Padding = new Thickness(6), Child = scroll };
                 KeyboardNavigation.SetTabNavigation(frame, KeyboardNavigationMode.Cycle);
@@ -254,8 +255,8 @@ namespace Dayfold
             internal RecurrenceField(TodoItem draft, DueField due, DayOfWeek firstDay, int scale)
             {
                 original = draft; this.due = due; weekMask = draft.RepeatWeekdays;
-                Frequency = Choices(UiLang.En ? new[] { "Never", "Daily", "Weekly", "Monthly", "Yearly" } :
-                    new[] { "不重复", "每天", "每周", "每月", "每年" },
+                Frequency = Choices(new[] { UiLang.Pick("不重复", "Never"), UiLang.Pick("每天", "Daily"),
+                    UiLang.Pick("每周", "Weekly"), UiLang.Pick("每月", "Monthly"), UiLang.Pick("每年", "Yearly") },
                     Math.Max(0, Array.IndexOf(Keys, draft.Repeat)), UiLang.Pick("重复周期", "Repeat"));
                 var body = new StackPanel();
                 Panel = new Border { Background = Tint, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
@@ -269,7 +270,7 @@ namespace Dayfold
                 weekRow = Row(form);
                 for (int i = 0; i < 7; i++) {
                     int day = ((int)firstDay + i) % 7;
-                    var button = Chip(UiLang.En ? UiLang.Culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)day) : "周" + Days[day], delegate {
+                    var button = Chip(UiLang.En ? UiLang.Culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)day) : UiLang.Zh("周") + Days[day], delegate {
                         int proposed = EffectiveWeekMask() ^ (1 << day);
                         if (proposed != 0) weekMask = proposed;
                         Refresh();
@@ -278,14 +279,14 @@ namespace Dayfold
                     weekButtons[day] = button; weekRow.Children.Add(button);
                 }
                 monthRow = Row(form);
-                monthMode = InlineChoice(UiLang.En ? new[] { "By date", "By weekday" } : new[] { "按日期", "按星期" },
+                monthMode = InlineChoice(new[] { UiLang.Pick("按日期", "By date"), UiLang.Pick("按星期", "By weekday") },
                     draft.RepeatOrdinal == 0 ? 0 : 1, UiLang.Pick("月份规则", "Monthly rule"), UiLang.En ? 131 : 92);
                 monthRow.Children.Add(monthMode);
                 monthDay = InlineChoice(new[] { UiLang.Pick("同截止日", "Due day") }.Concat(Enumerable.Range(1,31).Select(d => UiLang.En ? "Day " + d : d + " 日")),
                     draft.RepeatMonthDay, UiLang.Pick("每月日期", "Day of month"), 111);
                 monthRow.Children.Add(monthDay);
-                ordinal = InlineChoice(UiLang.En ? new[] { "First", "Second", "Third", "Fourth", "Last" } :
-                    new[] { "第一个", "第二个", "第三个", "第四个", "最后一个" },
+                ordinal = InlineChoice(new[] { UiLang.Pick("第一个", "First"), UiLang.Pick("第二个", "Second"),
+                    UiLang.Pick("第三个", "Third"), UiLang.Pick("第四个", "Fourth"), UiLang.Pick("最后一个", "Last") },
                     draft.RepeatOrdinal == -1 ? 4 : Math.Max(0, draft.RepeatOrdinal-1), UiLang.Pick("周次", "Week of month"), UiLang.En ? 105 : 90);
                 weekday = InlineChoice(Enumerable.Range(0,7).Select(i => UiLang.En ? UiLang.Culture.DateTimeFormat.GetDayName((DayOfWeek)i) : "星期" + Days[i]),
                     draft.RepeatOrdinal != 0 ? draft.RepeatWeekday : (int)(draft.Due ?? DateTime.Today).DayOfWeek, UiLang.Pick("月份星期", "Day of week"), UiLang.En ? 123 : 87);
@@ -293,7 +294,7 @@ namespace Dayfold
 
                 endRow = Row(form);
                 endRow.Children.Add(Label(UiLang.Pick("结束", "Ends")));
-                end = InlineChoice(UiLang.En ? new[] { "Never", "On date", "After" } : new[] { "永不结束", "截至日期", "指定次数" },
+                end = InlineChoice(new[] { UiLang.Pick("永不结束", "Never"), UiLang.Pick("截至日期", "On date"), UiLang.Pick("指定次数", "After") },
                     !String.IsNullOrWhiteSpace(draft.RepeatUntil) ? 1 : draft.RepeatCount > 0 ? 2 : 0, UiLang.Pick("结束条件", "End rule"), 109);
                 endRow.Children.Add(end);
                 until = Input(draft.RepeatUntil, UiLang.Pick("重复结束日期", "Repeat end date"));
@@ -320,6 +321,21 @@ namespace Dayfold
                 foreach(var box in new[] { interval, due.DateBox, due.Clock, until, count })
                     box.TextChanged += delegate { Refresh(); };
                 Refresh();
+            }
+
+            internal void Apply(TodoItem rule)
+            {
+                Frequency.SelectedIndex = 0;
+                interval.Text = rule.RepeatInterval.ToString(CultureInfo.InvariantCulture);
+                weekMask = rule.RepeatWeekdays;
+                monthMode.SelectedIndex = rule.RepeatOrdinal == 0 ? 0 : 1;
+                monthDay.SelectedIndex = rule.RepeatMonthDay;
+                ordinal.SelectedIndex = rule.RepeatOrdinal == -1 ? 4 : Math.Max(0, rule.RepeatOrdinal - 1);
+                weekday.SelectedIndex = rule.RepeatWeekday;
+                until.Text = rule.RepeatUntil ?? "";
+                count.Text = rule.RepeatCount == 0 ? "5" : rule.RepeatCount.ToString(CultureInfo.InvariantCulture);
+                end.SelectedIndex = rule.RepeatUntil != null ? 1 : rule.RepeatCount > 0 ? 2 : 0;
+                Frequency.SelectedIndex = Array.IndexOf(Keys, rule.Repeat);
             }
 
             private static WrapPanel Row(StackPanel panel)
@@ -370,7 +386,7 @@ namespace Dayfold
                 int mask = EffectiveWeekMask();
                 for(int i = 0; i < weekButtons.Length; i++) SelectChip(weekButtons[i], (mask & (1 << i)) != 0);
                 unit.Text = UiLang.En ? new[] { "", "day", "week", "month", "year" }[frequency] + (interval.Text.Trim() == "1" ? "" : "s") :
-                    new[] { "", "天", "周", "个月", "年" }[frequency];
+                    new[] { "", "天", UiLang.Zh("周"), UiLang.Zh("个月"), "年" }[frequency];
                 DateTime date;
                 if (frequency == 4 && ParseDate(due.DateBox, out date)) unit.Text += " · " + (UiLang.En ? date.ToString("MMM", UiLang.Culture) : date.Month + " 月");
                 preview.Children.Clear();
@@ -385,10 +401,10 @@ namespace Dayfold
                 foreach(DateTime entry in dates) {
                     bool sameYear = entry.Year == anchor.Value.Year;
                     string label = UiLang.En ? entry.ToString(sameYear ? "ddd, MMM d" : "ddd, MMM d, yyyy", UiLang.Culture) :
-                        entry.ToString(sameYear ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) + " 周" + Days[(int)entry.DayOfWeek];
+                        entry.ToString(sameYear ? "M/d" : "yyyy/M/d", CultureInfo.InvariantCulture) + " " + UiLang.Zh("周") + Days[(int)entry.DayOfWeek];
                     if (due.HasTime) label += entry.ToString(" HH:mm", CultureInfo.InvariantCulture);
                     var chipText = new TextBlock { Text = label, FontFamily = Brand.Digits, FontWeight = Brand.MonoWeight, Foreground = Ink, FontSize = 12 };
-                    preview.Children.Add(new Border { Background = Brushes.White, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
+                    preview.Children.Add(new Border { Background = DialogTheme.Surface, BorderBrush = DialogTheme.FieldLine, BorderThickness = new Thickness(1),
                         CornerRadius = new CornerRadius(2), Padding = new Thickness(6,3,6,3), Margin = new Thickness(0,0,4,3), Child = chipText });
                 }
                 previewNote.Text = dates.Count == 1 ? UiLang.Pick("本次是这一周期的最后一期。", "This is the last occurrence.") : UiLang.Pick("含本次截止日期，完成任务后生成下一期。", "Includes this due date. Completing the task creates the next one.");

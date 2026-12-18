@@ -21,23 +21,27 @@ namespace Dayfold
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = DialogTheme.Ink, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
         readonly WrapPanel sections = new WrapPanel { Margin = new Thickness(18, 8, 14, 4) };
         readonly ComboBox sectionPicker = new ComboBox { Height = 34, Margin = new Thickness(18, 7, 18, 7),
-            Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine, Visibility = Visibility.Collapsed };
+            Background = DialogTheme.Surface, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine, Visibility = Visibility.Collapsed };
         readonly Action[] pages;
-        readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        readonly ScrollViewer scroll = DialogTheme.VerticalScroll();
         Action syncWidgetOptions;
         readonly Border header = new Border();
         readonly Button close;
+        readonly Button saveVoice;
+        Editors.VoiceSettingsForm voiceForm;
         Button selectedLanguage;
         int section;
         string displayedLanguage, displayedAppearance;
         Size workArea;
-        public Preferences(Planner app, Window owner)
+        public Preferences(Planner app, Window owner) : this(app, owner, false) { }
+
+        internal Preferences(Planner app, Window owner, bool startOnVoice)
         {
             this.app = app;
             Owner = owner;
             workArea = WindowWorkArea.For(owner);
             Width = Math.Min(680, workArea.Width);
-            Height = Math.Min(640, workArea.Height);
+            Height = Math.Min(760, workArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResizeWithGrip; ShowInTaskbar = false;
             Background = DialogTheme.Canvas; Foreground = DialogTheme.Ink; UseLayoutRounding = true;
@@ -47,7 +51,8 @@ namespace Dayfold
             FontSize = 14;
             var layout = new DockPanel { Background = DialogTheme.Canvas };
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
-            pages = new Action[] { Workspace, Tasks, Desktop, Data, Personalize };
+            pages = new Action[] { Workspace, Tasks, Desktop, Data, Personalize, Voice };
+            if (startOnVoice) section = Array.IndexOf(pages, (Action)Voice);
             sectionPicker.SelectionChanged += delegate {
                 int page = sectionPicker.SelectedIndex;
                 if (page >= 0 && page != section) SelectSection(page, pages[page]);
@@ -71,6 +76,11 @@ namespace Dayfold
             close.MinWidth = 82; close.Height = 35;
             close.IsCancel = true;
             DockPanel.SetDock(close, Dock.Right); footer.Children.Add(close);
+            saveVoice = DialogTheme.Button("", DialogTheme.Purple, DialogTheme.Ink);
+            saveVoice.Margin = new Thickness(0, 0, 8, 0);
+            saveVoice.Height = 35;
+            saveVoice.Click += delegate { if (voiceForm != null && voiceForm.Save() && startOnVoice) Close(); };
+            DockPanel.SetDock(saveVoice, Dock.Right); footer.Children.Add(saveVoice);
             Version version = typeof(Preferences).Assembly.GetName().Version;
             var footText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             footText.Children.Add(new TextBlock { Text = "CKYTODO  /  " + version.ToString(3), Foreground = DialogTheme.Muted,
@@ -116,6 +126,16 @@ namespace Dayfold
             MaxWidth = workArea.Width; MaxHeight = workArea.Height;
         }
 
+        void Voice()
+        {
+            voiceForm = new Editors.VoiceSettingsForm();
+            body.Children.Add(voiceForm.Panel);
+            saveVoice.Content = UiLang.Pick("保存配置", "Save settings");
+            saveVoice.Background = DialogTheme.Purple;
+            saveVoice.Visibility = Visibility.Visible;
+            close.Background = DialogTheme.Surface;
+        }
+
         void Desktop()
         {
             Heading(UiLang.Pick("桌面小组件", "Desktop widget"));
@@ -141,7 +161,13 @@ namespace Dayfold
             var actions = new WrapPanel();
             actions.Children.Add(Button(UiLang.Pick("导出备份", "Export backup"), delegate { Export(false); }));
             actions.Children.Add(Button(UiLang.Pick("导出离线副本", "Export offline copy"), delegate { Export(true); }));
-            actions.Children.Add(Button(UiLang.Pick("恢复备份", "Restore backup"), Import));
+            var restore = Button(UiLang.Pick("恢复备份", "Restore backup"), Import);
+            if (app.IsEditingItem) {
+                restore.IsEnabled = false;
+                restore.ToolTip = UiLang.Pick("请先关闭任务编辑器。", "Close the task editor first.");
+                ToolTipService.SetShowOnDisabled(restore, true);
+            }
+            actions.Children.Add(restore);
             actions.Children.Add(Button(UiLang.Pick("数据文件夹", "Data folder"), Folder));
             group.Children.Add(actions);
             Heading(UiLang.Pick("界面字体", "Interface font"));
@@ -182,7 +208,7 @@ namespace Dayfold
             body.Children.Add(new Border { BorderBrush = DialogTheme.Purple, BorderThickness = new Thickness(4,0,0,0),
                 Padding = new Thickness(8,0,0,0), Margin = new Thickness(1, body.Children.Count == 0 ? 7 : 17, 0, 8), Child = heading });
             group = new StackPanel();
-            body.Children.Add(new Border { Child = group, Background = Brushes.White, BorderBrush = DialogTheme.Line,
+            body.Children.Add(new Border { Child = group, Background = DialogTheme.Surface, BorderBrush = DialogTheme.Line,
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 10, 12, 6) });
         }
         void Detail(string text)
@@ -191,7 +217,7 @@ namespace Dayfold
         }
         static Button Button(string text, Action click)
         {
-            var result = DialogTheme.Button(text, Brushes.White, DialogTheme.Ink);
+            var result = DialogTheme.Button(text, DialogTheme.Surface, DialogTheme.Ink);
             result.Margin = new Thickness(0, 0, 8, 6);
             result.Click += delegate { click(); }; return result;
         }

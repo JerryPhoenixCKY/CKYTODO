@@ -5,7 +5,7 @@ $output = Join-Path $project 'release'
 [void](New-Item -ItemType Directory -Force $output)
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
-$refs = @('System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Windows.Forms','System.IO.Compression') | ForEach-Object { '/r:' + (Join-Path $framework ($_ + '.dll')) }
+$refs = @('System','System.Core','System.Xml','System.Xaml','System.Drawing','System.Windows.Forms','System.IO.Compression','System.Security','System.Web.Extensions','System.Net.Http') | ForEach-Object { '/r:' + (Join-Path $framework ($_ + '.dll')) }
 $refs += @('PresentationFramework','PresentationCore','WindowsBase','UIAutomationTypes','UIAutomationProvider') | ForEach-Object { '/r:' + (Join-Path $framework ('WPF\' + $_ + '.dll')) }
 $files = @(Get-ChildItem -LiteralPath $project -Filter '*.cs' -File | ForEach-Object FullName)
 $files += Join-Path $PSScriptRoot 'FrameworkTarget.cs'
@@ -27,7 +27,7 @@ try {
         $writer.AddResource('licenses/unicode.txt', [IO.File]::ReadAllText("$project\third_party\Unicode-LICENSE.txt"))
         $writer.Generate()
     } finally { $writer.Dispose() }
-    & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ /langversion:5 /codepage:65001 "/out:$output\CKYTODO.exe" "/resource:$resource,CKYTODO.g.resources" "/win32icon:$project\assets\CKYTODO.ico" "/win32manifest:$PSScriptRoot\app.manifest" @refs @files
+    & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ /langversion:5 /codepage:65001 "/out:$output\CKYTODO.exe" "/resource:$resource,CKYTODO.g.resources" "/resource:$project\assets\voice-prompt.txt,voice-prompt.txt" "/resource:$project\mac\web\voice-models.js,voice-models.js" "/resource:$project\mac\web\zh-hant.js,zh-hant.js" "/win32icon:$project\assets\CKYTODO.ico" "/win32manifest:$PSScriptRoot\app.manifest" @refs @files
     if ($LASTEXITCODE) { throw "Application build exited with $LASTEXITCODE" }
 } finally { if ([IO.File]::Exists($resource)) { [IO.File]::Delete($resource) } }
 Write-Output (Join-Path $output 'CKYTODO.exe')

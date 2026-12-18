@@ -12,48 +12,108 @@
   --font-mono:"Space Mono",var(--font-main);
   --font-digits:var(--font-mono);
   color-scheme:light;
-  /* Progress and the desktop date panel share a light face in either system appearance. */
-  --accent-ink:#281735; --progress:#7333b8; --deadline:#b7e875; --deadline-ink:#315326;
-  --ink:var(--accent-ink); --muted:#6d5082; --link:#622598;
-  --line:#e6d9ed; --line-soft:var(--line); --control-line:#a177cb;
-  --paper:#fffcf7; --surface:#fff; --tint:#f9f4ff; --hover:#f0e5ff;
-  --side:#eee0ff; --side-text:var(--ink); --side-muted:#573276; --side-hover:#e6d4ff;
-  --side-row:#f4ebff; --side-line:#decaf2; --side-shadow:#d7beeb; --side-badge:#e3cefc;
-  --side-label:#dcc1ff; --side-divider:#c7a4e5;
-  --button-line:var(--ink); --button-shadow:var(--ink); --button-soft:#a177cb;
-  --button-hover:#e6d4ff; --button-down:#e3cefc;
-  --button-duration:145ms; --button-ease:cubic-bezier(.2,.78,.24,1);
-  --lavender:#f0e5ff; --selected:#e7d7ff; --focus:#7735ba;
+  accent-color:var(--accent);
+  scrollbar-color:var(--control-line) transparent;
+  --deadline:#b7e875; --deadline-ink:#315326;
   --today:#e0ecd7; --today-ink:#375437; --urgent:#9d3056; --urgent-fill:#fae8ef;
-  --radius:8px; --shadow:0 2px 7px #39214e09;
+  --surface:#fff; --ink:var(--accent-ink); --line-soft:var(--line);
+  --side-text:var(--ink); --hover:var(--panel); --button-hover:var(--side-hover); --button-down:var(--side-badge);
+  --button-line:var(--ink); --button-shadow:var(--ink); --button-soft:var(--control-line);
+  --button-duration:145ms; --button-ease:cubic-bezier(.2,.78,.24,1);
+  --radius:8px; --shadow:0 2px 7px rgba(var(--shadow-rgb),.04);
 }
-:root,[data-appearance=lilac] { --accent:#a882ff; --accent-hover:#c69eff; --hero:#d4adff; --weekend:#f6edff; }
 :root:lang(zh) { --font-digits:var(--font-pixel); }
+::selection { background:var(--accent); color:var(--accent-ink); }
+
+/* Keep each preview's accent pair independent from the active theme. */
+:root,[data-appearance=lilac] {
+  --accent:#a882ff; --accent-hover:#c69eff; --accent-ink:#281735; --hero:#d4adff; --progress:#7333b8;
+}
+[data-appearance=blue] {
+  --accent:#69b5ff; --accent-hover:#93cdff; --accent-ink:#132a46; --hero:#aedaff; --progress:#125795;
+}
+[data-appearance=orange] {
+  --accent:#ff6900; --accent-hover:#ff8b39; --accent-ink:#32190d; --hero:#ff944d; --progress:#913600;
+}
+[data-appearance=dusk] {
+  --accent:#35569b; --accent-hover:#4665a9; --accent-ink:#f1f3ff; --hero:#25478f; --progress:#eab7c0;
+}
+
+/* Only the root changes the rest of the interface. A preview must not recolor the surrounding controls. */
+:root {
+  --hero-paper:#fffcf7; --paper:var(--hero-paper); --tint:#f9f4ff; --panel:#f0e5ff; --selected:#e7d7ff; --weekend:#f6edff;
+  --muted:#6d5082; --link:#622598; --line:#e6d9ed; --control-line:#a177cb; --focus:#7735ba;
+  --side:#eee0ff; --side-muted:#573276; --side-hover:#e6d4ff; --side-row:#f4ebff;
+  --side-line:#decaf2; --side-shadow:#d7beeb; --side-badge:#e3cefc; --side-label:#dcc1ff; --side-divider:#c7a4e5;
+  --hero-sub:#503063; --hero-fade:#f3eaff; --hero-dot:#635a69; --switch:#bc94dd;
+  --shadow-rgb:40,23,53; --brand-filter:none;
+}
+:root[data-appearance=blue] {
+  --hero-paper:#f8fcff; --tint:#f0f7ff; --panel:#e2f1ff; --selected:#cfe6ff; --weekend:#eaf5ff;
+  --muted:#446585; --link:#125795; --line:#ccdff0; --control-line:#689cd0; --focus:#1066ae;
+  --side:#dceeff; --side-muted:#26547f; --side-hover:#cae6ff; --side-row:#ecf6ff;
+  --side-line:#b3d6f6; --side-shadow:#a9ccec; --side-badge:#c4e3ff; --side-label:#b5dcff; --side-divider:#8dbce6;
+  --hero-sub:#284c70; --hero-fade:#e8f5ff; --hero-dot:#4f6175; --switch:#78aedc;
+  --shadow-rgb:19,42,70; --brand-filter:hue-rotate(-53deg);
+}
+:root[data-appearance=orange] {
+  --hero-paper:#fffbf5; --tint:#fff1e3; --panel:#ffe4c9; --selected:#ffcf9f; --weekend:#ffebd9;
+  --muted:#7c492c; --link:#903308; --line:#f0ccb0; --control-line:#bb6a34; --focus:#9a3300;
+  --side:#ffd7b5; --side-muted:#722e0d; --side-hover:#ffb87e; --side-row:#ffead6;
+  --side-line:#ecaa75; --side-shadow:#df8d54; --side-badge:#ffc28d; --side-label:#ffb073; --side-divider:#dc8448;
+  --hero-sub:#622b0e; --hero-fade:#ffedd9; --hero-dot:#80401b; --switch:#ed864b;
+  --shadow-rgb:50,25,13; --brand-filter:hue-rotate(115deg) saturate(1.65);
+}
 @media (prefers-color-scheme:dark) {
-  :root,[data-appearance=lilac] { --hero:#c39de6; }
+  :root:not([data-appearance]),[data-appearance=lilac] { --hero:#c39de6; }
   :root {
     color-scheme:dark;
     --ink:#f5eeff; --muted:#cfc1ea; --line:#584374; --line-soft:#433456; --control-line:#9780b4;
-    --paper:#271a33; --surface:#322540; --tint:#402955; --hover:#50316f;
+    --paper:#271a33; --surface:#322540; --tint:#402955; --hover:#50316f; --weekend:#49365b;
     --side:#432263; --side-text:#fcf9ff; --side-muted:#eee3ff; --side-hover:#703da3;
     --side-row:#552e7c; --side-line:#925abb; --side-shadow:#241035; --side-badge:#401b65;
     --side-label:#653387; --side-divider:var(--side-line);
-    --link:#d9beff; --lavender:#4a306b; --selected:#693e94; --focus:#e1ccff;
+    --link:#d9beff; --panel:#4a306b; --selected:#693e94; --focus:#e1ccff;
     --button-line:#b09aca; --button-shadow:#10091a; --button-soft:#170d23;
     --button-hover:#503466; --button-down:#654583;
     --today:#344c3a; --today-ink:#d4edcd; --urgent:#ffafca; --urgent-fill:#482d3c;
-    --shadow:0 2px 7px #0002;
+    --shadow-rgb:0,0,0; --shadow:0 2px 7px #0002;
+  }
+  :root[data-appearance=blue] {
+    --ink:#e7f3ff; --muted:#b6cde3; --line:#395671; --line-soft:#294157; --control-line:#7299bb;
+    --paper:#101e2f; --surface:#162b40; --tint:#1a344f; --hover:#244969; --weekend:#233f5b;
+    --side:#133655; --side-text:#f1f9ff; --side-muted:#d4ebff; --side-hover:#1f5986;
+    --side-row:#1c4469; --side-line:#447caa; --side-shadow:#081829; --side-badge:#133455; --side-label:#245b87;
+    --link:#a8d7ff; --panel:#1b3e5e; --selected:#235478; --focus:#b8dfff;
+    --button-line:#8db7de; --button-shadow:#060d15; --button-soft:#0b1724;
+    --button-hover:#234967; --button-down:#30567a;
+  }
+  :root[data-appearance=orange] {
+    --ink:#fff1e1; --muted:#eac2a3; --line:#844827; --line-soft:#61311e; --control-line:#da8a57;
+    --paper:#29170f; --surface:#3a2014; --tint:#442614; --hover:#65361c; --weekend:#542e18;
+    --side:#4c240e; --side-text:#fff9ef; --side-muted:#ffdfc7; --side-hover:#7d3912;
+    --side-row:#623016; --side-line:#b56737; --side-shadow:#241309; --side-badge:#49230d; --side-label:#813910;
+    --link:#ffbe8a; --panel:#592e16; --selected:#793915; --focus:#ffdcb4;
+    --button-line:#e09f69; --button-shadow:#190e05; --button-soft:#231408;
+    --button-hover:#673619; --button-down:#7a401e;
   }
 }
 
-[data-appearance=rose] { --accent:#ff92bb; --accent-hover:#ffb2cd; --hero:#ffd0e0; --weekend:#fff0f5; --progress:#9d265b; }
-[data-appearance=apricot] { --accent:#ffad68; --accent-hover:#ffc490; --hero:#ffd8a8; --weekend:#fff3e4; --progress:#994410; }
-[data-appearance=mint] { --accent:#62d9b9; --accent-hover:#8ee7cc; --hero:#b8f1df; --weekend:#e5faf3; --progress:#126756; }
-@media (prefers-color-scheme:dark) {
-  :root { --weekend:#49365b; }
-  @supports (color:color-mix(in srgb,black,white)) {
-    :root { --weekend:color-mix(in srgb,var(--accent) 14%,var(--surface)); }
-  }
+/* Dusk keeps its navy surfaces, pale lettering and warm cloud details in both system appearances. */
+:root[data-appearance=dusk] {
+  color-scheme:dark;
+  --ink:#f1f3ff; --muted:#bac9e9; --line:#354d7c; --line-soft:#304974; --control-line:#7997cc;
+  --paper:#0d1c3d; --surface:#152d59; --tint:#102349; --hover:#294674; --weekend:#252f58;
+  --side:#112852; --side-text:#f1f3ff; --side-muted:#c4cee9; --side-hover:#2a4684;
+  --side-row:#193568; --side-line:#4b6598; --side-shadow:#06132e; --side-badge:#122650;
+  --side-label:#413e70; --side-divider:#576da5;
+  --link:#ffccd2; --panel:#253d6e; --selected:#334f90; --focus:#ffccd2;
+  --button-line:#899fcd; --button-shadow:#06132e; --button-soft:#071836;
+  --button-hover:#29467c; --button-down:#355390;
+  --today:#27463c; --today-ink:#d4edcd; --urgent:#ffaec6; --urgent-fill:#502c47;
+  --hero-paper:#0d1c3d; --hero-sub:#ffccd2; --hero-fade:#112550; --hero-dot:#bdcbec; --switch:#5f6ab1;
+  --shadow-rgb:6,19,46; --shadow:0 2px 7px #06132e60; --brand-filter:hue-rotate(-35deg);
+  --sky:url("dusk-sky.svg"),linear-gradient(164deg,#10357b 6%,#25478f 48%,#555994 81%,#9b92bb);
 }
 
 /* A hard shadow stays planted as the face lifts, then collapses on press.

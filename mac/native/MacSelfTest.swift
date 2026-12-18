@@ -30,6 +30,16 @@ final class ScheduleFixtureProtocol: URLProtocol, @unchecked Sendable {
             chunks = [Data(repeating: 65, count: 1024 * 1024), Data(repeating: 66, count: 1024 * 1024 + 1)]
         case "/partial":
             status = 206
+        case "/voice/chat/completions":
+            if request.httpMethod == "POST", request.value(forHTTPHeaderField: "Authorization") == "Bearer parse-probe" {
+                chunks = [Data(#"{"choices":[{"message":{"content":"{\"title\":\"练琴\"}"}}]}"#.utf8)]
+            } else { status = 401 }
+        case "/voice/models":
+            if request.httpMethod == "GET", request.value(forHTTPHeaderField: "x-api-key") == "parse-probe",
+               request.value(forHTTPHeaderField: "anthropic-version") == "2023-06-01",
+               request.value(forHTTPHeaderField: "Authorization") == nil {
+                chunks = [Data(#"{"data":[{"id":"custom:α"},{"id":"custom:α"},{"id":"a parse"},{"id":"leak-parse-probe"}]}"#.utf8)]
+            } else { status = 401 }
         default:
             status = 404
         }
@@ -64,7 +74,168 @@ extension MacHost {
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
             self.failTest("Timed out waiting for WebKit or the native store. Main ready: \(self.mainReady), widget ready: \(self.cardReady).")
         }
-        waitForPages()
+        verifyVoice()
+    }
+
+    private func verifyVoice() {
+        do {
+            let fields: [String: Any] = ["shared": false, "speechUrl": "https://speech.example.test/v1/",
+                "speechModel": "transcribe", "speechKey": "speech-probe", "chatModel": "draft",
+                "chatUrl": "https://calendar.example.test/voice", "chatKey": "parse-probe"]
+            let settings = try VoiceSettings().edited(fields)
+            let changed = try settings.edited(settings.display.merging(["speechUrl": "https://other.example.test"]) { _, new in new })
+            let local = try settings.edited(["shared": true, "speechUrl": "http://127.0.0.1:8080/v1", "chatModel": "draft"])
+            guard settings.display["speechKey"] == nil, settings.display["chatKey"] == nil,
+                  changed.speechKey.isEmpty, changed.chatKey == "parse-probe",
+                  changed.display["canTranscribe"] as? Bool == false,
+                  local.chatKey.isEmpty, local.display["canParse"] as? Bool == true else {
+                failTest("Voice Keychain exposure or endpoint binding")
+            }
+            for address in ["http://127.0.0.1.example.test", "http://localhost@example.test",
+                            "https://example.test?token=fake", "https://example.test/chat/completions", "file:///tmp"] {
+                if (try? settings.edited(["speechUrl": address])) != nil { failTest("Unsafe voice URL") }
+            }
+            var audio = Data("RIFF....WAVE".utf8)
+            audio.append(Data(repeating: 0, count: 32000))
+            guard let clock = ISO8601DateFormatter().date(from: "2027-03-14T04:30:00Z"),
+                  let eastern = TimeZone(identifier: "America/New_York") else { failTest("Voice clock setup") }
+            let dated = try VoiceAPI.taskPrompt("{{NOW}}|{{DAYS}}", now: clock, timeZone: eastern)
+            guard dated.hasPrefix("2027-03-13 Saturday 23:30:00 -05:00|2027-03-13 Saturday (6) 星期六, 2027-03-14 Sunday (0) 星期日, 2027-03-15 Monday (1) 星期一, "),
+                  dated.hasSuffix("2027-03-26 Friday (5) 星期五"), dated.components(separatedBy: ", ").count == 14 else {
+                failTest("Voice calendar through daylight saving time")
+            }
+            let speech = try VoiceAPI.transcription(settings, wav: audio)
+            let chat = try VoiceAPI.parse(settings, text: "明天练琴")
+            let body = try JSONSerialization.jsonObject(with: chat.httpBody ?? Data()) as? [String: Any]
+            let messages = body?["messages"] as? [[String: String]]
+            let transcript = try VoiceAPI.text(Data(#"{"text":" 明天练琴 "}"#.utf8), format: .transcribe, speech: true)
+            guard speech.url?.absoluteString == "https://speech.example.test/v1/audio/transcriptions",
+                  speech.value(forHTTPHeaderField: "Authorization") == "Bearer speech-probe",
+                  speech.httpBody?.range(of: Data("name=\"language\"".utf8)) == nil,
+                  speech.httpBody?.range(of: audio) != nil, !speech.httpShouldHandleCookies,
+                  messages?.count == 2, messages?.first?["content"]?.contains("{{NOW}}") == false,
+                  messages?.first?["content"]?.contains("{{DAYS}}") == false,
+                  messages?.first?["content"]?.contains("Monday (1) 星期一") == true,
+                  messages?.last?["content"] == transcript, body?["model"] as? String == "draft",
+                  !chat.httpShouldHandleCookies, (try? VoiceAPI.text(Data("{}".utf8), format: .chat, speech: false)) == nil else {
+                failTest("Voice request or response format")
+            }
+            try verifyVoiceProviders(settings, audio: audio)
+            for phrase in ["Review notes every Monday at nine.", "每周一早上九点复习。", "每週一早上九點複習。"] {
+                let reply = try JSONSerialization.data(withJSONObject: ["text": phrase])
+                let dictated = try VoiceAPI.text(reply, format: .transcribe, speech: true)
+                let parse = try VoiceAPI.parse(settings, text: dictated)
+                let payload = try JSONSerialization.jsonObject(with: parse.httpBody ?? Data()) as? [String: Any]
+                let parts = payload?["messages"] as? [[String: String]]
+                guard parts?.last?["content"] == phrase else { failTest("Dictation language changed before extraction") }
+            }
+            let candidate = try settings.edited(["shared": false, "chatFormat": "anthropic",
+                "chatUrl": "https://calendar.example.test/voice/messages"], listingSpeech: false)
+            let models = try candidate.endpoint(speech: false, models: true)
+            guard models.httpBody == nil, !models.httpShouldHandleCookies else { failTest("Voice discovery request") }
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [ScheduleFixtureProtocol.self]
+            let upload = VoiceUpload { result in
+                let answer = try? VoiceAPI.text(result.get(), format: .chat, speech: false)
+                DispatchQueue.main.async {
+                    guard answer == #"{"title":"练琴"}"# else { self.failTest("Voice transport fixture") }
+                    let discovery = VoiceUpload { data in
+                        let ids = try? VoiceAPI.models(data.get(), format: .anthropic, key: "parse-probe", host: models.url?.host)
+                        DispatchQueue.main.async {
+                            guard ids == ["custom:α"] else { self.failTest("Voice model discovery fixture") }
+                            self.waitForPages()
+                        }
+                    }
+                    _ = discovery.send(models, configuration: config)
+                }
+            }
+            _ = upload.send(chat, configuration: config)
+        } catch { failTest("Voice setup or prompt missing") }
+    }
+
+    private func verifyVoiceProviders(_ saved: VoiceSettings, audio: Data) throws {
+        let legacy = #"{"speechUrl":"https://api.openai.com","speechModel":"whisper-1","speechKey":"probe","chatUrl":"","chatModel":"legacy","chatKey":"","shared":true}"#
+        let migrated = try JSONDecoder().decode(VoiceSettings.self, from: Data(legacy.utf8))
+        let responses = try migrated.edited(["speechUrl": "https://api.openai.com/v1/audio/transcriptions/",
+            "speechModel": "whisper-1", "chatFormat": "responses", "chatModel": "gateway/小模型:1"])
+        let restored = try JSONDecoder().decode(VoiceSettings.self, from: JSONEncoder().encode(responses))
+        let request = try VoiceAPI.parse(restored, text: "task")
+        let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        guard migrated.chatFormat == .chat, migrated.speechFormat == .transcribe,
+              migrated.display["speechUrl"] as? String == "https://api.openai.com/v1",
+              restored.speechKey == "probe", restored.chatFormat == .responses,
+              request.url?.absoluteString == "https://api.openai.com/v1/responses",
+              request.value(forHTTPHeaderField: "Authorization") == "Bearer probe",
+              body?["store"] as? Bool == false, body?["input"] as? String == "task",
+              body?["model"] as? String == "gateway/小模型:1", body?["instructions"] is String else {
+            failTest("Voice settings migration or Responses format")
+        }
+        let claude = try saved.edited(["shared": false, "chatFormat": "anthropic",
+            "chatUrl": "https://api.anthropic.com", "chatModel": "custom", "chatKey": "probe"])
+        let messages = try VoiceAPI.parse(claude, text: "task")
+        let content = try JSONSerialization.jsonObject(with: messages.httpBody ?? Data()) as? [String: Any]
+        guard messages.url?.absoluteString == "https://api.anthropic.com/v1/messages",
+              messages.value(forHTTPHeaderField: "x-api-key") == "probe",
+              messages.value(forHTTPHeaderField: "Authorization") == nil,
+              (content?["messages"] as? [[String: String]])?.first?["role"] == "user",
+              content?["max_tokens"] as? Int == 4096, content?["system"] is String else {
+            failTest("Anthropic request")
+        }
+        let deepseek = try saved.edited(["shared": false, "chatFormat": "deepseek",
+            "chatUrl": "https://api.deepseek.com/chat/completions", "chatModel": "custom", "chatKey": "probe"])
+        let deep = try VoiceAPI.parse(deepseek, text: "task")
+        guard deep.url?.absoluteString == "https://api.deepseek.com/chat/completions",
+              deep.value(forHTTPHeaderField: "Authorization") == "Bearer probe" else { failTest("DeepSeek request") }
+
+        let google = try saved.edited(["shared": true, "speechFormat": "gemini", "chatFormat": "gemini",
+            "speechUrl": "https://generativelanguage.googleapis.com/models/audio-id:generateContent",
+            "speechKey": "google", "chatModel": "models/chat-id"])
+        let recording = try VoiceAPI.transcription(google, wav: audio)
+        let draft = try VoiceAPI.parse(google, text: "task")
+        let inline = try JSONSerialization.jsonObject(with: recording.httpBody ?? Data()) as? [String: Any]
+        let first = (inline?["contents"] as? [[String: Any]])?.first
+        let part = (first?["parts"] as? [[String: Any]])?.last
+        let media = part?["inlineData"] as? [String: String]
+        guard recording.url?.path == "/v1beta/models/audio-id:generateContent",
+              draft.url?.path == "/v1beta/models/chat-id:generateContent",
+              draft.value(forHTTPHeaderField: "x-goog-api-key") == "google",
+              recording.value(forHTTPHeaderField: "Authorization") == nil,
+              media?["mimeType"] == "audio/wav", media?["data"] == audio.base64EncodedString() else {
+            failTest("Gemini multimodal request")
+        }
+        let samples: [(VoiceFormat, String)] = [
+            (.deepseek, #"{"choices":[{"message":{"reasoning_content":"skip","content":"answer"}}]}"#),
+            (.responses, #"{"output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"answer"}]}]}"#),
+            (.anthropic, #"{"content":[{"type":"thinking","text":"skip"},{"type":"text","text":"answer"}],"stop_reason":"end_turn"}"#),
+            (.gemini, #"{"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"skip"},{"text":"answer"}]}}]}"#)
+        ]
+        for (format, data) in samples {
+            let answer = try VoiceAPI.text(Data(data.utf8), format: format, speech: false)
+            if answer != "answer" { failTest("Unexpected provider reply") }
+        }
+        let incomplete = Data(#"{"status":"incomplete","output_text":"partial"}"#.utf8)
+        let truncated = Data(#"{"stop_reason":"max_tokens","content":[{"type":"text","text":"partial"}]}"#.utf8)
+        let reflected = Data(#"{"text":"unsafe speech-probe"}"#.utf8)
+        guard (try? VoiceAPI.text(incomplete, format: .responses, speech: false)) == nil,
+              (try? VoiceAPI.text(reflected, format: .transcribe, speech: true, key: "speech-probe")) == nil,
+              (try? VoiceAPI.text(truncated, format: .anthropic, speech: false)) == nil else { failTest("Truncated API response") }
+        let catalog = Data(#"{"models":[{"name":"models/embedding","supportedGenerationMethods":["embedContent"]},{"name":"models/good","supportedGenerationMethods":["generateContent"]},{"name":"../bad"}]}"#.utf8)
+        let openAI = Data(#"{"data":[{"id":"gpt-test"},{"id":"whisper-1"},{"id":"gpt-transcribe"},{"id":"gpt-transcribe-diarize"}]}"#.utf8)
+        let many = try JSONSerialization.data(withJSONObject: ["data": (0..<300).map { ["id": "test-\($0)"] }])
+        guard try VoiceAPI.models(catalog, format: .gemini, key: "", host: nil) == ["good"],
+              try VoiceAPI.models(openAI, format: .transcribe, key: "", host: "api.openai.com") == ["whisper-1", "gpt-transcribe"],
+              try VoiceAPI.models(many, format: .chat, key: "", host: nil).count == 256 else { failTest("Model discovery bounds") }
+        let invalid: [[String: Any]] = [
+            ["speechFormat": "chat"], ["chatFormat": "anthropic", "shared": true],
+            ["speechUrl": "https://example.test/../v1"], ["speechUrl": "https://example.test/a%2Fb"],
+            ["speechUrl": "https://other.example.test", "speechKey": "speech-probe"],
+            ["speechUrl": "https://example.test/models/models"], ["chatModel": "bad\nid"],
+            ["chatModel": String(repeating: "😀", count: 129)],
+            ["speechFormat": "gemini", "chatFormat": "gemini", "speechModel": "../bad"]
+        ]
+        for fields in invalid where (try? saved.edited(fields)) != nil { failTest("Unsafe voice provider configuration") }
+        let changed = try saved.edited(["speechUrl": "https://other.example.test"], listingSpeech: true)
+        guard (try? changed.endpoint(speech: true, models: true)) == nil else { failTest("Discovery key crossed origins") }
     }
 
     private func waitForPages() {
@@ -75,7 +246,8 @@ extension MacHost {
         guard isBundledPage(mainView.url, in: mainView), isBundledPage(cardView.url, in: cardView),
               !isBundledPage(mainView.url, in: cardView), !isBundledPage(nil, in: mainView),
               canSendCommand("openMain", from: cardView),
-              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData", "widgetConfig"].allSatisfy({
+              ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "openData", "widgetConfig",
+               "voiceConfig", "voiceSave", "voiceClear", "voiceModels", "voiceStart", "voiceStop", "voiceParse", "voiceCancel"].allSatisfy({
                   canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
               }) else { failTest("Unexpected document or widget command permissions.") }
         guard card.level.rawValue < NSWindow.Level.normal.rawValue, !card.canBecomeKey,
@@ -211,7 +383,7 @@ extension MacHost {
         return false;
         """
         evaluate(select, in: mainView) { saved in
-            let expected = target("新建任务", "New Task")
+            let expected = target == .traditional ? "新增任務" : target("新建任务", "New Task")
             guard saved as? Bool == true, self.language == target,
                   self.statusItem === originalItem,
                   self.statusItem?.menu?.item(withTitle: expected) != nil,
@@ -223,7 +395,8 @@ extension MacHost {
             let widget = "return CKHost.state.options.language === '\(target.rawValue)'"
             self.evaluate(widget, in: self.cardView) { value in
                 guard value as? Bool == true else { self.failTest("Language not propagated to the desktop widget.") }
-                if target == .en { self.checkLanguage(.zh); return }
+                if target == .en { self.checkLanguage(.traditional); return }
+                if target == .traditional { self.checkLanguage(.zh); return }
                 self.evaluate("document.querySelector('#sheet [data-close]').click(); return true", in: self.mainView) { _ in
                     self.runExtraChecks()
                 }

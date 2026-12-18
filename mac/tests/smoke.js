@@ -43,6 +43,26 @@ $('[data-group="list"][data-id="'+list.id+'"]').click();
 $('.toolbar [data-action="newTask"]').click();
 expect($("#task-list").value === list.id, "list context missing");
 fill("#task-title", "写下阅读笔记");
+$("#task-voice").click();
+await until(()=>$("#task-voice")?.dataset.phase==="setup", "expected an inline prompt for missing configuration");
+expect(!$("#voice-popover").hidden && !$("#voice-pref").hidden && !$("#voice-input") && !$("#voice-config"),
+    "microphone must use an anchored tip in the existing editor");
+$("#voice-pref").click();
+await until(()=>$("#sheet .settings-tabs [data-tab='5'].selected") && $("#voice-save") && !$("#voice-save").disabled,
+    "setup link did not open Voice & AI in Settings");
+expect($("#speech-key").type==="password"&&!$("#speech-key").value&&$("#voice-shared").checked, "credential defaults");
+expect($("#speech-format").value==="transcribe" && $("#chat-format").value==="chat"
+    && $("#chat-model").value && $("#chat-model").maxLength===256, "voice formats and editable models");
+fill("#chat-format", "anthropic");
+expect($("#voice-shared").disabled && !$("#voice-shared").checked && !$("#chat-endpoint").hidden
+    && $("#chat-url").value==="https://api.anthropic.com/v1" && $("#chat-model").value.startsWith("claude-"),
+    "Claude uses separate credentials");
+fill("#chat-model", "provider/custom-model:latest");
+expect($("#chat-preset").value==="" && $("#chat-model").value==="provider/custom-model:latest", "custom model ID");
+$("#voice-dismiss").click();
+await until(()=>$("#task-voice")?.dataset.phase==="idle", "cancel settings should not start recording");
+expect($("#sheet").open && $("#task-list").value===list.id && $("#task-title").value==="写下阅读笔记",
+    "settings detour must preserve the unsaved draft");
 $("#task-title").dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", isComposing:true, bubbles:true}));
 expect($("#sheet").open, "composition submitted the draft");
 fill("#field-date", day);
@@ -154,6 +174,14 @@ for (const tab of [1,2,3]) {
     expect($("#sheet .sheet-body").textContent.trim().length > 0, "missing settings page " + tab);
 }
 expect($('[data-native="exportBackup"]') && $('[data-native="importBackup"]'), "backup controls missing");
+$('#sheet [data-tab="4"]').click();
+expect([...document.querySelectorAll(".swatches button")].map(b=>b.textContent).join()==="香芋紫,海洋蓝,爱马仕橙,暮云蓝","theme choices");
+for(const theme of ["blue","orange","dusk","lilac"]){
+    $('.swatches [data-appearance="'+theme+'"]').click();
+    await until(()=>document.documentElement.dataset.appearance===theme &&
+        $('.swatches [aria-pressed="true"]').dataset.appearance===theme, "theme preview "+theme);
+    await CKHost.flush();
+}
 $("#sheet [data-close]").click();
 CKMain.action("editTask",task.id);
 fill("#task-notes","继续编辑的草稿");

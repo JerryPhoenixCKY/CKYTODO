@@ -25,12 +25,19 @@
         periwinkle: { hex: "#889EFF", zh: "长春花蓝", en: "Periwinkle" }
     };
     const listColors = Object.freeze(Object.values(palette).map(Object.freeze));
-    const defaultListColor = appearance => palette[appearance]?.hex ?? palette.lilac.hex;
+    const themes = Object.freeze({
+        lilac: palette.lilac,
+        blue: Object.freeze({ hex: "#69B5FF", zh: "海洋蓝", en: "Blue" }),
+        orange: Object.freeze({ hex: "#FF6900", zh: "爱马仕橙", en: "Hermès Orange" }),
+        dusk: Object.freeze({ hex: "#35569B", zh: "暮云蓝", en: "Dusk" })
+    });
+    const themeIds = Object.keys(themes);
+    const defaultListColor = appearance => themes[appearance]?.hex ?? palette.lilac.hex;
     const daysInMonth = (year, month) => month === 2
         ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28)
         : [4, 6, 9, 11].includes(month) ? 30 : 31;
 
-    const message = (zh, en) => globalThis.CKHost?.language === "en" ? en : zh;
+    const message = (zh, en) => globalThis.CKLocale?.t(zh, en) ?? zh;
     function fail(zh, en) { throw new Error(message(zh, en)); }
     function unsupported(zh, en) {
         const error = new Error(message(zh, en));
@@ -203,8 +210,13 @@
                 }
                 break;
             }
-            case "language": options[key] = raw === "en" ? "en" : "zh"; break;
-            case "appearance": options[key] = choice(raw, ["lilac", "rose", "apricot", "mint"]); break;
+            case "language": options[key] = raw === "en" || raw === "zh-Hant" ? raw : "zh"; break;
+            case "appearance": {
+                const saved = text(raw).trim().toLowerCase();
+                const migrated = { rose: "blue", apricot: "orange", mint: "dusk" };
+                options[key] = Object.hasOwn(migrated, saved) ? migrated[saved] : choice(raw, themeIds);
+                break;
+            }
             case "upcomingRows": options[key] = optionalChoice(raw, [3, 5, 8, 10], options[key]); break;
             case "widgetFontScalePercent": options[key] = optionalChoice(raw, scales, options[key]); break;
             case "startView": options[key] = choice(raw, views); break;
@@ -548,7 +560,7 @@
     }
 
     const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList, applyWidgetOrder, moveWidgetRow,
-        personalizationDefaults, listColors, defaultListColor,
+        personalizationDefaults, listColors, themes, defaultListColor,
         pendingReminders, reminderAt, timed, localISO, previewRecurrence, reconcileRecurrence };
     globalThis.CKModel = Object.freeze(api);
 })();

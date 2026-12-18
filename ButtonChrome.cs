@@ -15,17 +15,38 @@ namespace Dayfold
         internal static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
             "State", typeof(int), typeof(ButtonChrome), new PropertyMetadata(0, StateChanged));
 
-        internal static readonly ControlTemplate Primary = Make(2, 3, Brand.Ink, Brand.Ink, Brand.Hero);
-        internal static readonly ControlTemplate Command = Make(1, 3, Brand.Ink, Brand.Ink, Brand.Accent);
+        // The same templates stay mounted when a theme changes, including during a press.
+        const string InkKey = "CKYTODO.Button.Ink", ShadowKey = "CKYTODO.Button.SideShadow";
+        const string HeroKey = "CKYTODO.Button.Hero", AccentKey = "CKYTODO.Button.Accent";
+        const string Cast = "{DynamicResource CKYTODO.Button.Cast}";
+        internal const string LinkKey = "CKYTODO.Button.Link";
+        internal const string Ink = "{DynamicResource " + InkKey + "}";
+        const string Hero = "{DynamicResource " + HeroKey + "}", Accent = "{DynamicResource " + AccentKey + "}";
+        const string SideShadow = "{DynamicResource " + ShadowKey + "}";
+
+        internal static void ApplyTheme(ResourceDictionary resources)
+        {
+            var palette = Personalization.Current;
+            resources[InkKey] = DialogTheme.Paint(palette.Outline);
+            resources["CKYTODO.Button.Cast"] = DialogTheme.Paint(palette.Shadow);
+            resources["CKYTODO.Button.Remove"] = DialogTheme.Paint(palette.Dark ? "#852746" : "#FFBFD1");
+            resources[ShadowKey] = DialogTheme.Paint(palette.SideShadow);
+            resources[LinkKey] = DialogTheme.Paint(palette.Link);
+            resources[AccentKey] = palette.AccentBrush;
+            resources[HeroKey] = palette.HeroBrush;
+        }
+
+        internal static readonly ControlTemplate Primary = Make(2, 3, Ink, Cast, Hero);
+        internal static readonly ControlTemplate Command = Make(1, 3, Ink, Cast, Accent);
         internal static readonly ControlTemplate Danger = Make(1, 2, "#70203D", "#571D39", "#681432");
-        internal static readonly ControlTemplate Remove = Make(1, 2, "#902748", "#571D39", "#FFBFD1");
-        internal static readonly ControlTemplate Small = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent);
-        internal static readonly ControlTemplate Tiny = Make(1, 1, Brand.Ink, Brand.Ink, Brand.Accent);
-        internal static readonly ControlTemplate Check = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent, 21);
-        internal static readonly ControlTemplate WidgetCheck = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Accent, 19);
-        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", Brand.SideShadow, Brand.Accent);
-        internal static readonly ControlTemplate Selected = Make(1, 2, Brand.Ink, Brand.Ink, Brand.Hero);
-        internal static readonly ControlTemplate Inline = Flat(Brand.Accent);
+        internal static readonly ControlTemplate Remove = Make(1, 2, "#902748", "#571D39", "{DynamicResource CKYTODO.Button.Remove}");
+        internal static readonly ControlTemplate Small = Make(1, 2, Ink, Cast, Accent);
+        internal static readonly ControlTemplate Tiny = Make(1, 1, Ink, Cast, Accent);
+        internal static readonly ControlTemplate Check = Make(1, 2, Ink, Cast, Accent, 21);
+        internal static readonly ControlTemplate WidgetCheck = Make(1, 2, Ink, Cast, Accent, 19);
+        internal static readonly ControlTemplate Navigation = Make(1, 2, "{TemplateBinding BorderBrush}", SideShadow, Accent);
+        internal static readonly ControlTemplate Selected = Make(1, 2, Ink, Cast, Hero);
+        internal static readonly ControlTemplate Inline = Flat(Accent);
 
         internal static ControlTemplate Flat(string tint)
         {
@@ -49,7 +70,7 @@ namespace Dayfold
       OVERLAY
       <Border x:Name='Focus' BorderThickness='1' BorderBrush='White' Margin='1'
               Visibility='Hidden' IsHitTestVisible='False'>
-        <Border BorderThickness='1' BorderBrush='#553383'/>
+        <Border BorderThickness='1' BorderBrush='{DynamicResource " + LinkKey + @"}'/>
       </Border>
     </Grid>
     SQUARE_END
@@ -65,7 +86,7 @@ namespace Dayfold
                 "<Border x:Name='Shadow' Background='" + shadow + "' Margin='" + (lift + depth) + "," +
                 (lift + depth) + ",0,0' IsHitTestVisible='False'/>";
             string line = depth == 0 ? "{TemplateBinding BorderThickness}" : depth >= 3 ? "2" : "1";
-            const string wash = "<Border x:Name='Wash' Tag='TINT' Background='TINT' Margin='INSET' Opacity='0' IsHitTestVisible='False'/>";
+            const string wash = "<Border x:Name='Wash' Background='TINT' Margin='INSET' Opacity='0' IsHitTestVisible='False'/>";
             var template = (ControlTemplate)XamlReader.Parse(markup.Replace("SHADOW", bottom)
                 .Replace("SQUARE_START", square > 0 ? "<Grid Width='" + square + "' Height='" + square + "'>" : "")
                 .Replace("SQUARE_END", square > 0 ? "</Grid>" : "")
@@ -110,8 +131,6 @@ namespace Dayfold
 
             int state = (int)e.NewValue;
             bool hover = state == 1, down = state == 2;
-            if (wash.Tag as string == Brand.Hero) wash.Background = Personalization.Current.HeroBrush;
-            if (wash.Tag as string == Brand.Accent) wash.Background = Personalization.Current.AccentBrush;
             bool animate = state != 3 && !Personalization.ReduceMotion && plate.IsLoaded && SystemParameters.ClientAreaAnimation &&
                 !SystemParameters.HighContrast;
             int ms = !animate ? 0 : down ? 60 : hover ? 145 : 125;

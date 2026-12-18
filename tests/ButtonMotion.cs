@@ -22,7 +22,7 @@ namespace Dayfold.Tests
                     Exercise(main, "addTask");
                     planner.State.Options.FontScalePercent = 150;
                     Exercise(new Preferences(planner, main), "close");
-                    Check(planner.UpdateOptions(o => { o.ReduceMotion = true; o.Appearance = "rose"; }), "apply motion preference");
+                    Check(planner.UpdateOptions(o => { o.ReduceMotion = true; o.Appearance = "blue"; }), "apply motion preference");
                     Exercise(new Preferences(planner, main), "close", true);
                     main.Close();
                 }
@@ -78,7 +78,8 @@ namespace Dayfold.Tests
             double idle = wash.Opacity;
             plate.SetCurrentValue(state, over.Value);
             bool animated = !reduced && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
-            if (reduced) Check(!wash.HasAnimatedProperties && wash.Background.ToString() == "#FFFF92BB", "instant themed hover");
+            if (reduced) Check(!wash.HasAnimatedProperties && wash.Background.ToString() == "#FF69B5FF" &&
+                shadow.Background.ToString() != "#FF281735", "instant blue hover and themed shadow");
             Check(plate.RenderTransform.HasAnimatedProperties == animated, field + " respects system motion preference");
             Settle(); stable();
             var hover = plate.RenderTransform.Value;

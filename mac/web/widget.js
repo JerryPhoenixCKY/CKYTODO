@@ -138,7 +138,7 @@
         const tomorrow=next.getFullYear()<=9999?M.localISO(next).slice(0,10):"";
         const newFlags=preview.map(e=>e.obj.due && (M.timed(e.obj)?e.obj.due<clock:e.obj.due.slice(0,10)<now)?"1":"0").join("");
         const {widgetCategories,widgetPriority}=state.options;
-        const nextSignature=JSON.stringify([L.en,widgetCategories,widgetPriority,preview]);
+        const nextSignature=JSON.stringify([H.language,widgetCategories,widgetPriority,preview]);
         if(signature===nextSignature && flags===now+newFlags)return;
         cancelSort();
         signature=nextSignature;flags=now+newFlags;
@@ -177,7 +177,7 @@
             if(options.widgetScope==="week" && (!day || day<today || day>end))return;
             count++;
             if(day?.slice(0,7)===today.slice(0,7))marked.add(Number(day.slice(8)));
-            const e={obj:o,type,category:type==="task"?listName(l):tr("清单截止","List due"),color:/^#[0-9a-f]{6}$/i.test(l?.color||"")?l.color:"#a882ff"};
+            const e={obj:o,type,category:type==="task"?listName(l):tr("清单截止","List due"),color:/^#[0-9a-f]{6}$/i.test(l?.color||"")?l.color:"var(--accent)"};
             if(preview.length===limit && order(e,preview[limit-1])>=0)return;
             const index=preview.findIndex(v=>order(e,v)<0);preview.splice(index<0?preview.length:index,0,e);
             if(preview.length>limit)preview.pop();

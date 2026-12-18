@@ -766,6 +766,7 @@ namespace Dayfold.Tests
         private static void Personalization(Store store)
         {
             var state = AppState.Fresh();
+            state.Lists.First(l => l.Id == "work").Color = "#FF92BB";
             state.Tasks.Add(new TodoItem { Title = "保留任务", Tags = "#study" });
             var o = state.Options;
             o.FontScalePercent = 130;
@@ -773,7 +774,7 @@ namespace Dayfold.Tests
             o.WidgetRows = 6;
             CheckPersonalizationDefaults(o);
             var original = state.Copy();
-            o.Appearance = " MINT ";
+            o.Appearance = " DUSK ";
             o.UpcomingRows = 8;
             o.WidgetFontScalePercent = 115;
             o.ShowTodayProgress = o.ShowTaskAside = o.SidebarCounts = o.ShowTaskList = o.ShowTaskTags = false;
@@ -782,7 +783,7 @@ namespace Dayfold.Tests
             CheckPersonalizationDefaults(original.Options);
             store.Save(state);
             var saved = new Store(store.DirectoryPath).Load().Options;
-            Require(saved.Appearance == "mint" && saved.UpcomingRows == 8 && saved.WidgetFontScalePercent == 115 &&
+            Require(saved.Appearance == "dusk" && saved.UpcomingRows == 8 && saved.WidgetFontScalePercent == 115 &&
                 saved.EffectiveWidgetFontScalePercent == 115 && saved.FontScalePercent == 130 &&
                 !saved.ShowTodayProgress && !saved.ShowTaskAside && !saved.SidebarCounts &&
                 !saved.ShowTaskList && !saved.ShowTaskTags && saved.HighlightWeekends && saved.ReduceMotion &&
@@ -801,6 +802,24 @@ namespace Dayfold.Tests
                 "ShowTaskAside", "SidebarCounts", "ShowTaskList", "ShowTaskTags", "HighlightWeekends", "ReduceMotion",
                 "WidgetCalendar", "WidgetCategories", "WidgetPriority", "WidgetCompact" };
             string backup = Path.Combine(store.DirectoryPath, "personalized.ckytodo");
+            foreach (var legacy in new[] {
+                new { Old = "rose", Current = "blue" },
+                new { Old = " Apricot ", Current = "orange" },
+                new { Old = " MINT ", Current = "dusk" }
+            }) {
+                options.SelectSingleNode("Appearance").InnerText = legacy.Old;
+                xml.Save(backup);
+                var migrated = Store.Read(backup);
+                Require(migrated.Options.Appearance == legacy.Current && migrated.Options.UpcomingRows == 8 &&
+                    migrated.Lists.Select(l => l.Color).SequenceEqual(state.Lists.Select(l => l.Color)) &&
+                    migrated.Tasks.Single().Title == "保留任务",
+                    legacy.Old + " migrates without recoloring lists or losing tasks and preferences");
+                store.Save(migrated);
+                var persisted = new XmlDocument { XmlResolver = null };
+                persisted.Load(store.DataFile);
+                Require(persisted.SelectSingleNode("/Dayfold/Options/Appearance").InnerText == legacy.Current &&
+                    store.Load().Options.Appearance == legacy.Current, "persist migrated " + legacy.Current + " key");
+            }
             foreach (bool missing in new[] { false, true })
             {
                 foreach (string name in names)
@@ -817,7 +836,7 @@ namespace Dayfold.Tests
                     recovered.Tasks.Single().Tags == "#study", "legacy or damaged preferences preserve task and other settings");
             }
 
-            string[] themes = { "lilac", "rose", "apricot", "mint" };
+            string[] themes = { "lilac", "blue", "orange", "dusk" };
             int[] rows = { 3, 5, 8, 10 };
             for (int i = 0; i < themes.Length; i++)
             {
@@ -900,6 +919,11 @@ namespace Dayfold.Tests
             font.ParentNode.RemoveChild(font);
             string oldSettings = Path.Combine(store.DirectoryPath, "older-options.ckytodo");
             var language = legacy.SelectSingleNode("/Dayfold/Options/Language");
+            language.InnerText = "zh-Hant";
+            legacy.Save(oldSettings);
+            var traditional = Store.Read(oldSettings);
+            Store.Write(oldSettings, traditional, false);
+            Require(Store.Read(oldSettings).Options.Language == "zh-Hant", "Traditional Chinese backup round-trip");
             language.InnerText = "unsupported";
             legacy.Save(oldSettings);
             Require(Store.Read(oldSettings).Options.Language == "zh", "unknown language falls back to Chinese");

@@ -21,7 +21,7 @@ namespace Dayfold
             Array.AsReadOnly(new[] { 85, DefaultFontScale, 115, 130, 150 });
         public static readonly ReadOnlyCollection<int> UpcomingRowChoices =
             Array.AsReadOnly(new[] { 3, DefaultUpcomingRows, 8, 10 });
-        private static readonly string[] Appearances = { "lilac", "rose", "apricot", "mint" };
+        private static readonly string[] Appearances = { "lilac", "blue", "orange", "dusk" };
         public static readonly ReadOnlyCollection<int> ReminderChoices =
             Array.AsReadOnly(new[] { -1, 0, 5, 10, 15, 30, 60, 1440 });
         private static readonly string[] Views = { "today", "upcoming", "important", "all", "completed", "calendar" };
@@ -215,8 +215,13 @@ namespace Dayfold
 
         internal void Normalize(IEnumerable<string> listIds)
         {
-            Language = Language == "en" ? "en" : "zh";
-            Appearance = Choice(Appearance, Appearances);
+            Language = UiLang.Normalize(Language);
+            switch ((Appearance ?? "").Trim().ToLowerInvariant()) {
+                case "rose": Appearance = "blue"; break;
+                case "apricot": Appearance = "orange"; break;
+                case "mint": Appearance = "dusk"; break;
+                default: Appearance = Choice(Appearance, Appearances); break;
+            }
             if (!UpcomingRowChoices.Contains(UpcomingRows)) UpcomingRows = DefaultUpcomingRows;
             if (!FontScaleChoices.Contains(WidgetFontScalePercent)) WidgetFontScalePercent = 0;
             StartView = Choice(StartView, Views);

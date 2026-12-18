@@ -2,8 +2,19 @@
 // must remain literal even when their titles match a UI string.
 (() => {
     "use strict";
-    const english = () => window.CKHost?.state?.options?.language === "en";
-    const t = (zh, en) => english() ? en : zh;
+    const language = () => window.CKHost?.language ?? "zh";
+    const english = () => language() === "en";
+    const {phrases, from, to} = window.CKTraditional;
+    const characters = new Map(Array.from(from, (ch, i) => [ch, to[i]]));
+    const words = Object.keys(phrases).sort((a,b) => b.length - a.length);
+    const alternatives = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(alternatives.join("|") + "|[" + from + "]", "gu");
+    const traditional = label => label.replace(pattern, part => phrases[part] ?? characters.get(part) ?? part);
+    function t(zh, en, ...values) {
+        const label = english() ? en : language() === "zh-Hant" ? traditional(zh) : zh;
+        // Substitute user data only after translating authored text.
+        return values.length ? label.replace(/\{(\d+)\}/g, (_,i) => values[i]) : label;
+    }
     const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     const dayNames = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
     const week = "日一二三四五六";
@@ -11,13 +22,32 @@
         ["inbox",["收集箱","Inbox"]], ["work",["工作","Work"]],
         ["study",["学习","Study"]], ["life",["生活","Life"]]
     ]);
-    function listName(list) {
+    function defaultNames(list) {
         const names = builtIns.get(list?.id);
-        return names && list.title === names[0] ? t(...names) : list?.title;
+        return names && list.title === names[0] ? names : null;
+    }
+    function listName(list) {
+        const names = defaultNames(list);
+        return names ? t(...names) : list?.title;
+    }
+    function spokenList(lists, spoken) {
+        const candidates = key => lists.filter(list => {
+            const defaults = defaultNames(list);
+            const names = defaults ? [...defaults, traditional(defaults[0])] : [list.title];
+            return names.some(name => name.trim().toLowerCase() === key);
+        });
+        // A custom list can itself be named "Study list" or "工作清單".
+        const key = spoken.trim().toLowerCase();
+        const exact = candidates(key);
+        if (exact.length) return exact.length === 1 ? exact[0] : null;
+        const shorter = key.replace(/(?:\s+list|清[单單])$/u, "").trim();
+        if (!shorter || shorter === key) return null;
+        const matches = candidates(shorter);
+        return matches.length === 1 ? matches[0] : null;
     }
     function weekday(n, width = "long") {
         if (english()) return width === "long" ? dayNames[n] : dayNames[n].slice(0, width === "short" ? 3 : 2);
-        return (width === "long" ? "星期" : width === "short" ? "周" : "") + week[n];
+        return (width === "long" ? "星期" : width === "short" ? t("周","") : "") + week[n];
     }
     const monthName = key => monthNames[Number(key.slice(5,7))-1];
     function monthYear(key) {
@@ -48,12 +78,12 @@
     }
     let current;
     function apply() {
-        const language=t("zh-Hans","en");
-        if (language===current) return false;
-        current=language;
-        document.documentElement.lang=language;
+        const tag=language() === "zh" ? "zh-Hans" : language();
+        if (tag===current) return false;
+        current=tag;
+        document.documentElement.lang=tag;
         shell.forEach(update=>update());
         return true;
     }
-    window.CKLocale = {get en(){return english();},t,apply,listName,weekday,monthName,monthYear,date,plural};
+    window.CKLocale = {get en(){return english();},t,apply,listName,spokenList,weekday,monthName,monthYear,date,plural};
 })();

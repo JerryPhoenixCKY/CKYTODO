@@ -31,8 +31,8 @@ namespace Dayfold
         Dictionary<DateTime, List<CalendarItem>> imported = new Dictionary<DateTime, List<CalendarItem>>();
         CancellationTokenSource expanding;
         readonly CancellationTokenSource scheduleLifetime = new CancellationTokenSource();
-        bool readingCalendar, refreshRunning, shownEnglish;
-        string calendarWarning;
+        bool readingCalendar, refreshRunning;
+        string calendarWarning, shownLanguage;
         readonly Dictionary<string, DateTimeOffset> refreshAttempts = new Dictionary<string, DateTimeOffset>();
         readonly HashSet<string> staleFailures = new HashSet<string>();
 
@@ -70,8 +70,8 @@ namespace Dayfold
         {
             var sources = app.State.ScheduleSources.ToArray();
             // The untitled-event fallback and any previous import messages are localized.
-            if (shownEnglish != UiLang.En) {
-                shownEnglish = UiLang.En;
+            if (shownLanguage != UiLang.Code) {
+                shownLanguage = UiLang.Code;
                 shownSources = null;
                 if (!importingFile) importNotice = null;
             }
@@ -168,7 +168,7 @@ namespace Dayfold
                 headline.Children.Add(modes); title.Margin = new Thickness(0,0,0,5);
                 foreach (Button action in actions.Children) action.Padding = new Thickness(5,5,5,5);
             } else tools.Children.Add(modes);
-            var labels = UiLang.En ? new[] { "Month", "Week", "Day" } : new[] { "月", "周", "日" };
+            var labels = new[] { UiLang.Pick("月", "Month"), UiLang.Pick("周", "Week"), UiLang.Pick("日", "Day") };
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
                 string choice = values[i], label = labels[i];
@@ -187,7 +187,7 @@ namespace Dayfold
                 int meetings = readingCalendar ? 0 : MonthMeetings();
                 string summary = UiLang.En ? UiLang.Count(deadlines, "deadline", "deadlines") + " · " +
                     (readingCalendar ? "…" : UiLang.Count(meetings, "event", "events")) + " this month" :
-                    "本月 " + deadlines + " 项截止 · " + (readingCalendar ? "…" : meetings.ToString()) + " 项日程";
+                    string.Format(UiLang.Zh("本月 {0} 项截止 · {1} 项日程"), deadlines, readingCalendar ? "…" : meetings.ToString());
                 var count = Text(summary, 12, Soft);
                 if (narrow) headline.ToolTip = count.Text;
                 else { count.Margin = new Thickness(12, 5, 0, 5); tools.Children.Add(count); }
@@ -206,7 +206,7 @@ namespace Dayfold
             var monthBody = new StackPanel();
             contentScroll = Scroll(monthBody); Put(layout,contentScroll,1,0);
             var calendar = (Grid)MonthGrid(false);
-            var frame = Surface(CardPaper, 1, Ink, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
+            var frame = Surface(CardPaper, 1, Theme.Outline, new Thickness(1)); frame.Padding = new Thickness(4); frame.Child = calendar;
             var table = ShadowBox(frame, 2); AutomationProperties.SetAutomationId(table,"CalendarTable");
             // Reserve the whole viewport for the month; compact day details follow it.
             table.MinHeight = 39 + (calendar.RowDefinitions.Count - 1) * 31;
@@ -234,7 +234,7 @@ namespace Dayfold
             }
             var more = Text("",10,Soft); more.Height = lineHeight; detail.Children.Add(more);
             var count = Text(items.Count.ToString(),10,Link,true); count.HorizontalAlignment = HorizontalAlignment.Right;
-            count.ToolTip = UiLang.En ? UiLang.Count(items.Count, "item", "items") : items.Count + " 项安排"; content.Children.Add(count);
+            count.ToolTip = UiLang.En ? UiLang.Count(items.Count, "item", "items") : items.Count + UiLang.Zh(" 项安排"); content.Children.Add(count);
             Action fit = delegate {
                 int available = (int)(detail.ActualHeight / lineHeight);
                 int visible = Math.Min(lines.Count,available);
@@ -265,9 +265,9 @@ namespace Dayfold
             for (int i = 0; i < 2; i++) {
                 int step = (i == 0 ? -1 : 1) * (weekly ? 7 : 1);
                 var button = Btn(Glyph(i == 0 ? "left" : "right", Ink, 14), delegate { SelectDate(OffsetDay(selected, step)); },
-                    UiLang.En ? (i == 0 ? "Previous " : "Next ") + (weekly ? "week" : "day") :
-                        (i == 0 ? "上" : "下") + (weekly ? "一周" : "一天"));
-                button.Height = 30; button.Background = B(White); button.Template = ButtonChrome.Small;
+                    weekly ? (i == 0 ? UiLang.Pick("上一周", "Previous week") : UiLang.Pick("下一周", "Next week")) :
+                        (i == 0 ? UiLang.Pick("上一天", "Previous day") : UiLang.Pick("下一天", "Next day")));
+                button.Height = 30; button.Background = B(CardPaper); button.Template = ButtonChrome.Small;
                 button.IsEnabled = OffsetDay(selected, step) != selected; button.Margin = new Thickness(1, 0, 1, 0); Put(bar, button, 0, i + 1);
             }
             var today = Btn(Text(UiLang.Pick("今天", "Today"), 12, Ink, true), delegate {

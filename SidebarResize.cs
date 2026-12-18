@@ -187,7 +187,7 @@ namespace Dayfold
                 bool active = IsMouseOver || IsMouseCaptured || IsKeyboardFocused;
                 line.Width = active ? 3 : 1;
                 line.Margin = new Thickness(active ? 1 : 2, 0, 0, 0);
-                line.Background = active ? Personalization.Current.AccentBrush : B(LeftSide ? Brand.SideEdge : ControlLine);
+                line.Background = active ? Personalization.Current.AccentBrush : B(LeftSide ? Theme.SideEdge : ControlLine);
                 ToolTipService.SetIsEnabled(this, !IsMouseCaptured);
             }
         }

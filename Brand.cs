@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -10,7 +11,7 @@ namespace Dayfold
 {
     internal static class Brand
     {
-        internal const string Accent = "#A882FF";
+        internal const string Accent = "#A882FF", Blue = "#69B5FF";
         internal const string Rose = "#FF92BB", Apricot = "#FFAD68", Mint = "#62D9B9", Sky = "#72CDFF";
         internal const string Ink = "#281735", Link = "#622598", Soft = "#583C6E", Muted = "#6D5082";
         internal const string Paper = "#FFFCF7", CardPaper = "#FFFFFF", Rail = "#F9F4FF", Rule = "#E6D9ED";
@@ -41,7 +42,8 @@ namespace Dayfold
                     if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) return true;
             return false;
         }
-        static readonly ImageSource AppIcon = LoadIcon();
+        static readonly BitmapSource AppIcon = LoadIcon();
+        static readonly Dictionary<string, BitmapSource> Marks = new Dictionary<string, BitmapSource>();
 
         static string LoadFallback()
         {
@@ -73,7 +75,7 @@ namespace Dayfold
             } finally { if (File.Exists(staged)) File.Delete(staged); }
         }
 
-        static ImageSource LoadIcon()
+        static BitmapSource LoadIcon()
         {
             var image = new BitmapImage();
             image.BeginInit();
@@ -84,9 +86,34 @@ namespace Dayfold
             return image;
         }
 
+        static BitmapSource ThemedMark(Personalization.Swatch theme)
+        {
+            if (theme.Key == "lilac") return AppIcon;
+            BitmapSource mark;
+            if (Marks.TryGetValue(theme.Key, out mark)) return mark;
+
+            // The mark's violet cover and dark outline follow the theme. Preserve the
+            // cream pages, lime bookmark and original transparency at the pixel edges.
+            var source = new FormatConvertedBitmap(AppIcon, PixelFormats.Bgra32, null, 0);
+            int stride = source.PixelWidth * 4;
+            var pixels = new byte[stride * source.PixelHeight];
+            source.CopyPixels(pixels, stride, 0);
+            Color cover = (Color)ColorConverter.ConvertFromString(theme.Accent);
+            Color outline = (Color)ColorConverter.ConvertFromString(theme.Ink);
+            for (int i = 0; i < pixels.Length; i += 4) {
+                if (pixels[i + 3] == 0 || pixels[i] <= pixels[i + 1]) continue;
+                Color color = pixels[i] > 140 ? cover : outline;
+                pixels[i] = color.B; pixels[i + 1] = color.G; pixels[i + 2] = color.R;
+            }
+            mark = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            mark.Freeze();
+            Marks.Add(theme.Key, mark);
+            return mark;
+        }
+
         internal static FrameworkElement Mark(double size)
         {
-            var image = new Image { Source = AppIcon, Width = size, Height = size, Stretch = Stretch.Uniform,
+            var image = new Image { Source = ThemedMark(Personalization.Current), Width = size, Height = size, Stretch = Stretch.Uniform,
                 SnapsToDevicePixels = true, IsHitTestVisible = false };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             return image;

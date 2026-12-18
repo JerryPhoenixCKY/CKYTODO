@@ -8,6 +8,7 @@ const vm = require("node:vm");
 const { webcrypto } = require("node:crypto");
 const source = name => fs.readFileSync(path.join(__dirname, "../web", name), "utf8");
 const modelScript = source("model.js"), bridgeScript = source("bridge.js");
+const traditionalScript = source("zh-hant.js"), localeScript = source("locale.js");
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 class Store {
@@ -30,11 +31,13 @@ class Store {
                 static now() { return store.now; }
             },
             Event: class {}, CustomEvent: class {}, dispatchEvent() {},
-            document: { addEventListener(name, listener) { listeners.set(name, listener); } }
+            document: { querySelectorAll() { return []; }, addEventListener(name, listener) { listeners.set(name, listener); } }
         };
         sandbox.window = sandbox;
         const view = vm.createContext(sandbox);
+        vm.runInContext(traditionalScript, view);
         vm.runInContext(modelScript, view);
+        vm.runInContext(localeScript, view);
         vm.runInContext('CKModel = { ...CKModel, toXML(s){return JSON.stringify(this.normalize(s))}, parseXML(s){return this.normalize(JSON.parse(s))} }', view);
         view.webkit = { messageHandlers: { cky: { postMessage: message => {
             if (message.type === "save") this.writes.push({ message, view });
@@ -186,6 +189,30 @@ async function language() {
     const notification = store.commandsFor("notify").at(-1).payload;
     assert.equal(notification.title, "学习", "task titles remain verbatim");
     assert.equal(notification.body, "Due · 2020-01-01 12:00");
+    const traditional = choose("zh-Hant");
+    store.commit(await store.takeWrite());
+    await traditional;
+    for (const view of [main, card, new Store(store.xml).connect("index")]) {
+        assert.equal(view.CKHost.state.options.language, "zh-Hant");
+        assert.equal(view.CKHost.state.tasks[0].title, "学习");
+        assert.equal(view.CKLocale.t("设置、日历、清单、周、语音输入", ""), "設定、日曆、清單、週、語音輸入");
+        assert.equal(view.CKLocale.t("移除「{0}」及其日程？", "", "设置$&"), "移除「设置$&」及其日程？");
+        const lists = view.CKHost.state.lists;
+        const spoken = view.CKLocale.spokenList;
+        for (const label of ["学习", "學習", " Study ", "Study LIST", "學習清單", "学习 清单"]) assert.equal(spoken(lists, label)?.id, "study");
+        for (const label of ["工作清单","工作清單"]) assert.equal(spoken(lists, label)?.id, "work");
+        const named = {id:"mine", title:"工作清單"};
+        assert.equal(spoken([...lists, named],"工作清單")?.id,"mine","exact names precede suffix removal");
+        assert.equal(spoken([...lists,named,{id:"copy",title:named.title}],"工作清單"),null,"ambiguous exact names never fall back");
+        assert.equal(spoken([...lists,{id:"custom",title:"Study"}],"study list"),null,"ambiguous suffix matches stay unassigned");
+        assert.equal(spoken(lists,"studylist"),null,"English suffix requires a word boundary");
+        assert.equal(spoken([...lists, {id:"renamed",title:"Study"}],"study"),null,"ambiguous aliases stay unassigned");
+        assert.equal(spoken([{id:"study",title:"研究"}],"study"),null,"renamed lists no longer use aliases");
+    }
+    assert.equal(store.commandsFor("widgetConfig").at(-1).payload.language, "zh-Hant");
+    assert.equal(events()[0].title, "無標題日程");
+    assert.throws(() => main.CKCalendar.validate(""), /日曆為空/);
+    assert.throws(() => main.CKModel.normalize({}), /清單或任務/);
     const revert = choose("zh");
     store.commit(await store.takeWrite());
     await revert;
@@ -200,6 +227,11 @@ async function language() {
     assert.match(unsupported.commandsFor("alert").at(-1).payload.message, /This version of CKYTODO cannot read/);
     await assert.rejects(setRows(locked, 3), /Restore a backup first/);
     assert.equal(unsupported.writes.length, 0, "a language fallback never changes an unreadable file");
+    unsupported.boot = view => view.CKReceive({ type: "state", revision: 0, language: "zh-Hant", xml: unsupported.xml });
+    const lockedTraditional = unsupported.connect("index");
+    assert.equal(lockedTraditional.CKHost.state.options.language, "zh-Hant");
+    assert.match(unsupported.commandsFor("alert").at(-1).payload.message, /無法讀取此備份/);
+    assert.equal(unsupported.writes.length, 0);
 }
 
 async function recovery() {

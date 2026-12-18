@@ -4,7 +4,7 @@
     const {t:tr, listName, weekday, plural} = L;
     const $ = selector => document.querySelector(selector);
     const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-    const color = value => /^#[0-9a-f]{6}$/i.test(value || "") ? value : "#a882ff";
+    const color = value => /^#[0-9a-f]{6}$/i.test(value || "") ? value : M.defaultListColor(state.options.appearance);
     const titles = () => ({today:tr("今日待办","Today"),upcoming:tr("未来七天","Next 7 Days"),important:tr("重要任务","Important"),all:tr("全部任务","All Tasks"),completed:tr("已完成","Completed"),calendar:tr("日历","Calendar")});
     const icons = {today:"☀",upcoming:"◷",important:"☆",all:"▤",completed:"☑",calendar:"▦"};
     const sortNames = () => ({due:tr("截止时间","Due date"),priority:tr("重要程度","Priority"),created:tr("创建时间","Date created")});
@@ -255,7 +255,7 @@
         const summary=`<small>${esc(eventTime(event))} · ${tr("日程","Event")}</small><b>${esc(event.title)}</b>`+
             (event.location?`<small>${esc(event.location)}</small>`:"");
         const attrs=`class="rail-card schedule-card" data-occurrence="${occurrence}"`;
-        const create=`<button type="button" class="event-task" data-event-task="${index}" aria-label="${tr("为"+esc(event.title)+"创建待办","Create a task for "+esc(event.title))}" aria-haspopup="dialog">＋ ${tr("创建待办","Create Task")}</button>`;
+        const create=`<button type="button" class="event-task" data-event-task="${index}" aria-label="${tr("为{0}创建待办","Create a task for {0}",esc(event.title))}" aria-haspopup="dialog">＋ ${tr("创建待办","Create Task")}</button>`;
         if(!event.description?.trim())return `<div ${attrs} tabindex="-1">${summary}${create}</div>`;
         return `<details ${attrs}><summary>${summary}</summary>${create}<p class="event-description">${esc(event.description)}</p></details>`;
     }
@@ -450,7 +450,7 @@
               <div class="progress-count" style="--digits:${String(total).length}"><strong>${done}</strong><span>/</span><b>${total}</b><small>${tr("项完成","done")}</small></div>
               <div class="progress-meter"><progress aria-labelledby="today-progress" value="${done}" max="${Math.max(total,1)}"></progress><b>${percent}%</b></div>
             </div>
-            <img class="progress-art" src="today-notebook.svg" width="260" height="155" alt="">
+            <img class="progress-art" src="today-notebook.svg#${state.options.appearance}" width="260" height="155" alt="">
         </section>`;
     }
     function taskQuery(query) {
@@ -867,7 +867,12 @@
             document.documentElement.classList.toggle("reduce-motion",s.options.reduceMotion);
             document.body.classList.toggle("compact",s.options.compactRows);
             if(!$("#sheet").open || languageChanged)render(languageChanged);
-            else layoutPanels();
+            else {
+                // Keep the open form intact while updating the artwork visible behind it.
+                if(old?.options.appearance!==s.options.appearance)
+                    $(".progress-art")?.setAttribute("src","today-notebook.svg#"+s.options.appearance);
+                layoutPanels();
+            }
             window.CKEditors?.syncSettings();
             if(pendingAction){const [n,p]=pendingAction;pendingAction=null;action(n,p);}
         });

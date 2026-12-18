@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.18.0.0")]
-[assembly: AssemblyFileVersion("1.18.0.0")]
+[assembly: AssemblyVersion("1.21.0.0")]
+[assembly: AssemblyFileVersion("1.21.0.0")]
 
 namespace Dayfold
 {
@@ -157,8 +157,13 @@ namespace Dayfold
         private DateTime lastDay;
         private DateTime reminderRetry;
 
-        public Planner(Store store)
+        readonly Func<IVoiceRecorder> createRecorder;
+
+        public Planner(Store store) : this(store, () => new VoiceRecorder()) { }
+
+        public Planner(Store store, Func<IVoiceRecorder> createRecorder)
         {
+            this.createRecorder = createRecorder;
             Storage = store; State = store.Load();
             UiLang.Select(State.Options.Language);
             Personalization.Apply(State.Options);
@@ -236,7 +241,7 @@ namespace Dayfold
             var due = State.PendingReminders(now).OrderBy(t => t.Due).ToList();
             if (due.Count == 0) return;
             string text = string.Join("\n", due.Take(3).Select(t => t.Title.Length > 215 ? t.Title.Substring(0, 214) + "…" : t.Title));
-            if (due.Count > 3) text += UiLang.En ? "\n+" + (due.Count - 3) + " more" : "\n另有 " + (due.Count - 3) + " 项";
+            if (due.Count > 3) text += string.Format(UiLang.Pick("\n另有 {0} 项", "\n+{0} more"), due.Count - 3);
             if (text.Length > 220) text = text.Substring(0, 219) + "…";
             reminderRetry = now.AddMinutes(5);
             if (!Notify(due.Count == 1 ? UiLang.Pick("CKYTODO · 任务提醒", "CKYTODO · Task reminder") : "CKYTODO · " + due.Count + UiLang.Pick(" 项任务提醒", " task reminders"), text)) return;
@@ -289,7 +294,7 @@ namespace Dayfold
             catch (Exception e) { Error(UiLang.Pick("更改未能保存", "Could not save changes"), e); return false; }
             State = next;
             Personalization.Apply(State.Options);
-            if (UiLang.En != (State.Options.Language == "en"))
+            if (UiLang.Code != State.Options.Language)
             {
                 UiLang.Select(State.Options.Language);
                 if (tray != null) UpdateTrayLanguage();
@@ -378,7 +383,7 @@ namespace Dayfold
             try
             {
                 bool delete, retry = false;
-                while (Editors.Task(main, State, draft, old != null, out delete, retry))
+                while (Editors.Task(main, State, draft, old != null, out delete, retry, OpenVoiceSettings, createRecorder))
                 {
                     if (Commit(s =>
                     {
@@ -450,6 +455,11 @@ namespace Dayfold
                 widget.SetVisible(incoming.WidgetVisible);
             }
             return true;
+        }
+
+        void OpenVoiceSettings(Window editor)
+        {
+            new Preferences(this, editor, true).ShowDialog();
         }
 
         public void OpenSettings()

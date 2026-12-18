@@ -31,7 +31,7 @@ namespace Dayfold
                 Hex.Width = 102;
                 Hex.ToolTip = UiLang.Pick("输入六位色号，例如 #A882FF", "Enter six hex digits, such as #A882FF");
                 Hex.GotKeyboardFocus += delegate { Hex.SelectAll(); };
-                reset = DialogTheme.Button(UiLang.Pick("还原", "Revert"), Brushes.White, Ink);
+                reset = DialogTheme.Button(UiLang.Pick("还原", "Revert"), DialogTheme.Surface, Ink);
                 reset.Margin = new Thickness(7, 0, 0, 0);
                 reset.ToolTip = UiLang.Pick("还原原色 ", "Restore original color ") + original;
                 reset.Click += delegate { Hex.Text = original; };
@@ -102,6 +102,8 @@ namespace Dayfold
                 preview.Background = Value == null ? Brushes.Transparent : DialogTheme.Paint(Value);
                 name.Foreground = Value == null ? DialogTheme.Error : Ink;
                 name.Text = Value == null ? UiLang.Pick("需六位色号", "Six hex digits required") : UiLang.Pick("自定义", "Custom");
+                var theme = Array.Find(Personalization.Choices, choice => String.Equals(Value, choice.Accent, StringComparison.OrdinalIgnoreCase));
+                if (theme != null) name.Text = theme.Name;
                 foreach (RadioButton swatch in strip.Children) {
                     bool active = String.Equals(Value, (string)swatch.Tag, StringComparison.OrdinalIgnoreCase);
                     swatch.IsChecked = active;

@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -105,7 +109,7 @@ namespace Dayfold.Tests
                 }
                 var recovered = new Store(restored);
                 recovered.RestoreFromBackup(export);
-                using (var planner = new Planner(recovered))
+                using (var planner = new Planner(recovered, () => new FakeMicrophone()))
                 {
                     CheckSelectedProfile(planner.State.Options);
                     var saved = planner.State.Tasks.Single();
@@ -122,8 +126,9 @@ namespace Dayfold.Tests
                     AddTask(planner, "选中日新建", "life", explicitDate, "生活", "紧急", explicitDate, "提前 15 分钟");
                     var explicitTask = recovered.Load().Tasks.Single(x => x.Title == "选中日新建");
                     Require(explicitTask.ListId == "life" && explicitTask.Due == explicitDate, "explicit list and calendar date override defaults");
+                    CheckVoice(planner, recovered, root);
                 }
-                Console.WriteLine("PASS  Five settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
+                Console.WriteLine("PASS  Six settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -140,6 +145,256 @@ namespace Dayfold.Tests
             }
         }
 
+        private sealed class FakeMicrophone : IVoiceRecorder
+        {
+            internal static int Starts, Stops, Disposals;
+            public void Start() { Starts++; }
+            public void Dispose() { Disposals++; }
+            public byte[] Stop()
+            {
+                Stops++;
+                var type = typeof(Planner).Assembly.GetType("Dayfold.VoiceRecorder", true);
+                return (byte[])type.GetMethod("Wave", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { new byte[16000], 16000 });
+            }
+        }
+
+        private static void CheckVoice(Planner planner, Store store, string root)
+        {
+            var config = typeof(Planner).Assembly.GetType("Dayfold.VoiceConfig", true);
+            var testFile = Path.Combine(root, "test.dpapi");
+            var file = config.GetField("FileName", BindingFlags.NonPublic | BindingFlags.Static);
+            file.SetValue(null, testFile);
+            Require((string)file.GetValue(null) == testFile, "isolated voice settings");
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try {
+                string endpoint = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/v1";
+                Settings(planner, w => {
+                    Tab(w, "语音与 AI");
+                    Selected(w, "转写模型", "gpt-transcribe");
+                    Selected(w, "解析模型", "gpt-5.4-mini");
+                    var model = Find<ComboBox>(w, "解析模型");
+                    var url = Find<TextBox>(w, "任务解析 API 基础地址");
+                    var key = Find<PasswordBox>(w, "任务解析 API Key");
+                    Select(w, "解析接口格式", "OpenAI · Responses");
+                    Require(model.Items.Contains("gpt-5.4-nano") && !url.IsVisible, "shared Responses API and smaller model");
+                    Select(w, "解析模型", "gpt-6.3-astra");
+                    Require(model.Text == "gpt-6.3-astra", "choosing a preset fills editable ID");
+                    Select(w, "解析接口格式", "Claude · Anthropic");
+                    Require(url.IsVisible && url.Text == "https://api.anthropic.com/v1" &&
+                        model.Text.StartsWith("claude-"), "Claude has a dedicated account and models");
+                    key.Password = "never-forward";
+                    Select(w, "解析接口格式", "DeepSeek");
+                    Require(key.Password.Length == 0 && url.Text == "https://api.deepseek.com" &&
+                        model.Items.Contains("deepseek-v4-pro"), "switching providers clears the previous key");
+                    Select(w, "解析接口格式", "Google Gemini");
+                    url.Text = endpoint + "/models/gemini-sandbox:generateContent";
+                    Require(model.Text == "gemini-sandbox", "Gemini model extracted from full endpoint");
+                    Select(w, "解析接口格式", "OpenAI 兼容 · Chat Completions");
+                    Require(Find<CheckBox>(w, "沿用转写的地址和密钥").IsChecked == false, "credential sharing is never re-enabled implicitly");
+                    url.Text = endpoint + "/chat/completions";
+                    var editor = (TextBox)model.Template.FindName("PART_EditableTextBox", model);
+                    Require(model.IsEditable && editor.IsVisible && editor.ActualWidth > 90, "can type a model ID directly");
+                    editor.Text = "team/local-task:fast";
+                    key.Password = "synthetic-key";
+                    Require(!listener.Pending(), "no discovery before explicit click");
+                    Click(w, "获取解析模型");
+                    string listing = Reply(listener, "{\"data\":[{\"id\":\"my-proxy-v2\"},{\"id\":\"my-proxy-lite\"}]}");
+                    WaitFor(() => Find<Button>(w, "获取解析模型").IsEnabled);
+                    Require(listing.StartsWith("GET /v1/models ") && listing.Contains("Bearer synthetic-key") &&
+                        model.Items.Contains("my-proxy-lite") && model.Text == "team/local-task:fast",
+                        "manual discovery on unsaved endpoint preserves typed IDs");
+                    Select(w, "解析模型", "my-proxy-v2");
+                    Require(editor.Text == "my-proxy-v2", "discovered model selectable");
+                    Click(w, "获取解析模型");
+                    WaitFor(listener.Pending);
+                    using (var abandoned = listener.AcceptTcpClient()) {
+                        url.Text = endpoint;
+                        Require(key.Password.Length == 0 && Find<Button>(w, "获取解析模型").IsEnabled &&
+                            !model.Items.Contains("my-proxy-v2"), "editing URL cancels discovery and resets credentials and stale options");
+                    }
+                    key.Password = "synthetic-key";
+                    editor.Text = "team/local-task:fast";
+                    Click(w, "保存配置");
+                    Require(File.Exists(testFile) && Find<PasswordBox>(w, "任务解析 API Key").Password.Length == 0,
+                        "key saved to isolated settings, hidden after save");
+                    Require(Walk(w).OfType<TextBlock>().Any(t => t.Text.Contains("录音前请补全语音转写配置")),
+                        "partial save explains which step still needs setup");
+                });
+                int before = store.Load().Tasks.Count;
+                Modal("新建任务 · CKYTODO", () => planner.EditTask(), editor => {
+                    var title = Find<TextBox>(editor, "任务名称");
+                    var voice = Find<Button>(editor, "语音输入");
+                    var point = voice.TranslatePoint(new Point(0,0), title);
+                    Require(point.X > title.ActualWidth / 2 && point.X + voice.ActualWidth <= title.ActualWidth &&
+                        point.Y >= 0 && point.Y + voice.ActualHeight <= title.ActualHeight, "title microphone bounds");
+                    var burst = "计划review" + new string('a', 180) + new string('测', 40);
+                    foreach (char ch in burst) {
+                        title.Select(title.Text.Length, 0);
+                        title.SelectedText = ch.ToString();
+                    }
+                    editor.UpdateLayout();
+                    Require(title.Text == burst, "title still accepts a long mixed-language entry");
+                    title.Text = "未保存的原始标题";
+                    Find<TextBox>(editor, "备注").Text = "私人备注";
+                    int windows = application.Windows.Count;
+                    Click(editor, "语音输入");
+                    var popup = Walk(editor).OfType<Grid>().Single(g => AutomationProperties.GetAutomationId(g) == "VoiceHint");
+                    Require(application.Windows.Count == windows && popup.IsVisible && !listener.Pending() &&
+                        FakeMicrophone.Starts == 0, "incomplete setup opens only a hint without recording");
+                    Require(popup.TranslatePoint(new Point(), title).Y >= title.ActualHeight - 3, "hint anchored below name");
+                    Require(Hittable(editor, Find<Button>(editor, "前往设置 → 语音与 AI")), "settings link is clickable");
+                    Modal("CKYTODO 设置", () => Click(editor, "前往设置 → 语音与 AI"), prefs => {
+                        Require(AutomationProperties.GetItemStatus(Find<Button>(prefs, "语音与 AI")) == "当前页", "settings deep link");
+                        Require(Find<ComboBox>(prefs, "解析模型").Text == "team/local-task:fast", "custom model reopened");
+                        Require(Find<TextBox>(prefs, "任务解析 API 基础地址").Text == endpoint, "custom endpoint reopened");
+                        Tab(prefs, "数据与字体");
+                        Require(!Find<Button>(prefs, "恢复备份").IsEnabled, "no data replacement under open draft");
+                        Tab(prefs, "语音与 AI");
+                        Find<TextBox>(prefs, "语音转写 API 基础地址").Text = endpoint;
+                        Click(prefs, "保存配置");
+                    });
+                    Require(!popup.IsVisible && title.Text == "未保存的原始标题" && FakeMicrophone.Starts == 0,
+                        "return to original draft without starting the microphone");
+                    Click(editor, "语音输入");
+                    Require(popup.IsVisible && FakeMicrophone.Starts == 1 && application.Windows.Count == windows &&
+                        AutomationProperties.GetName(voice) == "停止录音并填入草稿" && !Find<Button>(editor, "创建任务").IsEnabled,
+                        "one-click recording, active icon and locked save");
+                    Require(Walk(popup).OfType<TextBlock>().Any(t => t.Text.Contains("每周一下午两点")), "guidance during capture");
+                    double width = editor.Width, height = editor.Height;
+                    var layer = (FrameworkElement)editor.Content;
+                    var zoom = layer.LayoutTransform;
+                    editor.Width = 370; editor.Height = 330;
+                    layer.LayoutTransform = new ScaleTransform(1.5, 1.5);
+                    editor.UpdateLayout(); PumpNetwork();
+                    Require(Hittable(editor, voice) && Hittable(editor, Find<Button>(editor, "取消录音")) &&
+                        popup.TranslatePoint(new Point(), title).Y >= title.ActualHeight - 3,
+                        "stop and cancel stay accessible at minimum window size and maximum zoom");
+                    editor.Width = width; editor.Height = height; layer.LayoutTransform = zoom;
+                    editor.UpdateLayout(); PumpNetwork();
+                    Click(editor, "取消录音");
+                    Require(!listener.Pending() && !popup.IsVisible && FakeMicrophone.Stops == 0 && FakeMicrophone.Disposals == 1 &&
+                        title.Text == "未保存的原始标题" && !title.IsReadOnly, "discard is local and non-mutating");
+                    Click(editor, "语音输入");
+                    Click(editor, "停止录音并填入草稿");
+                    WaitFor(listener.Pending);
+                    using (var late = listener.AcceptTcpClient()) {
+                        Click(editor, "取消处理");
+                        Require(!popup.IsVisible && !title.IsReadOnly && title.Text == "未保存的原始标题",
+                            "cancel a pending upload without affecting the form");
+                        Click(editor, "语音输入");
+                    }
+                    PumpNetwork();
+                    Require(popup.IsVisible && AutomationProperties.GetName(voice) == "停止录音并填入草稿",
+                        "a late completion cannot interfere with the next recording");
+                    Click(editor, "停止录音并填入草稿");
+                    string source = "隔周一和周三下午两点开组会，共八次，提前二十分钟提醒，重要";
+                    string speech = Reply(listener, "{\"text\":\"" + source + "\"}");
+                    Require(speech.Contains("/audio/transcriptions") && speech.Contains("RIFF") && !speech.Contains("私人备注"),
+                        "audio only goes to transcription on second click");
+                    string bad = Reply(listener, Completion("{\"title\":\"无效\",\"date\":\"2027-02-30\"}"));
+                    WaitFor(() => voice.IsEnabled);
+                    Require(editor.IsVisible && title.Text == "未保存的原始标题" && popup.IsVisible,
+                        "invalid proposal leaves draft unchanged");
+                    Require(bad.Contains("local-task") && bad.Contains(source) && !bad.Contains("私人备注") &&
+                        !bad.Contains("未保存的原始标题") && !bad.Contains("{{NOW}}"), "send only dictation and resolved prompt");
+                    Click(editor, "继续填入草稿");
+                    string retry = Reply(listener, Completion("{\"title\":\"开组会\",\"date\":\"2027-01-04\",\"time\":\"14:00\",\"list\":\"工作\"," +
+                        "\"repeat\":\"weekly\",\"interval\":2,\"weekdays\":[1,3],\"count\":8,\"priority\":1," +
+                        "\"reminderMinutes\":20,\"steps\":[\"整理数据\",\"准备讲义\"],\"tags\":[\"实验室\"],\"notes\":\"208\"}"));
+                    WaitFor(() => voice.IsEnabled);
+                    Require(retry.Contains("/chat/completions") && !popup.IsVisible && !title.IsReadOnly &&
+                        FakeMicrophone.Starts == 3 && FakeMicrophone.Disposals == 3, "retry failed stage only");
+                    Require(title.Text == "开组会" && store.Load().Tasks.Count == before, "review before committing");
+                    Selected(editor, "所属清单", "工作"); Selected(editor, "提醒", "提前 20 分钟");
+                    Selected(editor, "重要程度", "重要"); Selected(editor, "重复周期", "每周");
+                    title.Text += "（已确认）";
+                    Click(editor, "创建任务");
+                });
+                var task = store.Load().Tasks.Single(t => t.Title == "开组会（已确认）");
+                Require(task.Timed && task.Due == new DateTime(2027, 1, 4, 14, 0, 0) && task.RepeatWeekdays == 10 &&
+                    task.RepeatInterval == 2 && task.RepeatCount == 8 && task.ReminderMinutes == 20 && task.Steps.Count == 2 &&
+                    task.Notes.Contains("私人备注") && task.Notes.Contains("208") && task.Tags == "实验室", "round trip after review");
+                Settings(planner, w => {
+                    Tab(w, "语音与 AI");
+                    Select(w, "解析接口格式", "Claude · Anthropic");
+                    Find<TextBox>(w, "任务解析 API 基础地址").Text = endpoint + "/messages";
+                    Find<ComboBox>(w, "解析模型").Text = "private/sonnet";
+                    Click(w, "保存配置");
+                });
+                Settings(planner, w => {
+                    Tab(w, "语音与 AI");
+                    Selected(w, "解析接口格式", "Claude · Anthropic");
+                    Require(Find<ComboBox>(w, "解析模型").Text == "private/sonnet" &&
+                        Find<TextBox>(w, "任务解析 API 基础地址").Text == endpoint, "protocol, full endpoint and model saved");
+                    w.Width = 355;
+                    w.UpdateLayout();
+                    var narrow = Find<ComboBox>(w, "解析模型");
+                    narrow.BringIntoView(); w.UpdateLayout(); PumpNetwork();
+                    Require(narrow.ActualWidth >= 100 && Hittable(w, Find<Button>(w, "获取解析模型")),
+                        "model controls remain usable in compact mode");
+                    w.Width = 680;
+                    Click(w, "清除配置");
+                    Find<PasswordBox>(w, "任务解析 API Key").Password = "edited";
+                    Click(w, "清除配置");
+                    Require(File.Exists(testFile), "editing disarms clear confirmation");
+                    Click(w, "确认清除");
+                    Require(!File.Exists(testFile), "clear credentials");
+                });
+                Console.WriteLine("PASS  Provider switching, editable IDs, local discovery, cancellation, voice setup, review and recurring task creation");
+            } finally { listener.Stop(); }
+        }
+
+        private static bool Hittable(Window window, Button button)
+        {
+            var center = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), window);
+            var hit = window.InputHitTest(center) as DependencyObject;
+            return hit != null && (button == hit || button.IsAncestorOf(hit));
+        }
+
+        private static string Completion(string proposal)
+        {
+            return "{\"choices\":[{\"message\":{\"content\":\"" + proposal.Replace("\"", "\\\"") + "\"}}]}";
+        }
+
+        private static void WaitFor(Func<bool> ready)
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (!ready() && timer.ElapsedMilliseconds < 6000) PumpNetwork();
+            Require(ready(), "local voice request timed out");
+        }
+
+        private static string Reply(TcpListener listener, string response)
+        {
+            WaitFor(listener.Pending);
+            string request;
+            using (var client = listener.AcceptTcpClient())
+            using (var stream = client.GetStream()) {
+                stream.ReadTimeout = 5000;
+                var header = new StringBuilder();
+                while (header.Length < 8192 && !header.ToString().EndsWith("\r\n\r\n")) header.Append((char)stream.ReadByte());
+                request = header.ToString();
+                if (!request.StartsWith("GET ")) {
+                    var length = request.Split('\n').Single(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+                    request += Encoding.UTF8.GetString(new BinaryReader(stream).ReadBytes(Int32.Parse(length.Split(':')[1])));
+                }
+                var payload = Encoding.UTF8.GetBytes(response);
+                var prefix = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " + payload.Length + "\r\n\r\n");
+                stream.Write(prefix, 0, prefix.Length); stream.Write(payload, 0, payload.Length);
+            }
+            return request;
+        }
+
+        private static void PumpNetwork()
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+            timer.Tick += delegate { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
         private static void CheckLanguage(Store store)
         {
             using (var planner = new Planner(store))
@@ -149,6 +404,17 @@ namespace Dayfold.Tests
                 {
                     ChangeFontScale(w, 150);
                     w.Width = 510;
+                    Click(w, "繁體中文");
+                    Require(w.Title == "CKYTODO 設定" && store.Load().Options.Language == "zh-Hant", "switch between Chinese scripts live");
+                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "繁體中文")) == "已選擇", "Traditional Chinese selection");
+                    Selected(w, "字體大小", "150%");
+                    var languageButtons = new[] { "简体中文", "繁體中文", "English" }.Select(name => Find<Button>(w, name)).ToArray();
+                    var view = Walk(w).OfType<ScrollViewer>().Single(x => x.Content is StackPanel);
+                    foreach (var choice in languageButtons) {
+                        Rect bounds = choice.TransformToAncestor(view).TransformBounds(new Rect(choice.RenderSize));
+                        Require(bounds.Left >= -1 && bounds.Right <= view.ActualWidth + 1 && choice.ActualWidth >= 80,
+                            "all language buttons fit at 150% on a narrow form");
+                    }
                     Click(w, "English");
                     Require(w.Title == "CKYTODO Settings" && store.Load().Options.Language == "en", "switch the open settings window");
                     Selected(w, "Text size", "150%");
@@ -162,9 +428,42 @@ namespace Dayfold.Tests
                     Select(w, "Settings page", "Data & font");
                     Find<Button>(w, "Export backup");
                     Select(w, "Settings page", "Personalize");
-                    Click(w, "Mint");
-                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "Mint")) == "Selected" &&
-                        Find<Button>(w, "Done").Background.ToString() == "#FF62D9B9", "accent applies to the open dialog at 150%");
+                    var choices = Walk(w).OfType<Button>().Select(b => AutomationProperties.GetAutomationId(b))
+                        .Where(id => id.StartsWith("Appearance-")).OrderBy(id => id).ToArray();
+                    Require(choices.SequenceEqual(new[] { "Appearance-blue", "Appearance-dusk", "Appearance-lilac", "Appearance-orange" }),
+                        "only the four supported themes are offered");
+                    var canvases = new HashSet<string>();
+                    var footers = new HashSet<string>();
+                    var inks = new HashSet<string>();
+                    var arrows = new HashSet<string>();
+                    var thumbColors = new HashSet<string>();
+                    foreach (string label in new[] { "Lilac", "Blue", "Hermès Orange", "Dusk" }) {
+                        Click(w, label);
+                        var active = Find<Button>(w, label);
+                        var done = Find<Button>(w, "Done");
+                        var footer = (Border)((DockPanel)done.Parent).Parent;
+                        var picker = Find<ComboBox>(w, "Widget text size");
+                        var arrow = (Border)picker.Template.FindName("ArrowTile", picker);
+                        Require(arrows.Add(arrow.Background.ToString()), label + " updates the dropdown template");
+                        var scrollbar = Walk(w).OfType<ScrollBar>().First(b => b.IsVisible && b.Orientation == Orientation.Vertical);
+                        var thumb = Walk(scrollbar).OfType<Thumb>().First();
+                        Require(thumbColors.Add(Walk(thumb).OfType<Border>().First().Background.ToString()),
+                            label + " updates the visible scrollbar without reopening preferences");
+                        Require(AutomationProperties.GetItemStatus(active) == "Selected" &&
+                            done.Background.ToString() == active.Background.ToString() &&
+                            canvases.Add(((DockPanel)w.Content).Background.ToString()) &&
+                            footers.Add(footer.Background.ToString()) && inks.Add(done.Foreground.ToString()),
+                            label + " recolors the open settings dialog, footer and confirmation action at 150%");
+                        Require(Walk(Find<Button>(w, "Lilac")).OfType<Grid>().Any(g => g.Background != null &&
+                            g.Background.ToString() == "#FFD4ADFF"), "theme previews keep their original palette");
+                        if (label == "Hermès Orange")
+                            Require(done.Background.ToString() == "#FFFF6900" && done.Foreground.ToString() == "#FF32190D",
+                                "orange accent and ink apply to the open dialog");
+                    }
+                    Require(Find<Button>(w, "Done").Background.ToString() == "#FF35569B" &&
+                        Find<Button>(w, "Done").Foreground.ToString() == "#FFF1F3FF" &&
+                        ((DockPanel)w.Content).Background.ToString() == "#FF0D1C3D",
+                        "dusk uses light text, a blue action and a dark canvas");
                     Select(w, "Widget text size", "85%");
                     Select(w, "Upcoming deadlines", "10 items");
                     Toggle(w, "Show calendar and deadlines panel", false);
@@ -187,8 +486,15 @@ namespace Dayfold.Tests
                     Click(w, "简体中文");
                     Require(w.Title == "CKYTODO 设置" && reopened.Storage.Load().Options.Language == "zh", "return to Chinese after restart");
                     Selected(w, "日历视图", "周");
+                    Click(w, "繁體中文");
+                    Selected(w, "日曆視圖", "週");
+                    Click(w, "简体中文");
                     Tab(w, "个性化");
-                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "薄荷绿")) == "已选择", "localized accent survives restart");
+                    Require(AutomationProperties.GetItemStatus(Find<Button>(w, "暮云蓝")) == "已选择", "localized dusk theme survives restart");
+                    Require(AutomationProperties.GetAutomationId(Find<Button>(w, "爱马仕橙")) == "Appearance-orange",
+                        "localized orange theme is available");
+                    Require(AutomationProperties.GetAutomationId(Find<Button>(w, "海洋蓝")) == "Appearance-blue",
+                        "localized blue theme is available");
                     Selected(w, "小组件字体大小", "85%");
                     Selected(w, "即将截止最多显示", "10 项");
                     Require(!Find<ComboBox>(w, "即将截止最多显示").IsEnabled && !reopened.State.Options.WidgetCalendar &&
@@ -341,11 +647,12 @@ namespace Dayfold.Tests
                 {
                     failure = error;
                     // Close only the test application's modal to allow a useful failure diagnostic.
-                    foreach (var modal in application.Windows.Cast<Window>().Where(x => x != owner && x.IsVisible).ToArray()) {
-                        modal.Close();
-                        if (!modal.IsVisible) continue;
-                        modal.UpdateLayout();
-                        var discard = Walk(modal).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "DiscardConfirm");
+                    var current = w ?? application.Windows.Cast<Window>().LastOrDefault(x => x != owner && x.IsVisible);
+                    if (current != null && current.IsVisible) {
+                        current.Close();
+                        if (!current.IsVisible) return;
+                        current.UpdateLayout();
+                        var discard = Walk(current).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "DiscardConfirm");
                         if (discard != null) discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
                 }

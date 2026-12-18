@@ -4,7 +4,7 @@
     "use strict";
     const day = 86400000, weekDays = ["SU","MO","TU","WE","TH","FR","SA"];
     const cache = new Map(), zones = new Map();
-    const message = (zh, en) => host.CKHost?.language === "en" ? en : zh;
+    const message = (zh, en) => host.CKLocale?.t(zh, en) ?? zh;
     const fail = (zh, en) => { throw new Error(message(zh, en)); };
     const civil = (y,m,d,h=0,i=0,s=0) => Date.UTC(y,m-1,d,h,i,s);
     const midnight = wall => Math.floor(wall/day)*day;

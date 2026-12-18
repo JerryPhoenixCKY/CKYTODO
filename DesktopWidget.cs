@@ -23,11 +23,11 @@ namespace Dayfold
     {
         const int CardWidth = 326;
         const int FrameCorner = 1;
-        static readonly Brush Ink = Paint(Brand.Ink), Quiet = Paint(Brand.Muted), Paper = Paint(Brand.Paper),
-            Link = Paint(Brand.Link), Lavender = Paint(Brand.Lavender), SelectedFill = Paint(Brand.Sidebar),
-            White = Brushes.White, Rule = Paint(Brand.Rule), FieldLine = Paint(Brand.SideIcon),
+        static readonly Brush Ink = DialogTheme.Ink, Quiet = DialogTheme.Muted, Paper = DialogTheme.Canvas,
+            Link = DialogTheme.Link, Lavender = DialogTheme.Tint, SelectedFill = DialogTheme.Selected,
+            Rule = DialogTheme.Line, FieldLine = DialogTheme.SideIcon,
             DeadlineFill = Paint(Brand.TaskGreen), DeadlineInk = Paint(Brand.TaskGreenInk),
-            Overdue = Paint("#92234E"), UrgentFill = Paint("#FAE6ED");
+            Overdue = DialogTheme.Error, UrgentFill = DialogTheme.DangerFill;
         readonly Planner app;
         readonly DispatcherTimer timer;
         Brush accent, hero;
@@ -237,7 +237,7 @@ namespace Dayfold
                         return;
                     }
                     source.SizeToContent = SizeToContent.Manual;
-                    source.CompositionTarget.BackgroundColor = ((SolidColorBrush)Link).Color;
+                    source.CompositionTarget.BackgroundColor = DialogTheme.Canvas.Color;
                     timer.Interval = TimeSpan.FromSeconds(ownedPopup ? 0.8 : 3);
                     RefreshView();
                 }
@@ -331,7 +331,7 @@ namespace Dayfold
             public readonly DayOfWeek FirstWeekday;
             public readonly bool ShowCalendar, ShowCategories, ShowPriority, Compact;
             public readonly int FontScale;
-            public readonly string Appearance;
+            public readonly string Appearance, Language;
             public int Count { get; private set; }
             public readonly List<Entry> Preview;
             public readonly HashSet<int> DueDays = new HashSet<int>();
@@ -349,6 +349,7 @@ namespace Dayfold
                 Compact = options.WidgetCompact;
                 FontScale = options.EffectiveWidgetFontScalePercent;
                 Appearance = options.Appearance;
+                Language = options.Language;
                 IsFiltered = dayCount > 0 || importantOnly || !options.WidgetListDeadlines;
                 Preview = new List<Entry>(rowLimit + 1);
                 string range = dayCount == 1 ? UiLang.Pick("今天截止", "Due today") : dayCount == 7 ? UiLang.Pick("未来 7 天", "Next 7 days") : "";
@@ -381,7 +382,7 @@ namespace Dayfold
             {
                 return other != null && Count == other.Count && Heading == other.Heading && FirstWeekday == other.FirstWeekday &&
                     ShowCalendar == other.ShowCalendar && ShowCategories == other.ShowCategories && ShowPriority == other.ShowPriority &&
-                    Compact == other.Compact && FontScale == other.FontScale && Appearance == other.Appearance &&
+                    Compact == other.Compact && FontScale == other.FontScale && Appearance == other.Appearance && Language == other.Language &&
                     IsFiltered == other.IsFiltered && DueDays.SetEquals(other.DueDays) && Preview.SequenceEqual(other.Preview);
             }
         }
@@ -464,6 +465,7 @@ namespace Dayfold
             var palette = Personalization.Palette(entries.Appearance);
             accent = palette.AccentBrush;
             hero = palette.HeroBrush;
+            if (source != null && source.CompositionTarget != null) source.CompositionTarget.BackgroundColor = DialogTheme.Canvas.Color;
             selectedRow = null;
             if (selectedId != null && !entries.Preview.Any(IsSelected)) selectedId = null;
             renderedAt = now;
@@ -521,17 +523,14 @@ namespace Dayfold
             DockPanel.SetDock(footer, Dock.Bottom);
             stack.Children.Add(footer);
             double scrollOffset = agendaScroll == null ? 0 : agendaScroll.VerticalOffset;
-            agendaScroll = new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false };
-            agendaScroll.Resources.Add(typeof(ScrollBar), MainWindow.PageScroll);
-            // ScrollViewer's theme also reserves the system gutter, even with a slim thumb.
-            agendaScroll.Resources.Add(SystemParameters.VerticalScrollBarWidthKey, 8.0);
+            agendaScroll = DialogTheme.VerticalScroll(rows, focusable: false);
+            agendaScroll.CanContentScroll = false;
             WireRowDrag(agendaScroll);
             stack.Children.Add(agendaScroll);
             card = new Border { Width = CardWidth, Background = Paper, BorderBrush = Ink, BorderThickness = new Thickness(2),
                 CornerRadius = new CornerRadius(FrameCorner), Child = stack,
                 UseLayoutRounding = true, SnapsToDevicePixels = true };
-            card.Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
+            card.Language = System.Windows.Markup.XmlLanguage.GetLanguage(UiLang.Culture.Name);
             TextOptions.SetTextFormattingMode(card, TextFormattingMode.Display);
             card.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, Brand.Font);
             source.RootVisual = card;
@@ -542,6 +541,12 @@ namespace Dayfold
         UIElement BuildHeader(DateTime now, Agenda entries)
         {
             var inner = new Grid { Background = hero };
+            if (Personalization.Current.Dark) {
+                var sky = new Border { Background = DuskSky.Compact, IsHitTestVisible = false };
+                Grid.SetRowSpan(sky, 2);
+                Grid.SetColumnSpan(sky, 2);
+                inner.Children.Add(sky);
+            }
             inner.ColumnDefinitions.Add(new ColumnDefinition());
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -564,11 +569,11 @@ namespace Dayfold
             inner.Children.Add(add);
             var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             brand.Children.Add(Brand.Mark(16));
-            var wordmarkText = Label("CKYTODO", 13, White, FontWeights.Bold);
+            var wordmarkText = Label("CKYTODO", 13, Brushes.White, FontWeights.Bold);
             wordmarkText.Margin = new Thickness(5, 0, 1, 0);
             brand.Children.Add(wordmarkText);
             string todayTip = UiLang.Pick("打开今天的日历 · ", "Open today in Calendar · ") + now.ToString(UiLang.Pick("yyyy年M月d日 dddd", "dddd, MMM d, yyyy"), UiLang.Culture);
-            var plate = new Border { Child = brand, Background = Ink, Padding = new Thickness(4, 2, 4, 2) };
+            var plate = new Border { Child = brand, Background = DialogTheme.Shadow, Padding = new Thickness(4, 2, 4, 2) };
             wordmark = new Viewbox { Child = plate, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
             inner.Children.Add(wordmark);
@@ -703,12 +708,12 @@ namespace Dayfold
 
         static ControlTemplate MakeCalendarLinkTemplate()
         {
-            var template = ButtonChrome.Flat("#211A29");
+            var template = ButtonChrome.Flat(ButtonChrome.Ink);
             var cellHover = new MultiTrigger();
             cellHover.Conditions.Add(new Condition(UIElement.IsMouseOverProperty, true));
             cellHover.Conditions.Add(new Condition(ContentControl.ContentProperty, null));
             cellHover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Face"));
-            cellHover.Setters.Add(new Setter(Border.BorderBrushProperty, Link, "Face"));
+            cellHover.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension(ButtonChrome.LinkKey), "Face"));
             template.Triggers.Add(cellHover);
             return template;
         }
@@ -825,7 +830,7 @@ namespace Dayfold
             }, Ink);
             toggle.Template = ButtonChrome.WidgetCheck;
             face.Toggle = toggle;
-            toggle.Background = entry.IsList ? hero : White;
+            toggle.Background = entry.IsList ? hero : DialogTheme.Surface;
             if (entry.IsList) toggle.Content = Draw("M 3,5 H 10 M 3,8 H 10", Ink, null, 1.3);
             AutomationProperties.SetName(toggle, (entry.IsList ? UiLang.Pick("编辑清单 ", "Edit list ") : UiLang.Pick("完成任务 ", "Complete task ")) + entry.Title);
             toggle.Width = 25;
@@ -948,7 +953,7 @@ namespace Dayfold
         static Grid PaperTicket(UIElement content, Thickness padding, Brush face)
         {
             var ticket = new Grid { VerticalAlignment = VerticalAlignment.Center };
-            ticket.Children.Add(new Border { Background = Ink, Margin = new Thickness(2, 2, 0, 0) });
+            ticket.Children.Add(new Border { Background = DialogTheme.Shadow, Margin = new Thickness(2, 2, 0, 0) });
             ticket.Children.Add(new Border { Child = content, Padding = padding, Margin = new Thickness(0, 0, 2, 2),
                 Background = face, BorderBrush = Ink, BorderThickness = new Thickness(1.5) });
             return ticket;
@@ -984,7 +989,7 @@ namespace Dayfold
             var lines = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
             lines.SetValue(System.Windows.Shapes.Path.DataProperty,
                 Geometry.Parse("M 2,14 L 14,2 M 7,15 L 15,7 M 12,16 L 16,12"));
-            lines.SetValue(System.Windows.Shapes.Shape.StrokeProperty, Quiet);
+            lines.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "CKYTODO.Field.Muted");
             lines.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.7);
             lines.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             lines.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);

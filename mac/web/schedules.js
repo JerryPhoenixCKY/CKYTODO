@@ -52,7 +52,7 @@
         const {esc} = window.CKView;
         const rows = sources().map(source => {
             const stamp = Date.parse(source.updatedUtc);
-            const date = Number.isFinite(stamp) ? new Date(stamp).toLocaleString(tr("zh-CN","en-US"), {dateStyle:"short", timeStyle:"short"}) : "";
+            const date = Number.isFinite(stamp) ? new Date(stamp).toLocaleString(host.language==="zh-Hant"?"zh-HK":tr("zh-CN","en-US"), {dateStyle:"short", timeStyle:"short"}) : "";
             const detail = [source.url ? tr("订阅","Subscription") : tr("本地文件","Local file"), date].filter(Boolean).join(" · ");
             const error = errors.get(source.id) || rangeErrors.get(source.id);
             return `<div class="source-row"><div><b>${esc(source.name)}</b><small>${esc(detail)}</small>`+
@@ -74,7 +74,7 @@
             const name = result.name?.trim() || tr("日历","Calendar");
             const local = !url && sources().find(item => !item.url && item.name.toLowerCase() === name.toLowerCase());
             if (local && local.content.replace(/\r\n?/g, "\n") !== content &&
-                !window.confirm(tr(`用选中的文件更新「${local.name}」？`,`Update “${local.name}” with the selected file?`))) return false;
+                !window.confirm(tr("用选中的文件更新「{0}」？","Update “{0}” with the selected file?",local.name))) return false;
             const original = source || local;
             await host.change(state => {
                 const all = state.scheduleSources;
@@ -148,7 +148,7 @@
             const source = sources().find(item => item.id === id);
             if (!source) return;
             if (button.dataset.refresh) userAction(() => load(source, source.url), tr("日程已刷新","Calendar refreshed"));
-            else if (window.confirm(tr(`移除「${source.name}」及其在本机显示的日程？`,`Remove “${source.name}” and its events from this Mac?`)))
+            else if (window.confirm(tr("移除「{0}」及其在本机显示的日程？","Remove “{0}” and its events from this Mac?",source.name)))
                 userAction(async () => {
                     await host.change(state => { state.scheduleSources = state.scheduleSources.filter(s => s.id !== id); });
                     errors.delete(id); attempts.delete(id); return true;
@@ -211,9 +211,9 @@
     function warning() {
         const affected = sources().filter(s => errors.has(s.id) || rangeErrors.has(s.id));
         if (!affected.length) return "";
-        if (L.en) return "Some calendars could not be read or refreshed. Check Sources for details.";
         const names = affected.slice(0,2).map(s => "「"+s.name+"」").join("、");
-        return names + (affected.length>2 ? "等 " + affected.length + " 个来源" : "") + "有日程读取或刷新失败，请在日程来源中查看。";
+        return tr("{0}" + (affected.length>2 ? "等 " + affected.length + " 个来源" : "") + "有日程读取或刷新失败，请在日程来源中查看。",
+            "Some calendars could not be read or refreshed. Check Sources for details.", names);
     }
     function languageChanged() {
         ranges.clear();

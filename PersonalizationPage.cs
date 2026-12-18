@@ -14,10 +14,10 @@ namespace Dayfold
 
         void Personalize()
         {
-            Heading(UiLang.Pick("主题色", "Accent color"));
+            Heading(UiLang.Pick("主题色", "Color theme"));
             var colors = new UniformGrid { Columns = 4, Margin = new Thickness(-3, 0, -3, 6) };
             foreach (var choice in Personalization.Choices) colors.Children.Add(ColorButton(choice));
-            colors.SizeChanged += delegate { colors.Columns = colors.ActualWidth < 406 ? 2 : 4; };
+            colors.SizeChanged += delegate { colors.Columns = colors.ActualWidth < (UiLang.En ? 540 : 406) ? 2 : 4; };
             group.Children.Add(colors);
             Toggle(UiLang.Pick("减少动态效果", "Reduce motion"), UiLang.Pick("保留悬停提示，关闭按钮的浮起和按压动画。", "Keep hover feedback without moving buttons."),
                 o => o.ReduceMotion, (o, v) => o.ReduceMotion = v);
@@ -30,7 +30,7 @@ namespace Dayfold
                 o => o.ShowTaskAside, (o, v) => o.ShowTaskAside = v);
             var rows = AppOptions.UpcomingRowChoices.ToArray();
             Choice(UiLang.Pick("即将截止最多显示", "Upcoming deadlines"), "", rows,
-                rows.Select(n => UiLang.Pick(n + " 项", n + " items")).ToArray(),
+                rows.Select(n => n + UiLang.Pick(" 项", " items")).ToArray(),
                 o => o.UpcomingRows, (o, v) => o.UpcomingRows = v, enabledBy: panel);
             Toggle(UiLang.Pick("侧栏显示任务数量", "Show sidebar counts"), "",
                 o => o.SidebarCounts, (o, v) => o.SidebarCounts = v);
@@ -70,7 +70,7 @@ namespace Dayfold
         Button ColorButton(Personalization.Swatch color)
         {
             bool active = color.Key == app.State.Options.Appearance;
-            var button = DialogTheme.Button(color.Name, active ? color.AccentBrush : Brushes.White, DialogTheme.Ink);
+            var button = DialogTheme.Button(color.Name, active ? color.AccentBrush : DialogTheme.Surface, DialogTheme.Ink);
             button.Margin = new Thickness(3);
             button.Padding = new Thickness(4);
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -78,21 +78,23 @@ namespace Dayfold
             AutomationProperties.SetName(button, color.Name);
             var tile = new StackPanel();
             var preview = new Grid { Background = color.HeroBrush, Height = 36 };
-            var note = new StackPanel { Background = Brushes.White };
-            note.Children.Add(new Border { Height = 6, Background = color.AccentBrush, BorderBrush = DialogTheme.Ink, BorderThickness = new Thickness(0, 0, 0, 1) });
+            var previewInk = DialogTheme.Paint(color.Ink);
+            var note = new StackPanel { Background = DialogTheme.Paint(color.Paper) };
+            note.Children.Add(new Border { Height = 6, Background = color.AccentBrush, BorderBrush = previewInk, BorderThickness = new Thickness(0, 0, 0, 1) });
             foreach (int width in new[] { 24, 16 })
                 note.Children.Add(new Border { Background = DialogTheme.Paint(color.Meter), Height = 2, Width = width,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(5, 3, 0, 0) });
-            preview.Children.Add(new Border { Width = 39, Height = 23, Margin = new Thickness(4, 4, 0, 0), Background = DialogTheme.Ink });
-            preview.Children.Add(new Border { Width = 39, Height = 23, BorderBrush = DialogTheme.Ink, BorderThickness = new Thickness(1), Child = note });
+            preview.Children.Add(new Border { Width = 39, Height = 23, Margin = new Thickness(4, 4, 0, 0), Background = DialogTheme.Paint(color.Shadow) });
+            preview.Children.Add(new Border { Width = 39, Height = 23, BorderBrush = previewInk, BorderThickness = new Thickness(1), Child = note });
             tile.Children.Add(preview);
-            tile.Children.Add(new TextBlock { Text = color.Name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            tile.Children.Add(new TextBlock { Text = color.Name, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             button.Content = tile;
             if (active) {
                 selectedSwatch = button;
                 AutomationProperties.SetItemStatus(button, UiLang.Pick("已选择", "Selected"));
                 preview.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M0 4 L4 8 L11 0"),
-                    Stroke = DialogTheme.Ink, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right,
+                    Stroke = previewInk, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 5, 0) });
             } else {
                 button.Click += delegate {

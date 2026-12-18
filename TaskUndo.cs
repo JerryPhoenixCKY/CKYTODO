@@ -46,7 +46,7 @@ namespace Dayfold
             var action = task.Done ? UiLang.Pick("撤销重新打开", "Undo reopening") : UiLang.Pick("撤销完成", "Undo completion");
             var tip = Text(action + "  ·  Ctrl+Z\n" + task.Title, 12, Ink);
             tip.MaxWidth = 320;
-            undoButton.ToolTip = tip;
+            undoButton.ToolTip = new ToolTip { Content = tip, Background = B(CardPaper), BorderBrush = B(Theme.Outline) };
             AutomationProperties.SetHelpText(undoButton, action + " · " + task.Title);
             undoButton.Visibility = Visibility.Visible;
             undoAge.Restart();

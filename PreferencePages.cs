@@ -12,7 +12,7 @@ namespace Dayfold
     {
         void MakeSections()
         {
-            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font"), UiLang.Pick("个性化", "Personalize") };
+            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font"), UiLang.Pick("个性化", "Personalize"), UiLang.Pick("语音与 AI", "Voice & AI") };
             sectionPicker.Style = DialogTheme.Style("Choice");
             sectionPicker.ItemContainerStyle = DialogTheme.Style("ChoiceItem");
             AutomationProperties.SetName(sectionPicker, UiLang.Pick("设置页面", "Settings page"));
@@ -33,9 +33,12 @@ namespace Dayfold
             selectedLanguage = null;
             selectedSwatch = null;
             syncWidgetOptions = null;
+            voiceForm = null;
+            saveVoice.Visibility = Visibility.Collapsed;
+            close.Background = DialogTheme.Purple;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
-                tab.Background = i == selected ? DialogTheme.Purple : Brushes.White;
+                tab.Background = i == selected ? DialogTheme.Purple : DialogTheme.Surface;
                 tab.Foreground = i == selected ? DialogTheme.Ink : DialogTheme.Link;
                 tab.FontWeight = i == selected ? FontWeights.Bold : Brand.MonoWeight;
                 AutomationProperties.SetItemStatus(tab, i == selected ? UiLang.Pick("当前页", "Current page") : "");
@@ -100,7 +103,7 @@ namespace Dayfold
             AutomationProperties.SetName(reset, UiLang.Pick("恢复自动大小", "Reset widget size"));
             group.Children.Add(reset);
             var rows = Enumerable.Range(1, 10).ToArray();
-            Choice(UiLang.Pick("最多显示事项", "Maximum items"), "", rows, rows.Select(n => UiLang.En ? UiLang.Count(n, "item", "items") : n + " 项").ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
+            Choice(UiLang.Pick("最多显示事项", "Maximum items"), "", rows, rows.Select(n => UiLang.En ? UiLang.Count(n, "item", "items") : n + UiLang.Zh(" 项")).ToArray(), o => o.WidgetRows, (o, v) => o.WidgetRows = v);
             Choice(UiLang.Pick("显示日期范围", "Date range"), UiLang.Pick("接下来 7 天包含今天。", "The next 7 days include today."), new[] { "all", "today", "week" }, new[] { UiLang.Pick("全部日期", "All dates"), UiLang.Pick("仅今天", "Today only"), UiLang.Pick("接下来 7 天", "Next 7 days") },
                 o => o.WidgetScope, (o, v) => o.WidgetScope = v);
             Toggle(UiLang.Pick("仅显示重要和紧急任务", "Only show important and urgent tasks"), UiLang.Pick("清单没有重要程度，启用后只显示任务。", "This hides list deadlines because lists have no priority."), o => o.WidgetImportantOnly, (o, v) => o.WidgetImportantOnly = v);
@@ -132,20 +135,19 @@ namespace Dayfold
                 VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold,
                 Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap };
             row.Children.Add(caption);
-            var buttons = new Grid();
-            buttons.ColumnDefinitions.Add(new ColumnDefinition());
-            buttons.ColumnDefinitions.Add(new ColumnDefinition());
+            var buttons = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
             Grid.SetColumn(buttons, 1);
             row.Children.Add(buttons);
-            foreach (string code in new[] { "zh", "en" })
+            foreach (string code in new[] { "zh", UiLang.Hant, "en" })
             {
                 bool active = displayedLanguage == code;
-                var button = DialogTheme.Button(code == "zh" ? "简体中文" : "English",
-                    active ? DialogTheme.Purple : Brushes.White, active ? DialogTheme.Ink : DialogTheme.Link);
-                button.MinWidth = 92;
+                string label = code == "en" ? "English" : code == UiLang.Hant ? "繁體中文" : "简体中文";
+                var button = DialogTheme.Button(label,
+                    active ? DialogTheme.Purple : DialogTheme.Surface, active ? DialogTheme.Ink : DialogTheme.Link);
+                button.MinWidth = 82;
                 button.Height = 34;
-                button.Margin = new Thickness(code == "zh" ? 0 : 6, 0, 0, 0);
-                Grid.SetColumn(button, code == "zh" ? 0 : 1);
+                button.Padding = new Thickness(5, 0, 5, 0);
+                button.Margin = new Thickness(3);
                 AutomationProperties.SetAutomationId(button, "Language-" + code);
                 if (active) {
                     selectedLanguage = button;
@@ -154,14 +156,15 @@ namespace Dayfold
                     button.Click += delegate {
                         // Rebuild only on a committed change, including a backup restore.
                         if (!app.UpdateOptions(o => o.Language = code)) return;
-                        Report(UiLang.Pick("已切换至简体中文", "Switched to English"));
+                        Report(UiLang.En ? "Switched to English" : UiLang.Zh("已切换至") + label);
                         if (selectedLanguage != null) selectedLanguage.Focus();
                     };
                 }
                 buttons.Children.Add(button);
             }
             row.SizeChanged += delegate {
-                bool stacked = row.ActualWidth < 345;
+                bool stacked = row.ActualWidth < 442;
+                buttons.Columns = row.ActualWidth < 268 ? 1 : 3;
                 Grid.SetColumnSpan(caption, stacked ? 2 : 1);
                 Grid.SetColumn(buttons, stacked ? 0 : 1);
                 Grid.SetColumnSpan(buttons, stacked ? 2 : 1);
@@ -195,7 +198,7 @@ namespace Dayfold
             caption.Children.Add(new TextBlock { Text = label, Foreground = DialogTheme.Ink, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
             if (!String.IsNullOrEmpty(help)) caption.Children.Add(new TextBlock { Text = help, Foreground = DialogTheme.Muted, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             var box = new ComboBox { ItemsSource = labels, Height = 34, VerticalAlignment = VerticalAlignment.Center,
-                Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem"), Background = Brushes.White, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine };
+                Style = DialogTheme.Style("Choice"), ItemContainerStyle = DialogTheme.Style("ChoiceItem"), Background = DialogTheme.Surface, Foreground = DialogTheme.Ink, BorderBrush = DialogTheme.FieldLine };
             box.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
             VirtualizingPanel.SetIsVirtualizing(box, true);
             VirtualizingPanel.SetVirtualizationMode(box, VirtualizationMode.Recycling);

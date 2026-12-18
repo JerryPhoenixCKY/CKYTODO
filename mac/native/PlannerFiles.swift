@@ -5,9 +5,53 @@ import Darwin
 // network work can finish after the user has changed languages.
 enum MacLanguage: String {
     case zh, en
+    case traditional = "zh-Hant"
 
     func callAsFunction(_ chinese: String, _ english: String) -> String {
-        self == .en ? english : chinese
+        switch self {
+        case .zh: return chinese
+        case .en: return english
+        case .traditional: return Self.traditionalLabels?.label(chinese) ?? chinese
+        }
+    }
+
+    // The same authored vocabulary is bundled for both WebKit views and the native menus.
+    private static let traditionalLabels: TraditionalLabels? = {
+        guard let url = Bundle.main.url(forResource: "zh-hant", withExtension: "js", subdirectory: "web"),
+              let source = try? String(contentsOf: url, encoding: .utf8),
+              let start = source.firstIndex(of: "{"), let end = source.lastIndex(of: "}"), start < end,
+              let table = try? JSONDecoder().decode(TraditionalLabels.Table.self, from: Data(source[start...end].utf8))
+        else { return nil }
+        return TraditionalLabels(table)
+    }()
+
+    private struct TraditionalLabels {
+        struct Table: Decodable {
+            let from: String
+            let to: String
+            let phrases: [String: String]
+        }
+        let characters: [Character: Character]
+        let phrases: [(key: String, value: String)]
+
+        init(_ table: Table) {
+            characters = Dictionary(zip(table.from, table.to), uniquingKeysWith: { first, _ in first })
+            phrases = table.phrases.filter { !$0.key.isEmpty }.sorted { $0.key.count > $1.key.count }
+        }
+
+        func label(_ text: String) -> String {
+            var result = "", rest = text[...]
+            while let c = rest.first {
+                if let match = phrases.first(where: { rest.hasPrefix($0.key) }) {
+                    result += match.value
+                    rest = rest.dropFirst(match.key.count)
+                } else {
+                    result.append(characters[c] ?? c)
+                    rest = rest.dropFirst()
+                }
+            }
+            return result
+        }
     }
 }
 

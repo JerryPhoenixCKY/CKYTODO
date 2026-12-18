@@ -12,16 +12,27 @@ namespace Dayfold
 {
     internal static partial class UiLang
     {
-        // Keep user titles intact, including lists named after a default list.
-        public static string ListName(TodoList list)
+        public static string ListName(TodoList list) { return ListName(list, Code); }
+
+        // Dictation can name a built-in list in a language other than the UI's.
+        public static bool MatchesListName(TodoList list, string spoken)
         {
-            if (!En) return list.Title;
+            return String.Equals(list.Title, spoken, StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(ListName(list, "en"), spoken, StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(ListName(list, Hant), spoken, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Both the original ID and title must match, so renamed lists stay untouched.
+        static string ListName(TodoList list, string language)
+        {
+            if (language == "zh") return list.Title;
+            bool en = language == "en";
             switch (list.Id)
             {
-                case "inbox": if (list.Title == "收集箱") return "Inbox"; break;
-                case "work": if (list.Title == "工作") return "Work"; break;
-                case "study": if (list.Title == "学习") return "Study"; break;
-                case "life": if (list.Title == "生活") return "Life"; break;
+                case "inbox": if (list.Title == "收集箱") return en ? "Inbox" : "收集箱"; break;
+                case "work": if (list.Title == "工作") return en ? "Work" : "工作"; break;
+                case "study": if (list.Title == "学习") return en ? "Study" : "學習"; break;
+                case "life": if (list.Title == "生活") return en ? "Life" : "生活"; break;
             }
             return list.Title;
         }
@@ -260,12 +271,23 @@ namespace Dayfold
         private static readonly XmlSerializer Format = new XmlSerializer(typeof(AppState));
         public string DirectoryPath { get; private set; }
         public string DataFile { get { return Path.Combine(DirectoryPath, "planner.xml"); } }
-        public string RecoveryNotice { get; private set; }
+        bool? recoveredDamagedFile;
+        public string RecoveryNotice
+        {
+            get
+            {
+                // Planner selects the language only after loading the restored file.
+                if (!recoveredDamagedFile.HasValue) return null;
+                return recoveredDamagedFile.Value
+                    ? UiLang.Pick("已从备份恢复。原文件保存在数据文件夹内。", "Restored from backup. Your original file is in the data folder.")
+                    : UiLang.Pick("已从备份恢复缺失的主数据文件。", "The missing data file was restored from backup.");
+            }
+        }
         public Store(string directory) { DirectoryPath = Path.GetFullPath(directory); }
 
         public AppState Load()
         {
-            RecoveryNotice = null;
+            recoveredDamagedFile = null;
             Directory.CreateDirectory(DirectoryPath);
             InvalidDataException damaged = null;
             try
@@ -316,7 +338,7 @@ namespace Dayfold
             // Replace a corrupt primary in one filesystem operation. The normal .bak stays untouched.
             string archive = damaged ? DataFile + ".unreadable-" + Guid.NewGuid().ToString("N") : null;
             WriteFile(DataFile, validated, archive, !damaged);
-            RecoveryNotice = damaged ? UiLang.Pick("已从备份恢复。原文件保存在数据文件夹内。", "Restored from backup. Your original file is in the data folder.") : UiLang.Pick("已从备份恢复缺失的主数据文件。", "The missing data file was restored from backup.");
+            recoveredDamagedFile = damaged;
             return validated;
         }
 

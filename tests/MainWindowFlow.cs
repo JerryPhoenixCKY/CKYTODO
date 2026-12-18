@@ -47,6 +47,13 @@ namespace Dayfold.Tests
                     };
                     window.Show(); Layout();
                     CheckTaskFonts("今日待办");
+                    Check(planner.UpdateOptions(o => o.Language = "zh-Hant"), "switch directly to Traditional Chinese");
+                    Layout();
+                    ButtonNamed("新增任務"); ButtonNamed("設定"); ButtonNamed("日曆"); ButtonNamed("學習");
+                    Check(HasText("今日進度") && HasText(LongTitle), "translate shell without rewriting titles");
+                    Click("日曆");
+                    ButtonNamed("匯入課表");
+                    Click("今日待辦");
                     Check(planner.UpdateOptions(o => o.Language = "en"), "enable English");
                     Layout();
                     ButtonNamed("New Task"); ButtonNamed("Settings"); ButtonNamed("Inbox");
@@ -86,12 +93,13 @@ namespace Dayfold.Tests
                     var search = Walk(window).OfType<TextBox>().Single(x => AutomationProperties.GetName(x) == "搜索任务、清单或标签");
                     foreach (string query in new[] { "#sample", "unfinished", "working-needle" }) search.Text = query;
                     Layout();
-                    Check(HasText(LongTitle) && HasText("“working-needle”  ·  1 项结果"), "latest queued query and notes search");
+                    Check(ResultsHaveText(LongTitle) && ResultsHaveText("“working-needle”  ·  1 项结果"), "latest queued query and notes search");
                     Check(HasText("备注 · working-needle") && HasText("子步骤 1/2"), "search context and step progress");
                     search.Text = "图表   文献"; Layout();
-                    Check(HasText(LongTitle) && HasText("子步骤 · 核对图表 📚"), "two terms may match different steps");
+                    Check(ResultsHaveText(LongTitle) && ResultsHaveText("子步骤 · 核对图表 📚"), "two terms may match different steps");
                     search.Text = "图表 #sample"; Layout();
-                    Check(!HasText(LongTitle) && HasText("没有找到匹配的条目"), "all terms must belong to the same task");
+                    Check(!ResultsHaveText(LongTitle) && ResultsHaveText("没有找到匹配的条目") &&
+                        ResultsHaveText("“图表 #sample”  ·  0 项结果"), "all terms must belong to the same task");
                     search.Text = "#sample";
                     Click("今日待办");
                     Check(search.Text == "" && HasText("今日进度"), "navigation supersedes pending search");
@@ -142,6 +150,59 @@ namespace Dayfold.Tests
             }
         }
 
+        static void CheckLiveThemes(Planner planner)
+        {
+            var backgrounds = new Dictionary<string, HashSet<string>>();
+            var marks = new HashSet<ImageSource>();
+            foreach (string theme in new[] { "lilac", "orange", "dusk", "blue" }) {
+                Check(planner.UpdateOptions(o => o.Appearance = theme), "switch to " + theme);
+                Layout();
+                var active = ButtonNamed("今日待办");
+                var add = (Button)Field("addTask");
+                Check(marks.Add(Walk((Border)Field("sideFrame")).OfType<Image>().First().Source),
+                    theme + " updates the sidebar mark");
+                var layers = new Dictionary<string, Brush> {
+                    { "workspace", ((Grid)window.Content).Background },
+                    { "left panel", ((Border)Field("sideFrame")).Background },
+                    { "unselected sidebar row", ButtonNamed("全部任务").Background },
+                    { "right panel", ((Border)Field("aside")).Background },
+                    { "search text", ((TextBox)Field("search")).Foreground },
+                    { "progress track", ((Border)Element("TodayProgressTrack")).Background },
+                    { "toolbar shadow", ((Border)add.Template.FindName("Shadow", add)).Background }
+                };
+                foreach (var layer in layers) {
+                    if (!backgrounds.ContainsKey(layer.Key)) backgrounds[layer.Key] = new HashSet<string>();
+                    Check(backgrounds[layer.Key].Add(layer.Value.ToString()), theme + " updates " + layer.Key + " in the open main window");
+                }
+                var label = Walk(active).OfType<TextBlock>().Single(t => t.Text == "今日待办");
+                Check(Contrast(active.Background, label.Foreground) >= 4.5,
+                    theme + " has readable selected navigation");
+                var task = Walk((DependencyObject)Field("contentScroll")).OfType<TextBlock>().First(t => t.Text == "待办 0");
+                var taskSurface = SurfaceBehind(task);
+                var search = (TextBox)Field("search");
+                Check(Contrast(task.Foreground, taskSurface) >= 4.5 &&
+                    Contrast(search.Foreground, SurfaceBehind(search)) >= 4.5, theme + " has readable task and search text");
+                string meter = ((Border)Element("TodayProgressFill")).Background.ToString();
+                if (theme == "orange")
+                    Check(active.Background.ToString() == "#FFFF6900" && layers["left panel"].ToString() == "#FFFFD7B5" &&
+                        layers["right panel"].ToString() == "#FFFFF1E3" && meter == "#FF913600",
+                        "orange navigation, warm panels and deep amber progress");
+                if (theme == "dusk")
+                    Check(active.Background.ToString() == "#FF35569B" && layers["workspace"].ToString() == "#FF0D1C3D" &&
+                        layers["left panel"].ToString() == "#FF112852" && layers["right panel"].ToString() == "#FF102349" &&
+                        taskSurface.ToString() == "#FF152D59" && task.Foreground.ToString() == "#FFF1F3FF" && meter == "#FFEAB7C0",
+                        "dusk covers both panels, task cards and workspace with rose progress");
+                if (theme != "lilac") {
+                    var lilacArt = new[] { "#FF7041CB", "#FF9B71D9", "#FFA77FD6", "#FFE4D7FC" };
+                    Check(!Walk(Element("TodayProgressArt")).OfType<System.Windows.Shapes.Shape>()
+                        .Any(s => s.Fill != null && lilacArt.Contains(s.Fill.ToString())), theme + " recolors the calendar illustration");
+                }
+            }
+            Check(Walk(Element("TodayProgressCard")).OfType<Border>().Any(b => b.Background != null &&
+                b.Background.ToString() == "#FFAEDAFF") && ((Border)Element("TodayProgressFill")).Background.ToString() == "#FF125795",
+                "blue progress card and deep blue meter");
+        }
+
         static void CheckPersonalization(Store store, DateTime today)
         {
             var seed = AppState.Fresh();
@@ -158,14 +219,16 @@ namespace Dayfold.Tests
                 Func<bool> badge = () => Walk(ButtonNamed("今日待办")).OfType<TextBlock>().Any(t => t.Text == "1");
                 Func<bool> chip = () => Walk(ButtonNamed("编辑 待办 0")).OfType<TextBlock>().Any(t => t.Text == "工作");
                 Check(previewCount() == 5 && badge() && chip() && HasText("#keep"), "default row details");
+                CheckLiveThemes(planner);
                 Check(planner.UpdateOptions(o => {
-                    o.Appearance = "rose"; o.UpcomingRows = 10; o.HighlightWeekends = true;
+                    o.UpcomingRows = 10; o.HighlightWeekends = true;
                     o.ShowTaskTags = o.ShowTaskList = o.SidebarCounts = false;
                 }), "customize task page");
                 Layout();
                 Check(previewCount() == 10 && !badge() && !chip() && !HasText("#keep"), "customized row details and preview size");
-                Check(ButtonNamed("今日待办").Background.ToString() == "#FFFF92BB" &&
-                    ((Button)Field("addTask")).Background.ToString() == "#FFFF92BB" &&
+                Check(ButtonNamed("今日待办").Background.ToString() == "#FF69B5FF" &&
+                    ((Button)Field("addTask")).Background.ToString() == "#FF69B5FF" &&
+                    Walk(ButtonNamed("工作")).OfType<Border>().Any(b => b.Background != null && b.Background.ToString() == "#FFA882FF") &&
                     planner.State.Lists.First(l => l.Id == "work").Color == "#A882FF", "accent preserves list colors");
                 Check(planner.UpdateOptions(o => o.ShowTodayProgress = o.ShowTaskAside = false), "focus mode");
                 Layout();
@@ -180,7 +243,7 @@ namespace Dayfold.Tests
                 Check(HasText("待办 7") && !HasText("#keep"), "hidden tags remain searchable");
                 Click("日历");
                 Check(((Grid)Field("page")).ColumnDefinitions.Count == 2 &&
-                    Walk(Element("MonthGrid")).OfType<Border>().Count(b => b.Background != null && b.Background.ToString() == "#FFFFF0F5") >= 7,
+                    Walk(Element("MonthGrid")).OfType<Border>().Count(b => b.Background != null && b.Background.ToString() == "#FFEAF5FF") >= 7,
                     "month agenda remains visible, both weekend days tinted");
                 Click("今日待办");
                 Check(planner.UpdateOptions(o => o.ResetPersonalization()), "reset task layout");
@@ -555,6 +618,23 @@ namespace Dayfold.Tests
             return .2126 * c.ScR + .7152 * c.ScG + .0722 * c.ScB;
         }
 
+        static double Contrast(Brush first, Brush second)
+        {
+            double a = Luminance(first), b = Luminance(second);
+            return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
+        }
+
+        static SolidColorBrush SurfaceBehind(DependencyObject child)
+        {
+            for (var item = child; item != null; item = VisualTreeHelper.GetParent(item)) {
+                Brush brush = item is Control ? ((Control)item).Background :
+                    item is Panel ? ((Panel)item).Background : item is Border ? ((Border)item).Background : null;
+                var solid = brush as SolidColorBrush;
+                if (solid != null && solid.Color.A == 255 && solid.Opacity == 1) return solid;
+            }
+            throw new InvalidOperationException("No opaque surface behind " + child);
+        }
+
         static void CheckTaskFonts(string selected)
         {
             Check(((Border)Field("sideFrame")).Background.ToString() == "#FFEEE0FF" &&
@@ -568,8 +648,7 @@ namespace Dayfold.Tests
                 var button = ButtonNamed(name);
                 var label = CheckTitleFits(button, name);
                 if (name == "LAB") CheckFont(label, 'L', "Space Grotesk", "custom list name");
-                double a = Luminance(label.Foreground), b = Luminance(button.Background);
-                Check((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, "sidebar text contrast for " + name);
+                Check(Contrast(label.Foreground, button.Background) >= 4.5, "sidebar text contrast for " + name);
             }
             var upcoming = Walk((DependencyObject)Field("aside")).OfType<TextBlock>().Single(t => t.Text == "TOEFL");
             CheckFont(upcoming, 'T', "Space Grotesk", "upcoming task");
@@ -760,6 +839,8 @@ namespace Dayfold.Tests
         }
 
         static bool HasText(string text) { return Walk(window).OfType<TextBlock>().Any(t => t.Text == text); }
+        // Before noon the same fixture also appears in the independent Upcoming sidebar.
+        static bool ResultsHaveText(string text) { return Walk((DependencyObject)Field("contentScroll")).OfType<TextBlock>().Any(t => t.Text == text); }
         static Button ButtonNamed(string name)
         {
             window.UpdateLayout();
