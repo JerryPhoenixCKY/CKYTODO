@@ -9,7 +9,7 @@
     const reminders=()=>[[-1,tr("不提醒","None")],[0,tr("截止时","At due time")],[5,tr("提前 5 分钟","5 minutes before")],[10,tr("提前 10 分钟","10 minutes before")],[15,tr("提前 15 分钟","15 minutes before")],[30,tr("提前 30 分钟","30 minutes before")],[60,tr("提前 1 小时","1 hour before")],[1440,tr("提前 1 天","1 day before")]];
     const priorities=()=>V.labels().map((x,i)=>[i,x]);
     let save=null,erase=null,saving=false,mode="",tab=0,settingsFocus="",steps=[],stepPage=0;
-    let initialDraft=null,discarding=false,restoreFocus=null;
+    let initialDraft=null,confirmAction=null,restoreFocus=null,trashPage=0;
     let voice=null,suspendedTask=null;
     const stepsPerPage=12;
     const options=(entries,current)=>entries.map(([value,name])=>`<option value="${esc(value)}"${String(value)===String(current)?" selected":""}>${esc(name)}</option>`).join("");
@@ -222,7 +222,7 @@
                 Object.assign(curr,patch);
             });
         };
-        erase=existing?{id,apply:()=>H.change(s=>{s.tasks=s.tasks.filter(t=>t.id!==id);})}:null;
+        erase=existing?{id,apply:()=>H.change(s=>M.moveToTrash(s,[id])>0)}:null;
     }
     function listPalette(value) {
         const colors=M.listColors.map(({hex,zh,en})=>{
@@ -289,7 +289,8 @@
         let impact;
         if(task) {
             const count=object.steps.length;
-            impact=count?tr(`任务及其 ${count} 个子步骤会一并删除。`,`This will delete this task and ${plural(count,"step")}.`):tr("这项任务将从待办列表中删除。","This will remove the task from your lists.");
+            impact=(count?tr(`任务及其 ${count} 个子步骤会一并移入回收站。`,`The task and ${plural(count,"step")} will move to Trash. `):
+                tr("任务会移入回收站。","The task will move to Trash. "))+recoveryHint();
         } else {
             const count=s.tasks.filter(t=>t.listId===object.id).length;
             const inbox=listName(s.lists.find(l=>l.id==="inbox")) || tr("收集箱","Inbox");
@@ -298,8 +299,17 @@
         restoreFocus=$("[data-delete]");
         showPrompt(false,task?object.title:listName(object),remove+tr("？","?"),impact,remove);
     }
-    function showPrompt(discard,name,heading,impact,action) {
-        discarding=discard;
+    const recoveryHint=()=>tr("30 天内可在「设置 → 回收站」中还原。","Restore it in Settings → Trash within 30 days.");
+    function confirmBatch(count,apply) {
+        if(!count || sheet.open || deleteDialog.open)return;
+        restoreFocus=document.querySelector("[data-action=trashPicked]");
+        showPrompt(false,tr(`已选 ${count} 项已完成任务`,`${plural(count,"completed task")} selected`),
+            tr("移入回收站？","Move to Trash?"),
+            tr("任务和子步骤将保留 30 天，可在「设置 → 回收站」中还原。","Restore tasks and their steps in Settings → Trash within 30 days."),
+            tr("移入回收站","Move to Trash"),apply);
+    }
+    function showPrompt(discard,name,heading,impact,action,apply) {
+        confirmAction=apply || (discard?closeSheet:()=>commit(erase?.apply));
         promptPath.setAttribute("d",discard?"M4 11h10a6 6 0 0 1 0 12H9M9 6l-5 5 5 5":trashPath);
         const title=deleteDialog.querySelector("#delete-object");
         title.textContent=name;
@@ -313,6 +323,7 @@
         deleteDialog.querySelector("[data-cancel-delete]").focus();
     }
     function dismissPrompt() {
+        confirmAction=null;
         deleteDialog.close();
         restoreFocus?.focus();
         restoreFocus=null;
@@ -321,11 +332,9 @@
     deleteDialog.addEventListener("click",e=>{
         const button=e.target.closest("button");
         if(!button || !deleteDialog.open)return;
+        const apply=confirmAction;
         dismissPrompt();
-        if(button.hasAttribute("data-confirm-delete")){
-            if(discarding)closeSheet();
-            else commit(erase?.apply);
-        }
+        if(button.hasAttribute("data-confirm-delete"))apply?.();
     });
     deleteDialog.addEventListener("keydown",e=>{
         if(e.key==="Enter" && (e.ctrlKey || e.metaKey || e.isComposing || e.keyCode===229)){
@@ -344,7 +353,7 @@
         } catch(e){ $(".form-error").textContent=e?.message||tr("保存失败，请重试。","Could not save. Please try again."); }
         finally{controls.forEach(b=>b.disabled=false);saving=false;}
     }
-    const tabs=()=>[tr("工作区","Workspace"),tr("任务与提醒","Tasks"),tr("桌面与启动","Desktop"),tr("数据与字体","Data & Font"),tr("个性化","Personalize"),tr("语音与 AI","Voice & AI")];
+    const tabs=()=>[tr("工作区","Workspace"),tr("任务与提醒","Tasks"),tr("桌面与启动","Desktop"),tr("数据与字体","Data & Font"),tr("个性化","Personalize"),tr("语音与 AI","Voice & AI"),tr("回收站","Trash")];
     const nums=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
     const fontScales=[85,100,115,130,150].map(v=>[v,v+"%"]);
     const labelOption=key=>({startView:tr("启动时打开","Start view"),taskSort:tr("默认任务排序","Default sort"),fontScalePercent:tr("字体大小","Text size"),compactRows:tr("紧凑任务行","Compact task rows"),sundayFirst:tr("每周第一天","Week starts on"),
@@ -403,6 +412,69 @@
             <button type="button" data-reset-personalization>${tr("仅重置本页设置","Reset only this page")}</button>
         </div>`;
     }
+    function remainingTime(ms) {
+        if(ms>86400000){
+            const n=Math.ceil(ms/86400000);
+            return tr(`还剩 ${n} 天`,`${plural(n,"day")} left`);
+        }
+        if(ms>3600000){
+            const n=Math.ceil(ms/3600000);
+            return tr(`还剩 ${n} 小时`,`${plural(n,"hour")} left`);
+        }
+        const n=Math.max(1,Math.ceil(ms/60000));
+        return tr(`还剩 ${n} 分钟`,`${plural(n,"minute")} left`);
+    }
+    function trashBody(state) {
+        const now=Date.now(), size=25;
+        const items=state.trash.filter(t=>M.trashExpiry(t)>now).sort((a,b)=>b.deletedAtUtcMs-a.deletedAtUtcMs);
+        const pages=Math.ceil(items.length/size);
+        trashPage=Math.max(0,Math.min(trashPage,pages-1));
+        const info=`<p class="setting-note trash-note">${tr("任务删除满 30 天后自动清除。","Each task is deleted forever after 30 days in Trash.")}</p>`;
+        if(!items.length)return info+`<div class="empty">${tr("回收站是空的","Trash is empty")}</div>`;
+        const lists=new Map(state.lists.map(l=>[l.id,listName(l)]));
+        const controls=`<div class="trash-tools"><strong>${tr(`${items.length} 项任务`,plural(items.length,"task"))}</strong>`+
+            `<button type="button" data-trash="restore">${tr("全部还原","Restore All")}</button>`+
+            `<button type="button" data-trash="purge" class="danger" aria-haspopup="dialog">${tr("清空回收站","Empty Trash")}</button></div>`;
+        const pager=pages<=1?"":`<div class="pager"><button type="button" data-trash-page="-1" aria-label="${tr("上一页","Previous page")}" ${trashPage===0?"disabled":""}>‹</button>`+
+            `<span>${trashPage+1} / ${pages}</span><button type="button" data-trash-page="1" aria-label="${tr("下一页","Next page")}" ${trashPage===pages-1?"disabled":""}>›</button></div>`;
+        const rows=items.slice(trashPage*size,(trashPage+1)*size).map(t=>{
+            const due=M.trashExpiry(t), title=esc(t.title);
+            return `<article class="trash-row" data-trash-id="${esc(t.id)}"><div class="row-content"><span class="row-title" title="${title}">${title}</span>`+
+                `<span class="meta"><span>${esc(lists.get(t.listId))}</span><time data-expiry="${due}" class="${due-now<=86400000?"danger":""}">${remainingTime(due-now)}</time></span></div>`+
+                `<div class="trash-actions"><button type="button" data-trash="restore" aria-label="${tr("还原","Restore")} ${title}">${tr("还原","Restore")}</button>`+
+                `<button type="button" data-trash="purge" class="danger" aria-haspopup="dialog" aria-label="${tr("彻底删除","Delete forever")} ${title}">${tr("彻底删除","Delete Forever")}</button></div></article>`;
+        }).join("");
+        return info+controls+`<section class="task-rows">${rows}</section>`+pager;
+    }
+    function trashAction(el) {
+        const id=el.closest("[data-trash-id]")?.dataset.trashId, now=Date.now();
+        const tasks=getState().trash.filter(t=>(id===undefined||id===t.id)&&M.trashExpiry(t)>now);
+        if(!tasks.length){drawSettings();return;}
+        // A widget can update the file while confirmation is open. Only act on this deletion.
+        const selected=new Map(tasks.map(t=>[t.id,t.deletedAtUtcMs]));
+        const apply=operation=>runSetting(()=>H.change(s=>{
+            const ids=s.trash.filter(t=>selected.get(t.id)===t.deletedAtUtcMs).map(t=>t.id);
+            return operation(s,ids)>0;
+        }));
+        if(el.dataset.trash==="restore"){apply(M.restoreFromTrash);return;}
+        restoreFocus=el;
+        showPrompt(false,id===undefined?tr(`回收站中的 ${tasks.length} 项任务`,`${plural(tasks.length,"task")} in Trash`):tasks[0].title,
+            id===undefined?tr("清空回收站？","Empty Trash?"):tr("彻底删除任务？","Delete forever?"),
+            tr("任务及其子步骤将被彻底删除，无法还原。","Tasks and their steps will be permanently deleted. This cannot be undone."),
+            tr("彻底删除","Delete Forever"),()=>apply(M.purgeTrash));
+    }
+    function refreshTrash() {
+        if(document.hidden || !sheet.open || mode!=="settings" || tab!==6)return;
+        const now=Date.now();
+        for(const el of sheet.querySelectorAll("[data-expiry]")){
+            const ms=Number(el.dataset.expiry)-now;
+            if(ms<=0){drawSettings();return;}
+            el.textContent=remainingTime(ms);
+            el.classList.toggle("danger",ms<=86400000);
+        }
+    }
+    setInterval(refreshTrash,60000);
+    document.addEventListener("visibilitychange",refreshTrash);
     function settingsBody() {
         const state=getState();
         switch(tab){
@@ -419,7 +491,8 @@
             `<p class="setting-note">${tr("在小组件中长按事项，上下拖动即可排序。","Hold an item in the widget and drag it up or down to reorder.")}</p>`+
             `<div class="native-actions"><button type="button" data-reset-widget-order ${state.options.widgetOrder.length?"":"disabled"}>${tr("恢复按截止时间排序","Reset to due date order")}</button></div>`+setting("login");
         case 4: return personalize();
-        default:return `<section id="font-panel"></section><h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events.")}</p><div class="native-actions">`+
+        case 6: return trashBody(state);
+        default:return `<section id="font-panel"></section><h3>${tr("数据备份","Backups")}</h3><p class="setting-note">${tr("完整备份包含可用于访问日历的订阅链接。离线副本移除订阅地址，仍包含任务、备注和课表。两种导出都不含回收站。","Full backups include private calendar subscription links. Offline copies omit these links but still contain tasks, notes and calendar events. Both exports exclude Trash.")}</p><div class="native-actions">`+
             nativeButton("exportBackup",tr("导出备份","Export Backup"))+nativeButton("exportOffline",tr("导出离线副本","Export Offline Copy"))+nativeButton("importBackup",tr("恢复备份","Restore Backup"))+nativeButton("openData",tr("打开数据目录","Open Data Folder"))+
             '</div>';
         }
@@ -453,7 +526,7 @@
         else if(settingsFocus)sheet.querySelector(`[data-pref="${settingsFocus}"]`)?.focus({preventScroll:true});
     }
     function settings(page=0) {
-        mode="settings";tab=page;settingsFocus=page===5?"tab":"";save=null;erase=null;
+        mode="settings";tab=page;trashPage=0;settingsFocus=page===5?"tab":"";save=null;erase=null;
         show(tr("设置","Settings"),"",`<button type="button" class="primary" data-close></button>`);drawSettings();
     }
     async function runSetting(fn) {
@@ -495,7 +568,11 @@
             if(!steps.length)$("[data-step]").focus();
         }
         else if(el.hasAttribute("data-delete"))askDelete();
-        else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);settingsFocus="tab";drawSettings();$(".sheet-body").scrollTop=0;}
+        else if(el.dataset.trash)trashAction(el);
+        else if(el.dataset.trashPage){
+            trashPage+=Number(el.dataset.trashPage);drawSettings();$(".sheet-body").scrollTop=0;
+        }
+        else if(el.hasAttribute("data-tab")){tab=Number(el.dataset.tab);trashPage=0;settingsFocus="tab";drawSettings();$(".sheet-body").scrollTop=0;}
         else if(el.dataset.appearance){
             const appearance=el.dataset.appearance;
             if(appearance===val("appearance"))return;
@@ -540,5 +617,5 @@
     window.addEventListener("pagehide",hide);
     window.addEventListener("cky-environment",drawSettings);
     function syncSettings(){if(sheet.open&&mode==="settings")drawSettings();}
-    window.CKEditors={task,taskFromEvent,list,settings,syncSettings};
+    window.CKEditors={task,taskFromEvent,list,settings,syncSettings,confirmBatch};
 })();

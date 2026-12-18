@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.22.0.0")]
-[assembly: AssemblyFileVersion("1.22.0.0")]
+[assembly: AssemblyVersion("1.23.0.0")]
+[assembly: AssemblyFileVersion("1.23.0.0")]
 
 namespace Dayfold
 {
@@ -158,6 +158,7 @@ namespace Dayfold
         internal bool IsEditingItem { get; private set; }
         private DateTime lastDay;
         private DateTime reminderRetry;
+        private DateTime? nextTrashExpiry;
 
         readonly Func<IVoiceRecorder> createRecorder;
 
@@ -170,6 +171,8 @@ namespace Dayfold
             FontLibrary = new LocalFonts(Path.Combine(store.DirectoryPath, "Fonts"));
             SelectLanguage();
             Personalization.Apply(State.Options);
+            nextTrashExpiry = State.NextTrashExpiryUtc();
+            CleanTrash(DateTime.UtcNow);
         }
 
         void SelectLanguage()
@@ -255,6 +258,7 @@ namespace Dayfold
         internal void Tick()
         {
             if (exiting) return;
+            CleanTrash(DateTime.UtcNow);
             var now = DateTime.Now;
             if (lastDay != now.Date) { lastDay = now.Date; Publish(); }
             if (now < reminderRetry) return;
@@ -308,11 +312,46 @@ namespace Dayfold
             return Replace(next);
         }
 
-        private bool Replace(AppState next)
+        internal void CleanTrash(DateTime utcNow)
         {
-            try { Storage.Save(next); }
-            catch (Exception e) { Error(UiLang.Pick("更改未能保存", "Could not save changes"), e); return false; }
+            if (!nextTrashExpiry.HasValue || utcNow < nextTrashExpiry.Value || exiting) return;
+            var next = State.Copy();
+            if (next.PurgeExpiredTrash(utcNow) == 0) { nextTrashExpiry = next.NextTrashExpiryUtc(); return; }
+            if (!Replace(next, true, true)) nextTrashExpiry = utcNow.AddMinutes(1);
+        }
+
+        internal bool DeleteCompleted(string[] ids)
+        {
+            if (exiting) return false;
+            var next = State.Copy();
+            return next.MoveToTrash(ids, DateTime.UtcNow, true) > 0 && Replace(next);
+        }
+
+        internal int ChangeTrash(string[] ids, bool permanent)
+        {
+            if (exiting) return 0;
+            var next = State.Copy();
+            int count = permanent ? next.PurgeTrash(ids) : next.RestoreFromTrash(ids, DateTime.UtcNow);
+            if (count == 0) { CleanTrash(DateTime.UtcNow); return 0; }
+            return Replace(next, permanent) ? count : 0;
+        }
+
+        private bool Replace(AppState next, bool permanent = false, bool background = false)
+        {
+            try {
+                bool moved = next.Trash.Count > State.Trash.Count;
+                int expired = next.PurgeExpiredTrash(DateTime.UtcNow);
+                if (moved) Storage.SaveTrashMove(next);
+                else if (expired > 0 || permanent) Storage.SaveAfterPurge(next);
+                else Storage.Save(next);
+            }
+            catch (Exception e) {
+                if (background) Diagnostics.Record("trash-expiry", e);
+                else Error(UiLang.Pick("更改未能保存", "Could not save changes"), e);
+                return false;
+            }
             State = next;
+            nextTrashExpiry = next.NextTrashExpiryUtc();
             Personalization.Apply(State.Options);
             if (UiLang.Code != State.Options.Language)
             {
@@ -407,7 +446,7 @@ namespace Dayfold
                 {
                     if (Commit(s =>
                     {
-                        if (delete) { s.Tasks.RemoveAll(t => t.Id == id); return; }
+                        if (delete) { s.MoveToTrash(new[] { id }, DateTime.UtcNow, false); return; }
                         if (old == null) { s.Tasks.Add(draft); return; }
                         var current = s.Tasks.First(t => t.Id == id);
                         // The desktop widget can complete this occurrence while its editor is open.
@@ -468,6 +507,13 @@ namespace Dayfold
 
         internal bool Restore(AppState incoming)
         {
+            var existing = new System.Collections.Generic.HashSet<string>(incoming.Tasks.Concat(incoming.Trash).Select(t => t.Id));
+            var lists = new System.Collections.Generic.HashSet<string>(incoming.Lists.Select(l => l.Id));
+            foreach (var item in State.Trash.Where(t => !existing.Contains(t.Id))) {
+                var saved = item.Copy();
+                if (!lists.Contains(saved.ListId)) saved.ListId = "inbox";
+                incoming.Trash.Add(saved);
+            }
             if (!Replace(incoming)) return false;
             if (widget != null)
             {

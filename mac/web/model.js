@@ -10,6 +10,7 @@
     const maxElements = 750000;
     const nilNamespace = "http://www.w3.org/2001/XMLSchema-instance";
     const dayMs = 86400000;
+    const trashRetention = 30 * dayMs;
     const pad = (value, width = 2) => String(value).padStart(width, "0");
     const validColor = value => /^#[0-9a-f]{6}$/i.test(value);
     const palette = {
@@ -74,7 +75,7 @@
         const lists = [["inbox", "收集箱", palette.lilac.hex], ["work", "工作", palette.sky.hex],
             ["study", "学习", palette.mint.hex], ["life", "生活", palette.apricot.hex]];
         return { version: 1, lists: lists.map(([id, title, color]) => ({ id, title, color, due: null, hasDueTime: false })),
-            tasks: [], scheduleSources: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
+            tasks: [], trash: [], scheduleSources: [], widgetVisible: true, widgetX: null, widgetY: null, options: defaults() };
     }
 
     function localISO(date = new Date()) {
@@ -252,12 +253,16 @@
                 due: dateField(list.due), hasDueTime: bool(list.hasDueTime ?? false) };
         });
         if (!listIds.has("inbox")) fail("备份缺少收集箱。", "The backup is missing the Inbox.");
-        const tasks = input.tasks.map(task => {
+        function normalizeTask(task, deleted) {
             const id = required(task && task.id, "任务编号", "task ID");
-            if (!listIds.has(task.listId) || taskIds.has(id)) fail("备份中的任务编号或所属清单无效。", "The backup contains an invalid task ID or list reference.");
+            const listId = deleted && !listIds.has(task.listId) ? "inbox" : task.listId;
+            if (!listIds.has(listId) || taskIds.has(id)) fail("备份中的任务编号或所属清单无效。", "The backup contains an invalid task ID or list reference.");
             taskIds.add(id);
             if (!Array.isArray(task.steps ?? [])) fail("子步骤格式无效。", "The task has an invalid step format.");
-            return { id, listId: task.listId, title: required(task.title, "任务名称", "task title"),
+            if (!deleted && task.deletedAtUtcMs != null && !/^0+$/.test(String(task.deletedAtUtcMs).trim()))
+                fail("有效任务不能包含删除时间。", "An active task cannot have a deletion time.");
+            return { id, listId, title: required(task.title, "任务名称", "task title"),
+                ...(deleted ? { deletedAtUtcMs: deletionTime(task.deletedAtUtcMs) } : {}),
                 notes: text(task.notes), tags: text(task.tags), repeat: choice(task.repeat, ["none", "daily", "weekly", "monthly", "yearly"]),
                 ...normalizeRule(task),
                 priority: clamp(integer(task.priority ?? 0), 0, 2), done: bool(task.done ?? false),
@@ -266,7 +271,10 @@
                 reminderMinutes: integer(task.reminderMinutes ?? -1), reminderSent: bool(task.reminderSent ?? false),
                 previousOccurrence: text(task.previousOccurrence) || null, repeatDay: clamp(integer(task.repeatDay ?? 0), 0, 31),
                 steps: (task.steps || []).filter(s => s && text(s.title).trim()).map(s => ({ title: text(s.title), done: bool(s.done ?? false) })) };
-        });
+        }
+        if (!Array.isArray(input.trash ?? [])) fail("回收站格式无效。", "The trash has an invalid format.");
+        const tasks = input.tasks.map(t => normalizeTask(t, false));
+        const trash = (input.trash ?? []).map(t => normalizeTask(t, true));
         const sources = input.scheduleSources ?? [];
         if (!Array.isArray(sources) || sources.length > 32) fail("最多可保存 32 个日程来源。", "You can save up to 32 calendar sources.");
         const sourceIds = new Set();
@@ -283,7 +291,7 @@
         });
         const coords = [input.widgetX, input.widgetY];
         const haveCoords = coords.every(n => n != null && n !== "" && Number.isFinite(Number(n)) && Math.abs(Number(n)) <= 2147483647);
-        return { version: 1, lists, tasks, scheduleSources, widgetVisible: bool(input.widgetVisible ?? true),
+        return { version: 1, lists, tasks, trash, scheduleSources, widgetVisible: bool(input.widgetVisible ?? true),
             widgetX: haveCoords ? Number(coords[0]) : null, widgetY: haveCoords ? Number(coords[1]) : null,
             options: normalizeOptions(input.options, listIds, tasks, lists) };
     }
@@ -312,8 +320,55 @@
         if (index < 0) return false;
         state.lists.splice(index, 1);
         for (const t of state.tasks) if (t.listId === id) t.listId = "inbox";
+        for (const t of state.trash) if (t.listId === id) t.listId = "inbox";
         if (state.options.defaultListId === id) state.options.defaultListId = "inbox";
         return true;
+    }
+
+    function deletionTime(value) {
+        if (typeof value === "string" && /^\d+$/.test(value.trim())) value = Number(value);
+        if (!Number.isSafeInteger(value) || value < 1 || value > 253402300799999 - trashRetention)
+            fail("回收站中的删除时间无效。", "The trash contains an invalid deletion time.");
+        return value;
+    }
+
+    function trashExpiry(task) { return deletionTime(task.deletedAtUtcMs) + trashRetention; }
+
+    function moveToTrash(state, ids, completedOnly = false, now = Date.now()) {
+        const selected = new Set(ids), before = state.tasks.length, deletedAtUtcMs = deletionTime(now);
+        state.tasks = state.tasks.filter(task => {
+            if (!selected.has(task.id) || (completedOnly && !task.done)) return true;
+            state.trash.push({ ...task, deletedAtUtcMs });
+            return false;
+        });
+        return before - state.tasks.length;
+    }
+
+    function restoreFromTrash(state, ids, now = Date.now()) {
+        if (!Number.isSafeInteger(now)) return 0;
+        const selected = new Set(ids), before = state.trash.length;
+        const lists = new Set(state.lists.map(l => l.id));
+        state.trash = state.trash.filter(task => {
+            if (!selected.has(task.id) || trashExpiry(task) <= now) return true;
+            const { deletedAtUtcMs, ...restored } = task;
+            if (!lists.has(restored.listId)) restored.listId = "inbox";
+            state.tasks.push(restored);
+            return false;
+        });
+        return before - state.trash.length;
+    }
+
+    function purgeTrash(state, ids) {
+        const selected = new Set(ids), before = state.trash.length;
+        state.trash = state.trash.filter(t => !selected.has(t.id));
+        return before - state.trash.length;
+    }
+
+    function purgeExpiredTrash(state, now = Date.now()) {
+        if (!Number.isSafeInteger(now)) return 0;
+        const before = state.trash.length;
+        state.trash = state.trash.filter(t => trashExpiry(t) > now);
+        return before - state.trash.length;
     }
 
     // Number civil days from Monday 0001-01-01; never turn a task's clock into a
@@ -414,7 +469,8 @@
         const instant = localISO(now);
         task.done = !task.done;
         task.completed = task.done ? instant : null;
-        if (!task.done || !task.due || task.repeat === "none" || state.tasks.some(t => t.previousOccurrence === id)) return true;
+        if (!task.done || !task.due || task.repeat === "none" || state.tasks.some(t => t.previousOccurrence === id) ||
+            state.trash.some(t => t.previousOccurrence === id)) return true;
         const next = nextOccurrence(task, timed(task) ? instant : instant.slice(0, 10) + "T00:00:00");
         if (next) {
             if ((task.repeat === "monthly" || task.repeat === "yearly") && !task.repeatDay) task.repeatDay = +task.due.slice(8, 10);
@@ -426,7 +482,7 @@
     }
 
     function reminderTarget(task, options) {
-        if (!task.due || task.done || task.reminderSent || task.reminderMinutes < 0) return null;
+        if (task.deletedAtUtcMs || !task.due || task.done || task.reminderSent || task.reminderMinutes < 0) return null;
         const due = dateField(task.due);
         return timed(task) ? due : due.slice(0, 10) + "T" + pad(options.allDayReminderHour) + ":00:00";
     }
@@ -456,7 +512,7 @@
     const listKeys = ["id", "title", "color", "due", "hasDueTime"];
     const sourceKeys = ["id", "name", "url", "content", "updatedUtc"];
     const taskKeys = ["id", "listId", "title", "notes", "tags", "repeat", "priority", "done", "due",
-        "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay", ...Object.keys(ruleDefaults)];
+        "hasDueTime", "created", "completed", "reminderMinutes", "reminderSent", "previousOccurrence", "repeatDay", ...Object.keys(ruleDefaults), "deletedAtUtcMs"];
     const optionKeys = Object.keys(defaults());
     const rootKeys = ["widgetVisible", "widgetX", "widgetY"];
 
@@ -504,23 +560,27 @@
         check(root, 0);
         const sections = new Map();
         for (const el of root.children) {
-            if (el.namespaceURI || !["Lists", "Tasks", "Options", "ScheduleSources"].includes(el.tagName)) continue;
+            if (el.namespaceURI || !["Lists", "Tasks", "Trash", "Options", "ScheduleSources"].includes(el.tagName)) continue;
             if (sections.has(el.tagName)) fail("备份含有重复的数据分区：" + el.tagName + "。", `The backup has a duplicate ${el.tagName} section.`);
             sections.set(el.tagName, el);
         }
         if (!sections.has("Lists") || !sections.has("Tasks")) fail("备份缺少清单或任务分区。", "The backup is missing the lists or tasks section.");
         const options = sections.get("Options");
         const lists = direct(sections.get("Lists"), "TodoList").map(el => readFields(el, listKeys));
-        const tasks = direct(sections.get("Tasks"), "TodoItem").map(el => {
+        function readTask(el, deleted) {
             const task = readFields(el, taskKeys), steps = child(el, "Steps");
-            if (task.id === undefined) task.id = newId();
+            if (deleted && direct(el, "Id").length !== 1) fail("回收站中的任务编号无效。", "A task in the trash has an invalid ID.");
+            if (direct(el, "DeletedAtUtcMs").length > 1) fail("任务删除时间重复。", "The deletion time is duplicated.");
+            if (!deleted && task.id === undefined) task.id = newId();
             if (task.listId === undefined) task.listId = "inbox";
             task.steps = steps ? direct(steps, "TodoStep").map(s => readFields(s, ["title", "done"])) : [];
             return task;
-        });
+        }
+        const tasks = direct(sections.get("Tasks"), "TodoItem").map(el => readTask(el, false));
+        const trash = sections.has("Trash") ? direct(sections.get("Trash"), "TodoItem").map(el => readTask(el, true)) : [];
         const sourceNode = sections.get("ScheduleSources");
         const scheduleSources = sourceNode ? direct(sourceNode, "ScheduleSource").map(el => readFields(el, sourceKeys)) : [];
-        return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks, scheduleSources,
+        return normalize({ ...readFields(root, rootKeys), version: root.getAttribute("Version") ?? 1, lists, tasks, trash, scheduleSources,
             options: options ? readFields(options, optionKeys) : {} });
     }
 
@@ -548,18 +608,21 @@
             }).join("");
         }
         const lists = element("Lists", state.lists.map(l => element("TodoList", fields(l, listKeys))).join(""));
-        const tasks = element("Tasks", state.tasks.map(t => {
+        function taskXML(t) {
             const steps = element("Steps", t.steps.map(s => element("TodoStep", fields(s, ["title", "done"]))).join(""));
             return element("TodoItem", fields(t, taskKeys) + steps);
-        }).join(""));
+        }
+        const tasks = element("Tasks", state.tasks.map(taskXML).join(""));
+        const trash = state.trash.length ? element("Trash", state.trash.map(taskXML).join("")) : "";
         const sources = element("ScheduleSources", state.scheduleSources.map(s => element("ScheduleSource", fields(s, sourceKeys))).join(""));
-        const body = lists + tasks + sources + fields(state, rootKeys) + element("Options", fields(state.options, optionKeys));
+        const body = lists + tasks + trash + sources + fields(state, rootKeys) + element("Options", fields(state.options, optionKeys));
         const source = '<?xml version="1.0" encoding="utf-8"?>\n' + element("Dayfold", body, ' Version="1"');
         checkSize(source);
         return source;
     }
 
     const api = { newId, fresh, newTask, normalize, parseXML, toXML, toggleTask, removeList, applyWidgetOrder, moveWidgetRow,
+        moveToTrash, restoreFromTrash, purgeTrash, purgeExpiredTrash, trashExpiry,
         personalizationDefaults, listColors, themes, defaultListColor,
         pendingReminders, reminderAt, timed, localISO, previewRecurrence, reconcileRecurrence };
     globalThis.CKModel = Object.freeze(api);

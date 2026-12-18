@@ -129,7 +129,7 @@ namespace Dayfold.Tests
                     Require(explicitTask.ListId == "life" && explicitTask.Due == explicitDate, "explicit list and calendar date override defaults");
                     CheckVoice(planner, recovered, root);
                 }
-                Console.WriteLine("PASS  Six settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
+                Console.WriteLine("PASS  Seven settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -494,6 +494,8 @@ namespace Dayfold.Tests
                         Find<Button>(w, "Done").FontFamily == originalFont, "English restores the bundled fonts");
                     Require(AutomationProperties.GetItemStatus(Find<Button>(w, "English")) == "Selected", "English visibly selected");
                     Require(Find<ComboBox>(w, "Settings page").IsVisible, "narrow settings use compact navigation");
+                    Select(w, "Settings page", "Trash");
+                    Require(Find<ComboBox>(w, "Settings page").Items.Count == 7, "trash available in narrow navigation");
                     Select(w, "Settings page", "Tasks & alerts");
                     Selected(w, "Default list", "Inbox");
                     Selected(w, "Default priority", "Normal");

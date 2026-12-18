@@ -77,6 +77,13 @@ class ModelWindowsFixture
             Repeat = "monthly", RepeatInterval = 3, RepeatOrdinal = -1, RepeatWeekday = (int)DayOfWeek.Friday,
             RepeatUntil = "2029-01-31"
         });
+        var archived = new TodoItem {
+            Id = "archived", ListId = "study", Title = "旧笔记 & 归档", Notes = "先前的记录", Tags = "#archive",
+            Repeat = "weekly", RepeatInterval = 2, Priority = 2, Done = true, Due = date, Created = date,
+            Completed = date.AddHours(12), DeletedAtUtcMs = 1832970600123L, PreviousOccurrence = "older-archive"
+        };
+        archived.Steps.Add(new TodoStep { Title = "归档", Done = true });
+        state.Trash.Add(archived);
         return state;
     }
 

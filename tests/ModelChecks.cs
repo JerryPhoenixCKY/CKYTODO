@@ -47,6 +47,12 @@ namespace Dayfold.Tests
                 Console.WriteLine("PASS  Independent sidebar widths, bounds, reset, legacy and damaged backups");
                 InStore(directory, "widget-order", WidgetOrder);
                 Console.WriteLine("PASS  Widget row ordering, hidden slots, stale drops and XML recovery");
+                InStore(directory, "trash", TrashRoundTrip);
+                InStore(directory, "trash-purge", TrashExpiryAndRecovery);
+                InStore(directory, "trash-files", TrashFiles);
+                InStore(directory, "trash-archives", TrashArchives);
+                InStore(directory, "unreadable-archive", UnreadableArchive);
+                Console.WriteLine("PASS  Completed selection, trash restore, 30-day UTC expiry, recovery, exports and malformed trash");
                 return 0;
             }
             catch (Exception exception)
@@ -575,6 +581,127 @@ namespace Dayfold.Tests
             throw new InvalidOperationException("Expected " + typeof(T).Name + " for " + operation);
         }
 
+        private static void TrashRoundTrip(Store store)
+        {
+            var state = store.Load();
+            var now = new DateTime(2028, 3, 1, 23, 55, 59, 137, DateTimeKind.Utc);
+            var recurring = Recurring(state, "daily", March1.AddHours(10));
+            recurring.ListId = "study";
+            state.Toggle(recurring.Id, March1.AddHours(9));
+            var next = state.Tasks.Last();
+            var other = new TodoItem { Title = "Other", Done = true, Completed = March1.AddYears(-1) };
+            var keep = new TodoItem { Title = "Unselected", Done = true };
+            state.Tasks.Add(other);
+            state.Tasks.Add(keep);
+            var selected = new[] { recurring.Id, other.Id, other.Id, next.Id, "missing" };
+            Require(state.MoveToTrash(selected, now, true) == 2 && state.MoveToTrash(selected, now, true) == 0 &&
+                state.Tasks.SequenceEqual(new[] { next, keep }), "bulk move uses the selected IDs and rechecks completion");
+            Require(state.Trash.All(t => t.DeletedAtUtcMs == new DateTimeOffset(now).ToUnixTimeMilliseconds()) &&
+                state.NextTrashExpiryUtc() == now.AddDays(30), "deletion, not completion, starts the 30-day clock");
+            var copy = state.Copy();
+            copy.Trash.First().Steps.First().Title = "Edited";
+            copy.Trash.Clear();
+            Require(state.Trash.Count == 2 && recurring.Steps.Single().Title == "复盘", "trash deeply copied");
+            store.Save(state);
+            state = store.Load();
+            Require(state.RestoreFromTrash(new[] { recurring.Id }, now.AddDays(30).AddMilliseconds(-1)) == 1 &&
+                state.RestoreFromTrash(new[] { recurring.Id }, now) == 0, "restore once just before expiry");
+            var restored = state.Tasks.Single(t => t.Id == recurring.Id);
+            Require(restored.DeletedAtUtcMs == 0 && restored.ListId == "study" && restored.Done &&
+                restored.Completed == recurring.Completed && restored.Due == recurring.Due && restored.Repeat == "daily" &&
+                restored.Notes == recurring.Notes && restored.Tags == recurring.Tags && restored.Priority == recurring.Priority &&
+                restored.ReminderSent && restored.ReminderMinutes == 5 && restored.Steps.Single().Done,
+                "restored task retains all details, steps, reminder and completion");
+            var due = March1.AddDays(1).AddHours(10);
+            Require(state.PendingReminders(due).Single().Id == next.Id, "next occurrence can remind");
+            state.MoveToTrash(new[] { next.Id }, now, false);
+            Require(!state.PendingReminders(due).Any() && !state.Trash.Last().ReminderReady(due), "trashed items never remind");
+            state.Toggle(restored.Id, March1);
+            state.Toggle(restored.Id, March1);
+            Require(state.Tasks.Count == 2, "trashed next occurrence blocks duplicate generation");
+            state.RemoveList("study");
+            store.Save(state);
+            state = store.Load();
+            Require(state.RestoreFromTrash(state.Trash.Select(t => t.Id), now.ToLocalTime()) == 2 &&
+                state.Tasks.Single(t => t.Id == next.Id).ListId == "inbox" &&
+                state.Tasks.Count(t => t.PreviousOccurrence == restored.Id) == 1 &&
+                state.PendingReminders(due).Single().Id == next.Id && !state.NextTrashExpiryUtc().HasValue,
+                "restore all, including an item whose list has gone, without losing recurrence or reminders");
+        }
+
+        private static void TrashExpiryAndRecovery(Store store)
+        {
+            var state = store.Load();
+            var now = new DateTime(2028, 2, 29, 10, 30, 1, 411, DateTimeKind.Utc);
+            var expired = new TodoItem { Title = "Expired", Done = true };
+            var later = new TodoItem { Title = "Later" };
+            var keep = new TodoItem { Title = "Old" };
+            state.Tasks.AddRange(new[] { expired, later, keep });
+            state.MoveToTrash(new[] { later.Id }, now.AddMilliseconds(1), false);
+            store.Save(state);
+            keep.Title = "New";
+            state.MoveToTrash(new[] { expired.Id }, now, true);
+            store.Save(state);
+            state = store.Load();
+            var edge = now.AddHours(720);
+            Require(state.NextTrashExpiryUtc() == edge && state.NextTrashExpiryUtc().Value.Kind == DateTimeKind.Utc &&
+                state.PurgeExpiredTrash(edge.AddTicks(-1)) == 0 &&
+                state.RestoreFromTrash(new[] { expired.Id }, edge) == 0 &&
+                state.PurgeExpiredTrash(edge) == 1 && state.PurgeExpiredTrash(edge) == 0 &&
+                state.NextTrashExpiryUtc() == edge.AddMilliseconds(1), "UTC expiry is exact, ordered and idempotent");
+            string backup = store.DataFile + ".bak";
+            using (File.Open(backup, FileMode.Open, FileAccess.Read, FileShare.None))
+                Expect<IOException>(() => store.SaveAfterPurge(state), "locked recovery file");
+            Require(store.Load().Trash.Count == 2, "failed purge keeps previous primary intact");
+            store.SaveAfterPurge(state);
+            var older = Store.Read(backup);
+            Require(older.Tasks.Single().Title == "Old" && older.Trash.Single().Id == later.Id &&
+                store.Load().Tasks.Single().Title == "New", "clean purged active IDs and retain unrelated older generation");
+            Require(state.PurgeTrash(new[] { keep.Id, later.Id, later.Id }) == 1 && state.Tasks.Count == 1,
+                "manual purge is restricted to trash");
+            store.SaveAfterPurge(state);
+            Require(!store.Load().Trash.Any(), "manual purge persisted");
+            File.WriteAllText(store.DataFile, "<damaged");
+            var recovered = store.Load();
+            Require(!recovered.Trash.Any() && recovered.Tasks.Single().Id == keep.Id,
+                "automatic recovery cannot resurrect purged tasks");
+        }
+
+        private static void TrashFiles(Store store)
+        {
+            var state = store.Load();
+            state.Tasks.Add(new TodoItem { Id = "visible", Title = "Keep" });
+            state.Tasks.Add(new TodoItem { Id = "removed", Title = "Deleted-only secret" });
+            store.Save(state);
+            var original = File.ReadAllText(store.DataFile);
+            Require(!original.Contains("<Trash") && !original.Contains("DeletedAtUtcMs") && store.Load().Trash.Count == 0,
+                "empty trash retains legacy format");
+            state.MoveToTrash(new[] { "removed" }, new DateTime(1970, 1, 1, 0, 0, 1, DateTimeKind.Utc), false);
+            store.Save(state);
+            Require(store.Load().Trash.Single().DeletedAtUtcMs == 1000, "expired records survive load until persisted cleanup");
+            string path = Path.Combine(store.DirectoryPath, "export.ckytodo");
+            foreach (bool offline in new[] { false, true })
+            {
+                store.Export(path, state, offline);
+                Require(!File.ReadAllText(path).Contains("Deleted-only secret") && Store.Read(path).Tasks.Single().Id == "visible" &&
+                    !Store.Read(path).Trash.Any() && state.Trash.Count == 1, "user exports omit trash without changing live state");
+            }
+            var xml = File.ReadAllText(store.DataFile);
+            const string stamp = "<DeletedAtUtcMs>1000</DeletedAtUtcMs>";
+            Require(xml.Contains(stamp), "UTC epoch milliseconds XML");
+            foreach (string invalid in new[] {
+                xml.Replace(stamp, ""), xml.Replace(stamp, stamp + stamp), xml.Replace(stamp, "<DeletedAtUtcMs>0</DeletedAtUtcMs>"),
+                xml.Replace(stamp, "<DeletedAtUtcMs>-1</DeletedAtUtcMs>"), xml.Replace(stamp, "<DeletedAtUtcMs>253399708800000</DeletedAtUtcMs>"),
+                xml.Replace(stamp, "<DeletedAtUtcMs>bad</DeletedAtUtcMs>"), xml.Replace("</Trash>", "</Trash><Trash />"),
+                xml.Replace("<Id>removed</Id>", ""), xml.Replace("<Id>removed</Id>", "<Id>removed</Id><Id>other</Id>"),
+                xml.Replace("<Id>removed</Id>", "<Id>visible</Id>"), xml.Replace("<Id>visible</Id>", "<Id>visible</Id>" + stamp)
+            })
+            {
+                File.WriteAllText(path, invalid);
+                Expect<InvalidDataException>(() => Store.Read(path), "invalid trash or deletion timestamp");
+            }
+        }
+
         private static void RestoreGenerations(Store store)
         {
             var state = store.Load();
@@ -592,6 +719,37 @@ namespace Dayfold.Tests
             var archived = Directory.GetFiles(store.DirectoryPath).Where(p => p != store.DataFile && p != prior)
                 .Select(p => Store.Read(p).Tasks.Single().Title).ToArray();
             Require(archived.Length == 2 && archived.Contains("之前") && archived.Contains("现在"), "both snapshots survive later rotations");
+        }
+
+        private static void TrashArchives(Store store)
+        {
+            var state = store.Load();
+            var first = new TodoItem { Title = "First secret" };
+            var second = new TodoItem { Title = "Second secret" };
+            var keep = new TodoItem { Title = "Before" };
+            state.Tasks.AddRange(new[] { first, second, keep });
+            state.MoveToTrash(new[] { first.Id }, DateTime.UtcNow, false);
+            store.Save(state);
+            state.MoveToTrash(new[] { second.Id }, DateTime.UtcNow, false);
+            keep.Title = "Current";
+            store.Save(state);
+            store.ArchiveBeforeRestore(state);
+            var archives = Directory.GetFiles(store.DirectoryPath).Where(p => p != store.DataFile && p != store.DataFile + ".bak").ToArray();
+            Require(archives.Length == 2 && archives.All(p => !File.ReadAllText(p).Contains("secret")) &&
+                archives.Select(p => Store.Read(p).Tasks.Single().Title).OrderBy(s => s).SequenceEqual(new[] { "Before", "Current" }),
+                "pre-restore snapshots omit trash, including prior active records, and retain unrelated history");
+            Require(store.Load().Trash.Count == 2 && Store.Read(store.DataFile + ".bak").Trash.Count == 1,
+                "archive creation leaves original generations untouched");
+        }
+
+        private static void UnreadableArchive(Store store)
+        {
+            var state = store.Load();
+            store.Save(state);
+            File.WriteAllText(store.DataFile + ".bak", "<unreadable");
+            store.ArchiveBeforeRestore(state);
+            var prior = Directory.GetFiles(store.DirectoryPath, "*.bak").Single(p => p != store.DataFile + ".bak");
+            Require(File.ReadAllText(prior) == "<unreadable", "unreadable older generation remains recoverable verbatim");
         }
 
         private static void IdenticalGenerations(Store store)

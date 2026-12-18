@@ -98,6 +98,7 @@ namespace Dayfold
             UseLayoutRounding = true;
             Background = shell.Background = DialogTheme.Canvas;
             Content = shell;
+            bulkPrompt = new DeleteOverlay(this, shell);
             shell.ColumnDefinitions.Add(sideWidth);
             shell.ColumnDefinitions.Add(Star());
             sideFrame = new Border { Background = DialogTheme.Selected };
@@ -361,6 +362,7 @@ namespace Dayfold
                 case "sort": geometry = "M3 6 H20 M3 12 H15 M3 18 H9"; break;
                 case "check": geometry = "M4 12 L9.5 17.5 L20 6.5"; break;
                 case "edit": geometry = "M4 20 L8 19 L20 7 L16 3 L4 15 Z M14 5 L18 9"; break;
+                case "trash": geometry = "M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 21 H18 L19 6 M10 10 V17 M14 10 V17"; break;
                 case "list": geometry = "M4 6 H10 L12 8 H20 V19 H4 Z"; break;
                 default: geometry = "M5 5 H19 V19 H5 Z"; break;
             }
@@ -383,6 +385,10 @@ namespace Dayfold
         void NewTask() { app.EditTask(null, view == "list" ? listId : null, view == "calendar" ? (DateTime?)selected : view == "today" ? (DateTime?)DateTime.Today : null); }
         void OnKey(object sender, KeyEventArgs e)
         {
+            if (bulkPrompt.Active) return;
+            if (bulkIds != null && e.Key == Key.Escape) { StopBulk(); e.Handled = true; return; }
+            if (bulkIds != null && e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && !search.IsKeyboardFocusWithin)
+            { SelectAllCompleted(); e.Handled = true; return; }
             if (resizing != null && e.Key == Key.Escape) { EndResize(false); e.Handled = true; return; }
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Z && undoToggle != null &&
                 !(e.OriginalSource is TextBoxBase) && !(Keyboard.FocusedElement is TextBoxBase) && !search.IsKeyboardFocusWithin) {
@@ -500,6 +506,7 @@ namespace Dayfold
                 if (configuredSort != savedSort) { sort = configuredSort = savedSort; pageNumbers.Clear(); }
                 if (view == "list" && (listId == null || !listsById.ContainsKey(listId))) { view = "all"; listId = null; }
                 string query = search.Text.Trim();
+                if (view != "completed" || query.Length != 0) bulkIds = null;
                 string pageKey = view + "|" + listId + "|" + query + "|" + (view == "calendar" ? options.CalendarView + "|" + (options.CalendarView == "month" ? month.ToString("yyyyMM") : selected.ToString("yyyyMMdd")) : "");
                 double offset = pageKey == lastPageKey && contentScroll != null ? contentScroll.VerticalOffset : 0;
                 double horizontal = pageKey == lastPageKey && timelineHorizontal != null ? timelineHorizontal.HorizontalOffset : 0;
@@ -688,15 +695,24 @@ namespace Dayfold
         void BuildTasksPage(string query)
         {
             var body = new StackPanel { Margin = new Thickness(compact ? 19 : 27, 20, compact ? 19 : 26, 24) };
-            contentScroll = Scroll(body); page.Children.Add(contentScroll);
+            contentScroll = Scroll(body);
             TodoList list = null; if (listId != null) listsById.TryGetValue(listId, out list);
             string title = query.Length > 0 ? UiLang.Pick("搜索结果", "Search Results") : view == "list" && list != null ? UiLang.ListName(list) :
                 view == "today" ? UiLang.Pick("今日待办", "Today") : view == "upcoming" ? UiLang.Pick("未来七天", "Next 7 Days") : view == "important" ? UiLang.Pick("重要任务", "Important") : view == "completed" ? UiLang.Pick("已完成", "Completed") : UiLang.Pick("全部任务", "All Tasks");
             var records = GetTaskPage(query);
+            if (records.Count == 0) bulkIds = null;
+            if (bulkIds == null) {
+                selectAll = moveSelected = null;
+                selectedCount = null;
+                page.Children.Add(contentScroll);
+            }
+            else ShowBulkBar(records.Count);
             var heading = Columns(-1, -2); var headline = Text(title, 30, Ink, true);
             if (view == "list") { headline.TextWrapping = TextWrapping.Wrap; headline.TextTrimming = TextTrimming.None; }
             heading.Children.Add(headline);
             if (view == "list" && list != null && query.Length == 0) Put(heading, ActionButton("edit", UiLang.Pick("编辑清单", "Edit List"), delegate { app.EditList(list.Id); }), 0, 1);
+            if (view == "completed" && query.Length == 0 && records.Count > 0 && bulkIds == null)
+                Put(heading, ActionButton("trash", UiLang.Pick("批量删除", "Bulk delete"), BeginBulk), 0, 1);
             body.Children.Add(heading);
             string caption = query.Length > 0 ? "“" + query + "”  ·  " + (UiLang.En ? UiLang.Count(records.Count, "result", "results") : records.Count + UiLang.Zh(" 项结果")) :
                 view == "today" ? UiLang.Date(DateTime.Today) + "  ·  " + Weekday(DateTime.Today) :
@@ -873,8 +889,9 @@ namespace Dayfold
         FrameworkElement TaskRow(Entry entry, TaskQuery query)
         {
             bool dense = app.State.Options.CompactRows;
+            bool selecting = bulkIds != null && entry.Task != null && entry.Done;
             var row = Columns(28, -1, 30); row.Margin = new Thickness(9, dense ? 1 : 4, 7, dense ? 1 : 4);
-            if (entry.Task != null)
+            if (!selecting && entry.Task != null)
             {
                 var check = Btn(entry.Done ? Glyph("check", Ink, 14) : null, delegate { ToggleRow(entry.Task); },
                     entry.Done ? UiLang.Pick("重新打开 ", "Reopen ") + entry.Title : UiLang.Pick("完成 ", "Complete ") + entry.Title);
@@ -883,10 +900,10 @@ namespace Dayfold
                 check.HorizontalContentAlignment = HorizontalAlignment.Center;
                 row.Children.Add(check);
             }
-            else row.Children.Add(Glyph("list", entry.Color, 18));
+            else if (entry.Task == null) row.Children.Add(Glyph("list", entry.Color, 18));
             var details = new StackPanel { Margin = new Thickness(4, dense ? 2 : 5, 2, dense ? 2 : 5) };
-            var title = Text(entry.Title, 15, entry.Done ? Muted : Ink, true); title.TextWrapping = TextWrapping.Wrap; title.TextTrimming = TextTrimming.None;
-            if (entry.Done) title.TextDecorations = TextDecorations.Strikethrough; details.Children.Add(title);
+            var title = Text(entry.Title, 15, entry.Done && !selecting ? Muted : Ink, true); title.TextWrapping = TextWrapping.Wrap; title.TextTrimming = TextTrimming.None;
+            if (entry.Done && !selecting) title.TextDecorations = TextDecorations.Strikethrough; details.Children.Add(title);
             if (query != null) {
                 var excerpt = query.Preview(entry);
                 if (!String.IsNullOrEmpty(excerpt)) {
@@ -920,6 +937,7 @@ namespace Dayfold
                 tags.TextTrimming = TextTrimming.None; meta.Children.Add(tags);
             }
             if (meta.Children.Count > 0) details.Children.Add(meta);
+            if (selecting) return BulkRow(entry.Task, row, details);
             Put(row, Btn(details, delegate { OpenEntry(entry); }, UiLang.Pick("编辑 ", "Edit ") + entry.Title), 0, 1);
             if (entry.Task != null)
             {

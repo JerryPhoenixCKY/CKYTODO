@@ -475,8 +475,9 @@ namespace Dayfold.Tests
                 Identified<Button>(w, "DeleteConfirm").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             });
             var after = store.Load();
-            Check(!after.Tasks.Any(t => t.Id == taskId) && after.Tasks.Single(t => t.Id == otherId).Steps.Count == 1,
-                "only the confirmed task and its substeps are removed");
+            Check(!after.Tasks.Any(t => t.Id == taskId) && after.Tasks.Single(t => t.Id == otherId).Steps.Count == 1 &&
+                after.Trash.Single(t => t.Id == taskId).Steps.Count == savedTask.Steps.Count,
+                "only the confirmed task and its substeps move to Trash");
 
             string longTitle = string.Concat(Enumerable.Repeat("实验安排与课程作业", 12));
             WithDialog(delegate { planner.EditList(listId); }, w => {

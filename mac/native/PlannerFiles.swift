@@ -147,10 +147,14 @@ final class PlannerFiles {
         return (try diskXML(primary), try diskXML(backup))
     }
 
-    private func archive(_ url: URL, reason: String) throws {
+    private func archive(_ url: URL, reason: String, sanitized: String? = nil) throws {
         let target = directory.appendingPathComponent(reason + "-" + UUID().uuidString + ".xml")
         let (input, size) = try Self.openRegular(url, privateFile: true)
         defer { try? input.close() }
+        if let sanitized = sanitized {
+            try Self.writePrivate(Data(sanitized.utf8), to: target)
+            return
+        }
         try Self.replacePrivately(at: target) { output in
             var copied: Int64 = 0
             while let chunk = try input.read(upToCount: 256 * 1024), !chunk.isEmpty {
@@ -179,17 +183,24 @@ final class PlannerFiles {
         guard rename(temporary.path, target.path) == 0 else { throw fileError() }
     }
 
-    func save(_ xml: String, recovery: Bool, restore: Bool) throws {
+    func save(_ xml: String, recovery: Bool, restore: Bool,
+              archiveXML: String? = nil, cleanBackup: String? = nil) throws {
         let data = Data(xml.utf8)
         guard !data.isEmpty, data.count <= Self.maxXML else { throw MacError.message("数据超过支持的 64 MiB。", "The data exceeds the 64 MiB limit.") }
+        for snapshot in [archiveXML, cleanBackup].compactMap({ $0 }) {
+            guard !snapshot.isEmpty, snapshot.utf8.count <= Self.maxXML else { throw MacError.tooLarge }
+        }
         let fm = FileManager.default
         let havePrimary = fm.fileExists(atPath: primary.path)
         let haveBackup = fm.fileExists(atPath: backup.path)
         if restore || recovery {
-            if havePrimary { try archive(primary, reason: recovery ? "damaged" : "before-restore") }
-            if restore && haveBackup { try archive(backup, reason: "before-restore-backup") }
+            if havePrimary { try archive(primary, reason: recovery ? "damaged" : "before-restore", sanitized: archiveXML) }
+            if restore && haveBackup { try archive(backup, reason: "before-restore-backup", sanitized: cleanBackup) }
         }
-        if !recovery && !restore && havePrimary {
+        if let cleanBackup = cleanBackup {
+            // Never rotate purged tasks back into the automatic recovery file.
+            try Self.writePrivate(Data(cleanBackup.utf8), to: backup)
+        } else if !recovery && !restore && havePrimary {
             let previous = try Self.readData(primary, limit: Self.maxXML, privateFile: true)
             try Self.writePrivate(previous, to: backup)
         } else if !haveBackup {

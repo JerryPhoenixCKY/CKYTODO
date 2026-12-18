@@ -51,7 +51,7 @@ namespace Dayfold
             FontSize = 14;
             var layout = new DockPanel { Background = DialogTheme.Canvas };
             DockPanel.SetDock(header, Dock.Top); layout.Children.Add(header);
-            pages = new Action[] { Workspace, Tasks, Desktop, Data, Personalize, Voice };
+            pages = new Action[] { Workspace, Tasks, Desktop, Data, Personalize, Voice, Trash };
             if (startOnVoice) section = Array.IndexOf(pages, (Action)Voice);
             sectionPicker.SelectionChanged += delegate {
                 int page = sectionPicker.SelectedIndex;
@@ -89,17 +89,23 @@ namespace Dayfold
             status.Visibility = Visibility.Collapsed;
             footText.Children.Add(status); footer.Children.Add(footText);
             scroll.Content = body; layout.Children.Add(scroll);
-            Content = layout;
+            var layers = new Grid();
+            layers.Children.Add(layout);
+            var host = new DockPanel { Background = DialogTheme.Canvas };
+            host.Children.Add(layers);
+            Content = host;
+            trashPrompt = new DeleteOverlay(this, layers);
             RefreshOptions();
             WindowWorkArea.Track(this, delegate(Size area) { workArea = area; FitToWorkArea(); });
             app.Changed += RefreshOptions;
-            Closed += delegate { app.Changed -= RefreshOptions; };
+            Closed += delegate { app.Changed -= RefreshOptions; StopTrashClock(); };
         }
 
         void RefreshOptions()
         {
             if (displayedLanguage != app.State.Options.Language || displayedAppearance != app.State.Options.Appearance || FontFamily != Brand.Font)
                 BuildLocalizedPage();
+            else if (pages[section] == (Action)Trash) DrawTrash();
             TextScale.Apply((FrameworkElement)Content, app.State.Options.FontScalePercent);
             FitToWorkArea();
             if (syncWidgetOptions != null) syncWidgetOptions();
@@ -163,7 +169,7 @@ namespace Dayfold
         {
             FontSettings();
             Heading(UiLang.Pick("本地备份", "Local backups"));
-            Detail(UiLang.Pick("完整备份包含可用于访问日历的订阅链接。离线副本仅移除订阅地址，仍包含任务、备注和课表。", "Full backups include subscription links that can grant calendar access. Offline copies omit these links but keep tasks, notes and schedules."));
+            Detail(UiLang.Pick("完整备份包含可用于访问日历的订阅链接。离线副本移除订阅地址，仍包含任务、备注和课表。两种导出都不含回收站。", "Full backups include subscription links that can grant calendar access. Offline copies omit these links but keep tasks, notes and schedules. Both exports exclude Trash."));
             var actions = new WrapPanel();
             actions.Children.Add(Button(UiLang.Pick("导出备份", "Export backup"), delegate { Export(false); }));
             actions.Children.Add(Button(UiLang.Pick("导出离线副本", "Export offline copy"), delegate { Export(true); }));

@@ -136,6 +136,40 @@ function CKRunModelChecks(fixture) {
 
     const roundtrip = m.toXML(loaded);
     equal(m.parseXML(roundtrip), loaded, "all modeled fields round trip");
+    const deleted = 1832970600123, expiry = deleted + 30 * 86400000;
+    const trash = m.parseXML(roundtrip);
+    const archived = trash.trash[0];
+    expect(trash.trash.length === 1 && archived.id === "archived" && archived.done && archived.steps[0].done &&
+        archived.deletedAtUtcMs === deleted && m.trashExpiry(archived) === expiry, "Windows trash record and UTC retention");
+    expect(!m.purgeExpiredTrash(trash, NaN) && !m.restoreFromTrash(trash, ["archived"], NaN) &&
+        !m.reminderAt({ ...archived, done:false, reminderMinutes:5 }, trash.options), "invalid clocks and trashed reminders are inert");
+    const noTrash = m.parseXML(fixture.replace(/<Trash>[\s\S]*?<\/Trash>/, ""));
+    expect(!noTrash.trash.length && !m.toXML(noTrash).includes("DeletedAtUtcMs") && !m.toXML(noTrash).includes("<Trash>"),
+        "legacy backups require no trash section or active-task deletion times");
+    const stamp = "<DeletedAtUtcMs>" + deleted + "</DeletedAtUtcMs>";
+    for (const value of ["", "0", "-1", "1.5", "NaN", "253402300799999", "9007199254740993"]) {
+        rejects(() => m.parseXML(fixture.replace(stamp, "<DeletedAtUtcMs>" + value + "</DeletedAtUtcMs>")), "bad deletion time " + value);
+    }
+    rejects(() => m.parseXML(fixture.replace(stamp, "")), "missing deletion time");
+    rejects(() => m.parseXML(fixture.replace(stamp, stamp + stamp)), "duplicate deletion time");
+    rejects(() => m.parseXML(fixture.replace("<Id>reading</Id>", "<Id>reading</Id>" + stamp)), "deletion stamp on active task");
+    for (const replacement of ["", "<Id>reading</Id>", "<Id>archived</Id><Id>other</Id>"])
+        rejects(() => m.parseXML(fixture.replace("<Id>archived</Id>", replacement)), "invalid or duplicate trash ID");
+    expect(!m.purgeExpiredTrash(trash, expiry - 1) && !m.restoreFromTrash(trash, ["archived"], expiry) &&
+        m.purgeExpiredTrash(trash, expiry) === 1, "precise exclusive restoration boundary");
+    expect(m.moveToTrash(trash, ["reading", "allday", "allday"], true, deleted) === 1, "selected completed tasks only");
+    m.removeList(trash, "work");
+    expect(m.restoreFromTrash(trash, ["allday"], expiry - 1) === 1, "restore before expiry");
+    equal(trash.tasks.at(-1), { ...loaded.tasks[1], listId:"inbox" }, "restore completed task and metadata to Inbox");
+    const seriesTrash = m.fresh();
+    seriesTrash.tasks.push({ ...task });
+    m.toggleTask(seriesTrash, "reading", "2028-01-31T00:00:00");
+    const nextId = seriesTrash.tasks[1].id;
+    m.moveToTrash(seriesTrash, [nextId], false, deleted);
+    m.toggleTask(seriesTrash, "reading", "2028-01-31T00:00:00");
+    m.toggleTask(seriesTrash, "reading", "2028-01-31T00:00:00");
+    expect(seriesTrash.tasks.length === 1 && m.restoreFromTrash(seriesTrash, [nextId], deleted) === 1 &&
+        seriesTrash.tasks.length === 2, "an occurrence in trash prevents duplicate recurrence generation");
     const custom = loaded.tasks.find(t => t.id === "custom-series");
     expect(custom.repeat === "weekly" && custom.repeatInterval === 2 && custom.repeatWeekdays === 18 &&
         custom.repeatCount === 12 && custom.repeatIndex === 3, "Windows finite multi-day series");
@@ -156,7 +190,7 @@ function CKRunModelChecks(fixture) {
     const withoutTasks = fixture.replace(/<Tasks>[\s\S]*?<\/Tasks>/, "");
     rejects(() => m.parseXML(withoutTasks), "missing task section");
     equal(m.parseXML(withoutTasks.replace("</Dayfold>", "<Tasks/></Dayfold>")).tasks, [], "explicit empty task list");
-    for (const tag of ["Lists", "Tasks", "ScheduleSources", "Options"])
+    for (const tag of ["Lists", "Tasks", "Trash", "ScheduleSources", "Options"])
         rejects(() => m.parseXML(fixture.replace("</Dayfold>", "<" + tag + "/></Dayfold>")), "duplicate " + tag + " section");
     rejects(() => m.parseXML("<!DOCTYPE Dayfold><Dayfold/>"), "DOCTYPE");
     rejects(() => m.parseXML(fixture.replace("<Lists>", "<Lists>" + "<x>".repeat(40) + "</x>".repeat(40))), "depth", "unsupported");

@@ -75,6 +75,13 @@ namespace Dayfold
         [XmlIgnore] public bool Timed { get { return Due.HasValue && (HasDueTime || Due.Value.TimeOfDay != TimeSpan.Zero); } }
         public DateTime Created { get; set; }
         public DateTime? Completed { get; set; }
+        internal const long TrashLifetimeMs = 30L * 24 * 60 * 60 * 1000;
+        internal const long LastDeletionMs = 253402300799999L - TrashLifetimeMs;
+        [DefaultValue(0L)] public long DeletedAtUtcMs { get; set; }
+        [XmlIgnore] public DateTime TrashExpiryUtc
+        {
+            get { return DateTimeOffset.FromUnixTimeMilliseconds(DeletedAtUtcMs + TrashLifetimeMs).UtcDateTime; }
+        }
         public int ReminderMinutes { get; set; }
         public bool ReminderSent { get; set; }
         public string PreviousOccurrence { get; set; }
@@ -114,7 +121,7 @@ namespace Dayfold
 
         internal bool ReminderReady(DateTime now, int allDayHour)
         {
-            if (Done || ReminderSent || ReminderMinutes < 0 || !Due.HasValue) return false;
+            if (DeletedAtUtcMs != 0 || Done || ReminderSent || ReminderMinutes < 0 || !Due.HasValue) return false;
             var target = Due.Value;
             if (!Timed) target = target.Date.AddHours(allDayHour);
             return target.Ticks - now.Ticks <= (long)ReminderMinutes * TimeSpan.TicksPerMinute;
@@ -137,6 +144,8 @@ namespace Dayfold
         [XmlAttribute] public int Version { get; set; }
         public List<TodoList> Lists { get; set; }
         public List<TodoItem> Tasks { get; set; }
+        public List<TodoItem> Trash { get; set; }
+        public bool ShouldSerializeTrash() { return Trash.Count > 0; }
         public List<ScheduleSource> ScheduleSources { get; set; }
         public bool WidgetVisible { get; set; }
         public double WidgetX { get; set; }
@@ -149,6 +158,7 @@ namespace Dayfold
             Version = 1;
             Lists = new List<TodoList>();
             Tasks = new List<TodoItem>();
+            Trash = new List<TodoItem>();
             ScheduleSources = new List<ScheduleSource>();
             WidgetVisible = true;
             WidgetX = WidgetY = double.NaN;
@@ -164,20 +174,25 @@ namespace Dayfold
             return state;
         }
 
-        public AppState Copy()
+        public AppState Copy() { return Copy(true); }
+
+        private AppState Copy(bool includeTrash)
         {
             var copy = (AppState)MemberwiseClone();
             copy.Lists = Lists.Select(x => x.Copy()).ToList();
             copy.Tasks = Tasks.Select(x => x.Copy()).ToList();
+            copy.Trash = includeTrash ? Trash.Select(x => x.Copy()).ToList() : new List<TodoItem>();
             copy.ScheduleSources = ScheduleSources.Select(x => x.Copy()).ToList();
             copy.Options = Options.Copy();
             return copy;
         }
 
-        public AppState OfflineCopy()
+        public AppState OfflineCopy() { return ExportCopy(true); }
+
+        internal AppState ExportCopy(bool offline)
         {
-            var copy = Copy();
-            foreach (var source in copy.ScheduleSources) source.Url = "";
+            var copy = Copy(false);
+            if (offline) foreach (var source in copy.ScheduleSources) source.Url = "";
             return copy;
         }
 
@@ -226,9 +241,60 @@ namespace Dayfold
         public void RemoveList(string id)
         {
             if (id == "inbox") return;
-            foreach (var task in Tasks.Where(t => t.ListId == id)) task.ListId = "inbox";
+            foreach (var task in Tasks.Concat(Trash).Where(t => t.ListId == id)) task.ListId = "inbox";
             Lists.RemoveAll(l => l.Id == id);
             if (Options.DefaultListId == id) Options.DefaultListId = "inbox";
+        }
+
+        private static DateTime AsUtc(DateTime value)
+        {
+            return value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        }
+
+        public int MoveToTrash(IEnumerable<string> ids, DateTime utcNow, bool completedOnly)
+        {
+            long deleted = new DateTimeOffset(AsUtc(utcNow)).ToUnixTimeMilliseconds();
+            if (deleted <= 0 || deleted > TodoItem.LastDeletionMs) throw new ArgumentOutOfRangeException("utcNow");
+            var selected = new HashSet<string>(ids);
+            return Tasks.RemoveAll(task =>
+            {
+                if (!selected.Contains(task.Id) || (completedOnly && !task.Done)) return false;
+                task.DeletedAtUtcMs = deleted;
+                Trash.Add(task);
+                return true;
+            });
+        }
+
+        public int RestoreFromTrash(IEnumerable<string> ids, DateTime utcNow)
+        {
+            var now = AsUtc(utcNow);
+            var selected = new HashSet<string>(ids);
+            var lists = new HashSet<string>(Lists.Select(list => list.Id));
+            return Trash.RemoveAll(task =>
+            {
+                if (!selected.Contains(task.Id) || task.TrashExpiryUtc <= now) return false;
+                if (!lists.Contains(task.ListId)) task.ListId = "inbox";
+                task.DeletedAtUtcMs = 0;
+                Tasks.Add(task);
+                return true;
+            });
+        }
+
+        public int PurgeTrash(IEnumerable<string> ids)
+        {
+            var selected = new HashSet<string>(ids);
+            return Trash.RemoveAll(task => selected.Contains(task.Id));
+        }
+
+        public int PurgeExpiredTrash(DateTime utcNow)
+        {
+            var now = AsUtc(utcNow);
+            return Trash.RemoveAll(task => task.TrashExpiryUtc <= now);
+        }
+
+        public DateTime? NextTrashExpiryUtc()
+        {
+            return Trash.Min(task => (DateTime?)task.TrashExpiryUtc);
         }
 
         public void Toggle(string id, DateTime now)
@@ -238,7 +304,7 @@ namespace Dayfold
             task.Done = !task.Done;
             task.Completed = task.Done ? (DateTime?)now : null;
             if (!task.Done || !task.Due.HasValue || task.Repeat == "none" ||
-                Tasks.Any(t => t.PreviousOccurrence == id)) return;
+                Tasks.Concat(Trash).Any(t => t.PreviousOccurrence == id)) return;
             DateTime next;
             int index;
             if (!TaskRecurrence.TryNext(task, task.Timed ? now : now.Date, out next, out index)) return;
@@ -344,6 +410,38 @@ namespace Dayfold
 
         public void Save(AppState state) { Write(DataFile, state, true); }
 
+        internal void SaveTrashMove(AppState state)
+        {
+            // If the primary is lost before another edit, recovery must still know
+            // when these tasks were deleted, even if the app was closed for 30 days.
+            WriteFile(DataFile + ".bak", state, null, false);
+            WriteFile(DataFile, state, null, false);
+        }
+
+        public void SaveAfterPurge(AppState state)
+        {
+            Validate(state, false);
+            Directory.CreateDirectory(DirectoryPath);
+            var previous = ReadIfPresent(DataFile);
+            var path = DataFile + ".bak";
+            AppState backup;
+            try { backup = ReadIfPresent(path); }
+            catch (InvalidDataException) { backup = null; }
+
+            // A prior generation can still contain the purged task as an active item.
+            // Clean it first so a failed backup write leaves the primary untouched.
+            if (backup == null || previous == null) WriteFile(path, state, null, false);
+            else
+            {
+                var removed = new HashSet<string>(previous.Trash.Select(t => t.Id));
+                removed.ExceptWith(state.Tasks.Concat(state.Trash).Select(t => t.Id));
+                int count = backup.Tasks.RemoveAll(t => removed.Contains(t.Id));
+                count += backup.Trash.RemoveAll(t => removed.Contains(t.Id));
+                if (count > 0) WriteFile(path, backup, null, false);
+            }
+            WriteFile(DataFile, state, null, false);
+        }
+
         public void Export(string path, AppState state, bool offline)
         {
             var target = Path.GetFullPath(path);
@@ -351,7 +449,7 @@ namespace Dayfold
                 String.Equals(target, DataFile + ".bak", StringComparison.OrdinalIgnoreCase))
                 throw new IOException(UiLang.Pick("请另选导出位置，保留当前数据文件和自动备份。",
                     "Choose a different location to keep the current data and automatic backup intact."));
-            Write(target, offline ? state.OfflineCopy() : state, false);
+            Write(target, state.ExportCopy(offline), false);
         }
 
         // A normal save rotates the primary over .bak. Preserve the older generation
@@ -362,8 +460,23 @@ namespace Dayfold
             string prefix = Path.Combine(DirectoryPath, UiLang.Pick("恢复前-", "BeforeRestore-") + stamp);
             string previous = DataFile + ".bak";
             string snapshot = prefix + ".ckytodo";
-            WriteFile(snapshot, current, null, true);
+            WriteFile(snapshot, current.ExportCopy(false), null, true);
             if (!RegularFileExists(previous)) return;
+            string archive = prefix + UiLang.Pick("-自动备份.bak", "-Auto.bak");
+            AppState prior = null;
+            try { prior = Read(previous); }
+            catch (InvalidDataException) { }
+            catch (NotSupportedException) { }
+            if (prior != null)
+            {
+                var deleted = new HashSet<string>(current.Trash.Select(t => t.Id));
+                if (prior.Tasks.RemoveAll(t => deleted.Contains(t.Id)) > 0 || prior.Trash.Count > 0)
+                {
+                    prior.Trash.Clear();
+                    WriteFile(archive, prior, null, true);
+                    return;
+                }
+            }
             using (var source = File.OpenRead(previous))
             {
                 if (source.Length == new FileInfo(snapshot).Length)
@@ -373,7 +486,6 @@ namespace Dayfold
                         if (digest.ComputeHash(source).SequenceEqual(digest.ComputeHash(copy))) return;
                     source.Position = 0;
                 }
-                string archive = prefix + UiLang.Pick("-自动备份.bak", "-Auto.bak");
                 using (var output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     source.CopyTo(output);
@@ -436,17 +548,35 @@ namespace Dayfold
                     if (number != 1) throw new NotSupportedException(UiLang.Pick("当前应用无法读取版本 ", "CKYTODO cannot read version ") + number + UiLang.Pick(" 的数据。请使用兼容版本打开。", " data. Use a compatible app version."));
                 }
                 int elements = 0;
+                bool inTrash = false, seenDeletion = false, seenId = false;
                 var sections = new HashSet<string>(StringComparer.Ordinal);
                 do
                 {
+                    // The serializer constructs a fresh ID if an old active task omits it.
+                    // Deleted items must retain a stable ID across reads and backup cleanup.
+                    if (inTrash && reader.NodeType == XmlNodeType.EndElement && reader.Depth == 2 &&
+                        reader.Name == "TodoItem" && !seenId)
+                        throw new InvalidDataException(UiLang.Pick("回收站任务缺少编号。", "Missing task ID in trash."));
                     if (reader.NodeType != XmlNodeType.Element) continue;
                     if (++elements > MaxElements || reader.Depth > MaxDepth)
                         throw new NotSupportedException(UiLang.Pick("数据文件的项目数量或层级超过当前支持的范围。", "This file contains too many items or levels."));
                     if (reader.Depth == 1 && reader.NamespaceURI.Length == 0 &&
-                        (reader.LocalName == "Lists" || reader.LocalName == "Tasks" ||
+                        (reader.LocalName == "Lists" || reader.LocalName == "Tasks" || reader.LocalName == "Trash" ||
                          reader.LocalName == "Options" || reader.LocalName == "ScheduleSources") &&
                         !sections.Add(reader.LocalName))
                         throw new InvalidDataException(UiLang.Pick("备份含有重复的数据分区：", "Duplicate section in backup: ") + reader.LocalName + UiLang.Pick("。", "."));
+                    if (reader.Depth == 1) inTrash = reader.LocalName == "Trash" && reader.NamespaceURI.Length == 0;
+                    if (reader.Depth == 2) seenDeletion = seenId = false;
+                    if (inTrash && reader.Depth == 3 && reader.LocalName == "Id" && reader.NamespaceURI.Length == 0)
+                    {
+                        if (seenId) throw new InvalidDataException(UiLang.Pick("回收站任务编号重复。", "Duplicate task ID in trash."));
+                        seenId = true;
+                    }
+                    if (reader.Depth == 3 && reader.LocalName == "DeletedAtUtcMs" && reader.NamespaceURI.Length == 0)
+                    {
+                        if (seenDeletion) throw new InvalidDataException(UiLang.Pick("任务含有重复的删除时间。", "Duplicate task deletion timestamp."));
+                        seenDeletion = true;
+                    }
                 } while (reader.Read());
                 if (!sections.Contains("Lists") || !sections.Contains("Tasks"))
                     throw new InvalidDataException(UiLang.Pick("备份缺少清单或任务分区。", "The backup is missing its lists or tasks section."));
@@ -455,7 +585,7 @@ namespace Dayfold
 
         private static void Validate(AppState state, bool normalize)
         {
-            if (state == null || state.Tasks == null || state.Lists == null)
+            if (state == null || state.Tasks == null || state.Trash == null || state.Lists == null)
                 throw new InvalidDataException(UiLang.Pick("数据文件缺少清单或任务集合。", "The data file is missing lists or tasks."));
             if (state.Version != 1) throw new NotSupportedException(UiLang.Pick("备份版本不受支持。", "Unsupported backup version."));
             var listIds = new HashSet<string>();
@@ -481,11 +611,29 @@ namespace Dayfold
             }
             if (normalize) state.Options.Normalize(listIds);
             var taskIds = new HashSet<string>();
-            foreach (var t in state.Tasks)
+            ValidateTasks(state.Tasks, false, taskIds, listIds, normalize);
+            ValidateTasks(state.Trash, true, taskIds, listIds, normalize);
+            WidgetOrdering.Normalize(state);
+            if (normalize && (Double.IsInfinity(state.WidgetX) || Double.IsInfinity(state.WidgetY) ||
+                Math.Abs(state.WidgetX) > int.MaxValue || Math.Abs(state.WidgetY) > int.MaxValue ||
+                Double.IsNaN(state.WidgetX) != Double.IsNaN(state.WidgetY)))
+                state.WidgetX = state.WidgetY = double.NaN;
+        }
+
+        private static void ValidateTasks(List<TodoItem> tasks, bool inTrash, HashSet<string> taskIds,
+            HashSet<string> listIds, bool normalize)
+        {
+            foreach (var t in tasks)
             {
-                if (t == null || string.IsNullOrWhiteSpace(t.Id) || !taskIds.Add(t.Id) ||
-                    string.IsNullOrWhiteSpace(t.Title) || !listIds.Contains(t.ListId))
-                    throw new InvalidDataException(UiLang.Pick("备份中的任务或所属清单无效。", "Invalid task or list in the backup."));
+                if (t == null || string.IsNullOrWhiteSpace(t.Id) || !taskIds.Add(t.Id) || string.IsNullOrWhiteSpace(t.Title))
+                    throw new InvalidDataException(UiLang.Pick("备份中的任务无效。", "Invalid task in the backup."));
+                if (inTrash ? t.DeletedAtUtcMs <= 0 || t.DeletedAtUtcMs > TodoItem.LastDeletionMs : t.DeletedAtUtcMs != 0)
+                    throw new InvalidDataException(UiLang.Pick("任务删除时间无效。", "Invalid task deletion timestamp."));
+                if (!listIds.Contains(t.ListId))
+                {
+                    if (normalize && inTrash) t.ListId = "inbox";
+                    else throw new InvalidDataException(UiLang.Pick("备份中的任务所属清单无效。", "Invalid task list in the backup."));
+                }
                 if (!normalize) continue;
                 t.Priority = Math.Max(0, Math.Min(t.Priority, 2));
                 TaskRecurrence.Normalize(t);
@@ -493,11 +641,6 @@ namespace Dayfold
                 else t.Steps.RemoveAll(s => s == null || string.IsNullOrWhiteSpace(s.Title));
                 t.Notes = t.Notes ?? ""; t.Tags = t.Tags ?? "";
             }
-            WidgetOrdering.Normalize(state);
-            if (normalize && (Double.IsInfinity(state.WidgetX) || Double.IsInfinity(state.WidgetY) ||
-                Math.Abs(state.WidgetX) > int.MaxValue || Math.Abs(state.WidgetY) > int.MaxValue ||
-                Double.IsNaN(state.WidgetX) != Double.IsNaN(state.WidgetY)))
-                state.WidgetX = state.WidgetY = double.NaN;
         }
 
         public static void Write(string path, AppState state, bool backup)

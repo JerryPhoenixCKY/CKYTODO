@@ -210,7 +210,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let (body, source) = queuedSaves.removeFirst()
         let id = body["id"] as? String ?? ""
         guard let base = body["base"] as? Int, base == revision else {
-            var conflict = state(id: id)
+            var conflict = state(backup: source === mainView, id: id)
             conflict["type"] = "conflict"
             send(source, conflict)
             nextSave()
@@ -223,18 +223,22 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         }
         saving = true
         let recovery = body["recovery"] as? Bool == true, restore = body["restore"] as? Bool == true
+        let archiveXML = restore ? body["archiveXML"] as? String : nil
+        let cleanBackup = source === mainView && !recovery ? body["cleanBackup"] as? String : nil
         let storage = files!
         fileQueue.async {
             do {
-                try storage.save(next, recovery: recovery, restore: restore)
+                try storage.save(next, recovery: recovery, restore: restore, archiveXML: archiveXML, cleanBackup: cleanBackup)
                 DispatchQueue.main.async {
-                    if !restore && !recovery { self.previous = self.xml ?? next }
+                    if let cleanBackup = cleanBackup { self.previous = cleanBackup }
+                    else if !restore && !recovery { self.previous = self.xml ?? next }
                     else if self.previous == nil { self.previous = next }
                     self.xml = next
                     self.revision += 1
                     for web in [self.mainView!, self.cardView!] {
                         if web === source || (web === self.mainView ? self.mainReady : self.cardReady) {
-                            self.send(web, self.state(id: web === source ? id : nil))
+                            let syncBackup = web === self.mainView && (cleanBackup != nil || recovery || restore)
+                            self.send(web, self.state(backup: syncBackup, id: web === source ? id : nil))
                         }
                     }
                     self.saving = false

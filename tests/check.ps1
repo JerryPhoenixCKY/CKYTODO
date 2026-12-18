@@ -9,7 +9,7 @@ if (-not $Headless) {
         throw 'Desktop tests require an interactive Explorer session. Use -Headless for model, calendar and package checks.'
     }
     Write-Warning 'The desktop suite briefly sends keyboard input to its own task editor.'
-    $cases += 'DisplayChecks','ButtonMotion','MainWindowFlow','DesktopFlow','WidgetChecks','PreferencesFlow','SidebarFlow','TypingFlow'
+    $cases += 'DisplayChecks','ButtonMotion','MainWindowFlow','DesktopFlow','WidgetChecks','PreferencesFlow','TrashFlow','SidebarFlow','TypingFlow'
 }
 & (Join-Path $project 'build\build.ps1')
 & (Join-Path $PSScriptRoot 'fonts\check.ps1')

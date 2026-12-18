@@ -26,6 +26,7 @@
     }
     let state, data, renderHandle, toastTimer, lastRenderedMinute, navPage = 0, view = "", listId = "", sort = "", selected = dayKey();
     let month = selected.slice(0,7), page = 0, pendingAction = null;
+    let batch=null;
     let preferredMonthDay = Number(selected.slice(8)), revealWeekDay = false;
 
     function setCalendarDate(day) {
@@ -161,7 +162,7 @@
         case "today": return d===now || (e.type==="task" && d && d<now && !o.done);
         case "upcoming": return d && !o.done && d>=now && d<=shift(now,6);
         case "important": return e.type==="task" && !o.done && o.priority>0;
-        case "completed": return !!o.done;
+        case "completed": return e.type==="task" && o.done;
         case "list": return e.type==="task" && o.listId===listId;
         default: return e.type==="task";
         }
@@ -210,6 +211,8 @@
             (isTask && state.options.showTaskTags && o.tags.trim()?`<span class="tags">${esc(o.tags)}</span>`:"");
         const context=search?.(e,true);
         const preview=context?`<span class="row-excerpt" title="${esc(context)}">${esc(context)}</span>`:"";
+        if(batch && isTask && o.done)return `<label class="task-row picking"><input type="checkbox" data-pick="${id}" ${batch.has(o.id)?"checked":""}>`+
+            `<span class="row-content"><span class="row-title">${esc(o.title)}</span><span class="meta">${metadata}</span></span></label>`;
         return `<article class="task-row${o.done?" finished":""}">${marker}<button class="row-content" type="button" data-edit="${e.type}" data-id="${id}"><span class="row-title">${esc(displayName(e))}</span>${preview}<span class="meta">${metadata}</span></button>`+
             (isTask?`<button class="star ${o.priority?"active":""}" data-star="${id}" aria-label="${o.priority?tr("取消重要标记","Remove star"):tr("标为重要","Mark as important")}">${o.priority?"★":"☆"}</button>`:"")+`</article>`;
     }
@@ -487,10 +490,47 @@
             return context;
         };
     }
+    function batchBar(total) {
+        return `<div class="batch-bar" data-total="${total}"><strong role="status"></strong>`+
+            button("pickAll","")+button("exitBatch",tr("取消","Cancel"))+
+            `<button type="button" class="danger" data-action="trashPicked" aria-haspopup="dialog" aria-controls="delete-confirm">${tr("删除","Delete")}</button></div>`;
+    }
+    function updateBatch() {
+        const bar=$(".batch-bar");
+        if(!batch || !bar)return;
+        const count=batch.size, total=Number(bar.dataset.total);
+        bar.querySelector("strong").textContent=tr(`已选 ${count} / ${total} 项`,`${count} of ${total} selected`);
+        bar.querySelector("[data-action=pickAll]").textContent=count===total?tr("取消全选","Deselect All"):tr("全选","Select All");
+        bar.querySelector("[data-action=trashPicked]").disabled=!count;
+        for(const input of document.querySelectorAll("[data-pick]"))input.checked=batch.has(input.dataset.pick);
+    }
+    function pickAll(toggle) {
+        if(!batch)return;
+        const all=state.tasks.filter(t=>t.done);
+        if(toggle && batch.size===all.length)batch.clear();
+        else for(const t of all)batch.add(t.id);
+        updateBatch();
+    }
+    function confirmBatch() {
+        if(!batch?.size)return;
+        const selection=batch, ids=[...selection];
+        window.CKEditors.confirmBatch(ids.length,async()=>{
+            let moved=0;
+            try{
+                await H.change(s=>{moved=M.moveToTrash(s,ids,true);return moved>0;});
+                if(selection===batch){batch=null;render();}
+                toast(moved?tr(`已将 ${moved} 项任务移入回收站`,`Moved ${plural(moved,"task")} to Trash.`):
+                    tr("所选任务已更改，请重新选择。","Selected tasks changed. Select them again."));
+            }catch(error){fail(error);}
+        });
+    }
     function taskPage(clock,query) {
         const q=query,today=clock.slice(0,10),search=q?taskQuery(q):null;
         const matches = search ? data.entries.filter(e=>search(e)!==null) :
             data.entries.filter(e=>eligible(e,view,clock));
+        const canBatch=!search && view==="completed" && matches.length>0;
+        if(!canBatch)batch=null;
+        if(batch)for(const id of batch)if(!data.tasks.get(id)?.done)batch.delete(id);
         sortRows(matches,sort);
         const groupLabels={list:tr("清单","Lists"),tasks:tr("待办任务","Tasks"),done:tr("已完成","Completed"),
             overdue:tr("已逾期","Overdue"),due:tr("今天截止","Due today"),open:tr("待完成","Open")};
@@ -527,8 +567,9 @@
         }
         const sortSelect=`<select id="sort" aria-label="${tr("任务排序","Sort tasks")}">${Object.entries(sortNames()).map(([id,n])=>`<option value="${id}" ${id===sort?"selected":""}>${tr("按","By ")}${n}</option>`).join("")}</select>`;
         return `<div class="pane"><div class="heading"><div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p></div>`+
+            (canBatch&&!batch?button("startBatch",tr("批量删除","Bulk Delete"),"danger"):"")+
             (!q && view==="list"?`<button type="button" data-edit="list" data-id="${esc(listId)}">${tr("编辑清单","Edit List")}</button>`:"")+`</div>${progress}`+
-            `<div class="section-heading"><h2>${q?tr("匹配事项","Results"):todayPage?tr("任务安排","Tasks"):tr("任务","Tasks")}</h2>${sortSelect}</div>`+
+            (batch?batchBar(matches.length):`<div class="section-heading"><h2>${q?tr("匹配事项","Results"):todayPage?tr("任务安排","Tasks"):tr("任务","Tasks")}</h2>${sortSelect}</div>`)+
             (body||`<div class="empty">${q?tr("没有找到匹配的事项","No matching tasks or lists"):tr("这里暂时没有任务","No tasks here yet")}${button(q?"clear":"newTask",q?tr("清除搜索","Clear search"):tr("新建任务","New Task"),"linkbtn")}</div>`)+pager("page",page,pages)+`</div>`+
             (state.options.showTaskAside?`<aside class="rail task-rail" id="aside-panel"><h2>${tr("日历速览","At a glance")}</h2>${grid(true)}<section class="aside-sect"><h2>${tr("即将截止","Due soon")}</h2>${data.preview.rows.map(e=>railItem(e,clock)).join("")||`<p class="sub">${tr("暂无即将截止的事项","No upcoming deadlines")}</p>`}</section></aside>`:"");
     }
@@ -557,6 +598,7 @@
         }
         const expanded=new Set(Array.from(document.querySelectorAll("details[data-occurrence][open]"),el=>el.dataset.occurrence));
         $("#page").innerHTML=view==="calendar"&&!q?calendar(c):taskPage(c,q);
+        if(batch)updateBatch();
         layoutPanels();
         renderNav(c);lastRenderedMinute=c.slice(0,16);
         if(expanded.size)document.querySelectorAll("details[data-occurrence]").forEach(el=>{el.open=expanded.has(el.dataset.occurrence);});
@@ -577,7 +619,7 @@
         $(".drawer-button").setAttribute("aria-expanded",String(shell.classList.contains("drawer-open")));
     }
     function jump(target,id) {
-        dismissUndo();
+        dismissUndo();batch=null;
         view=target;listId=id||"";page=0;$("#query").value="";drawer(false);render();
         for(const el of [$("#page"),$(".pane"),$(".rail")])if(el)el.scrollTop=0;
     }
@@ -587,7 +629,7 @@
     }
     function action(name,payload) {
         if(!state){pendingAction=[name,payload];return;}
-        if($("#sheet").open || $("#sources").open || $("#date-jump").open)return;
+        if($("#sheet").open || $("#sources").open || $("#date-jump").open || $("#delete-confirm").open)return;
         const id=typeof payload==="string"?payload:payload?.id;
         switch(name){
         case "newTask": window.CKEditors.task(null,view==="list"&&!payload?.day&&!payload?.date?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;
@@ -595,6 +637,12 @@
         case "editList":window.CKEditors.list(id||listId);break;
         case "newList":window.CKEditors.list(null);break;
         case "settings":drawer(false);window.CKEditors.settings();break;
+        case "startBatch":
+            if(view!=="completed" || $("#query").value.trim())break;
+            dismissUndo();batch=new Set();render();$("[data-action=pickAll]")?.focus();break;
+        case "exitBatch":batch=null;render();$("[data-action=startBatch]")?.focus();break;
+        case "pickAll":pickAll(true);break;
+        case "trashPicked":confirmBatch();break;
         case "search":$("#query").focus();$("#query").select();break;
         case "clear":dismissUndo();$("#query").value="";page=0;render();break;
         case "undoTask":undoTask();break;
@@ -796,7 +844,7 @@
             action("newTask",{day:track.dataset.column+"T"+String(hour).padStart(2,"0")+(half%2?":30:00":":00:00")});
         });
         document.addEventListener("click",e=>{
-            if(!state||e.target.closest("#sheet,#sources,#date-jump"))return;
+            if(!state||e.target.closest("#sheet,#sources,#date-jump,#delete-confirm"))return;
             const item=e.target.closest("button,input");if(!item)return;
             const d=item.dataset;
             if(d.group){jump(d.group==="view"?d.id:"list",d.group==="list"?d.id:null);return;}
@@ -826,8 +874,13 @@
             if(d.month){changeMonth(Number(d.month));return;}
             if(d.edit){action(d.edit==="task"?"editTask":"editList",d.id);return;}
             if(d.toggle){toggleTask(d.toggle,item.checked).catch(fail);return;}
+            if(d.pick && batch){
+                if(item.checked && data.tasks.get(d.pick)?.done)batch.add(d.pick);
+                else batch.delete(d.pick);
+                updateBatch();return;
+            }
             if(d.star){mutate(s=>{const obj=s.tasks.find(t=>t.id===d.star);if(obj)obj.priority=obj.priority?0:1;});return;}
-            if(d.action==="page"){dismissUndo();page+=Number(d.dir);render();return;}
+            if(d.action==="page"){dismissUndo();page+=Number(d.dir);render();if(batch)$(".pane").scrollTop=0;return;}
             if(d.action==="navPage"){navPage+=Number(d.dir);renderNav(nowISO());return;}
             if(d.action)action(d.action);
         });
@@ -839,10 +892,13 @@
         $("#page").addEventListener("change",e=>{if(e.target.id==="sort"){sort=e.target.value;page=0;render();}});
         $("#sheet").addEventListener("close",render);
         document.addEventListener("keydown",e=>{
-            if(e.isComposing || e.keyCode===229 || $("#sheet").open || $("#sources").open || pop.open)return;
-            if(e.key==="Escape"){if($(".shell").classList.contains("drawer-open"))drawer(false);else if($("#query").value)action("clear");return;}
+            if(e.isComposing || e.keyCode===229 || $("#sheet").open || $("#sources").open || $("#delete-confirm").open || pop.open)return;
+            if(e.key==="Escape"){if($(".shell").classList.contains("drawer-open"))drawer(false);else if(batch)action("exitBatch");else if($("#query").value)action("clear");return;}
             if(!e.metaKey || e.altKey || e.ctrlKey)return;
             const key=e.key.toLowerCase();
+            if(batch && key==="a" && !e.shiftKey && document.activeElement!==$("#query")){
+                e.preventDefault();pickAll(false);return;
+            }
             if(key==="z" && !e.shiftKey && !e.repeat && !e.defaultPrevented && !$("dialog[open]")) {
                 const editing=el=>el?.isContentEditable || el?.closest?.("input, textarea, select");
                 if(!editing(e.target) && !editing(document.activeElement) && undoTask())e.preventDefault();

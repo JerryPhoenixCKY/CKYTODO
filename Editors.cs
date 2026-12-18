@@ -470,9 +470,10 @@ namespace Dayfold
             if (existing)
             {
                 int count = draft.Steps == null ? 0 : draft.Steps.Count;
-                string impact = count == 0 ? UiLang.Pick("这项任务将从待办列表中删除。", "This task will be removed from your list.") :
-                    UiLang.En ? "This task and " + UiLang.Count(count, "step", "steps") + " will be deleted." :
-                    string.Format(UiLang.Zh("任务及其 {0} 个子步骤会一并删除。"), count);
+                string impact = count == 0 ? UiLang.Pick("任务将移入回收站。", "This task will be removed from your list. ") :
+                    UiLang.En ? "This task and " + UiLang.Count(count, "step", "steps") + " will be removed from your list. " :
+                    string.Format(UiLang.Zh("任务及其 {0} 个子步骤将一并移入回收站。"), count);
+                impact += UiLang.Pick("30 天内可在「设置 → 回收站」中还原。", "Restore from Settings → Trash within 30 days.");
                 dialog.EnableDelete(UiLang.Pick("删除任务", "Delete Task"), draft.Title, impact);
             }
             return dialog.Open(title, out delete, retry, () => new object[] {

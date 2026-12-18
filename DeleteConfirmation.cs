@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -7,6 +8,42 @@ using System.Windows.Media;
 
 namespace Dayfold
 {
+    internal sealed class DeleteOverlay
+    {
+        readonly Grid host;
+        DeleteConfirmation prompt;
+
+        internal DeleteOverlay(Window owner, Grid host)
+        {
+            this.host = host;
+            owner.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (prompt != null) prompt.HandleKey(e);
+            };
+            owner.IsVisibleChanged += delegate { if (!owner.IsVisible && prompt != null) prompt.Cancel(); };
+        }
+
+        internal bool Active { get { return prompt != null; } }
+
+        internal void Show(string label, string item, string effect, Action confirm)
+        {
+            if (Active) return;
+            var focus = Keyboard.FocusedElement as UIElement;
+            var behind = host.Children.Cast<UIElement>().Where(x => x.IsEnabled).ToArray();
+            foreach (var child in behind) child.IsEnabled = false;
+            prompt = new DeleteConfirmation(label, item, effect, accepted => {
+                host.Children.Remove(prompt);
+                prompt = null;
+                foreach (var child in behind) child.IsEnabled = true;
+                if (focus != null && focus.IsVisible) focus.Focus();
+                if (accepted) confirm();
+            }, false);
+            Grid.SetColumnSpan(prompt, Math.Max(1, host.ColumnDefinitions.Count));
+            Panel.SetZIndex(prompt, 100);
+            host.Children.Add(prompt);
+            prompt.FocusCancel();
+        }
+    }
+
     internal sealed class DeleteConfirmation : Grid
     {
         readonly Button cancel, confirm;

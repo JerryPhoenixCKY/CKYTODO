@@ -12,7 +12,7 @@ namespace Dayfold
     {
         void MakeSections()
         {
-            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font"), UiLang.Pick("个性化", "Personalize"), UiLang.Pick("语音与 AI", "Voice & AI") };
+            var names = new[] { UiLang.Pick("工作区", "Workspace"), UiLang.Pick("任务与提醒", "Tasks & alerts"), UiLang.Pick("桌面与启动", "Desktop"), UiLang.Pick("数据与字体", "Data & font"), UiLang.Pick("个性化", "Personalize"), UiLang.Pick("语音与 AI", "Voice & AI"), UiLang.Pick("回收站", "Trash") };
             sectionPicker.Style = DialogTheme.Style("Choice");
             sectionPicker.ItemContainerStyle = DialogTheme.Style("ChoiceItem");
             AutomationProperties.SetName(sectionPicker, UiLang.Pick("设置页面", "Settings page"));
@@ -21,6 +21,11 @@ namespace Dayfold
                 int page = i;
                 var tab = Button(names[i], () => SelectSection(page, pages[page]));
                 tab.FontFamily = Brand.Mono;
+                if (UiLang.En) {
+                    tab.FontSize = 12;
+                    tab.Padding = new Thickness(4, 4, 4, 4);
+                    tab.Margin = new Thickness(0, 0, 6, 6);
+                }
                 sections.Children.Add(tab);
             }
             SelectSection(section, pages[section]);
@@ -29,6 +34,7 @@ namespace Dayfold
         void SelectSection(int selected, Action draw)
         {
             section = selected;
+            StopTrashClock();
             sectionPicker.SelectedIndex = selected;
             selectedLanguage = null;
             selectedSwatch = null;

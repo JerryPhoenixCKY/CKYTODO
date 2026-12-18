@@ -1,26 +1,26 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-**简体中文** · [English](README.en.md)　|　**v1.22.0** · Windows 10 / 11 · macOS 13+
+**简体中文** · [English](README.en.md)　|　**v1.23.0** · Windows 10 / 11 · macOS 13+
 
 把课表、会议和待办放在同一张日历上。**CKYTODO** 是一款本地保存数据的桌面应用。你可以在电脑上离线整理任务，回到桌面用小组件查看下一项安排，也可以接入自己的语音和 AI 服务，口述一段话生成可编辑的任务草稿。
 
-**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe)
+**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe)
 
-[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [安装](#安装与启动) · [清单与任务](#清单与任务) · [语音输入](#语音输入) · [日历与课表](#日历与课表) · [重复与提醒](#重复与提醒) · [桌面小组件](#桌面小组件) · [界面与设置](#界面与设置) · [数据迁移](#备份与迁移) · [开发历程](#开发历程)
 
 ![Windows 香芋紫主题。今天有四项任务，已完成一项，右边的迷你日历标出临近的截止日。](docs/screenshots/today.png)
 
-**本版更新**　在「设置 → 数据与字体」选择系统字体或导入 TTF、OTF，预览常用文字，分别保存三种语言的字体。
+**v1.23.0 更新**　「已完成」支持跨页多选和批量删除。删除的任务会在「设置 → 回收站」保留 30 天。还原时，完成状态、子步骤、备注和截止日期都会保留。
 
 ## 安装与启动
 
 | 平台 | 第一次使用 | 如何找到正在运行的应用 |
 | --- | --- | --- |
-| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
-| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
-| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
+| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
+| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
+| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
 
 **Mac 首次打开**　此版本采用临时签名，尚未经过 Apple 公证。如果系统提示无法验证开发者，请先核对下载来源和校验值，再参照 [Apple 的单个应用打开说明](https://support.apple.com/zh-cn/102445)。通知、麦克风与登录启动均受本机权限控制。
 
@@ -29,7 +29,7 @@
 <details>
 <summary>如何核对安装包完整性</summary>
 
-在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt) 中同名文件的值。
+在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) 中同名文件的值。
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS 终端　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -61,7 +61,17 @@
 
 **找回一个细节。** 按 `Ctrl + F` / `⌘ F`，用空格分隔关键词。输入「学习 误差分析」可以同时匹配清单名和子步骤。搜索也覆盖任务标题、标签和备注，即使隐藏了标签仍然可以搜索。
 
-**撤销与删除。** 在主窗口勾选或重新打开任务后，有 **8 秒**可点「撤销」。如果刚生成了下一次重复任务，撤销会一并移除该副本并恢复原有小组件顺序。切换视图、改动搜索或保存其他更改会结束这次撤销机会。关闭有改动的编辑器时可选择继续编辑。删除任务会移除其子步骤，删除自建清单会把所含任务移回收集箱。[查看删除确认框](docs/screenshots/delete-confirmation.png)
+**撤销勾选。** 在主窗口勾选或重新打开任务后，有 **8 秒**可点「撤销」。如果刚生成了下一次重复任务，撤销会一并移除该副本并恢复原有小组件顺序。切换视图、改动搜索或保存其他更改会结束这次撤销机会。关闭有改动的编辑器时可选择继续编辑。删除自建清单会把所含任务移回收集箱。
+
+### 批量删除与回收站（1.23.0 起）
+
+进入「已完成 → 批量删除」，逐项勾选，或点「全选」选中所有分页。核对数量后确认移入回收站。批量操作只处理已完成的任务，保留后续尚未完成的重复任务、清单截止日期和导入的日程。
+
+在「设置 → 回收站」可以查看剩余时间，逐项或全部还原，也可以确认后彻底删除。还原会保留完成状态、子步骤、备注和截止时间。原清单已删除时，任务会回到收集箱。
+
+单条和批量删除都从移入回收站时起保留 **30 天**。到期自动彻底删除，应用关闭期间到期的任务会在下次启动时清理。手动导出的备份和离线副本不含回收站。之前已导出的文件不受影响。
+
+<p align="center"><img src="docs/screenshots/trash.png" width="560" alt="回收站显示任务所在清单、完成状态、剩余时间与还原入口"></p>
 
 ## 语音输入
 
@@ -194,6 +204,7 @@
 | 数据与字体 | 按语言选择、导入和预览字体，导出完整备份或离线副本、恢复备份、打开数据目录 |
 | 个性化 | 四种主题、动画、今日进度、右栏与 3 / 5 / 8 / 10 项预览、侧栏计数、清单与标签、周末底色、小组件字号及可见内容。可单独重置本页。 |
 | 语音与 AI | 转写与解析接口、基础地址、密钥、获取模型、自定义模型和清除配置 |
+| 回收站 | 查看任务剩余保留时间，逐项或全部还原，彻底删除或清空 |
 
 | 工作区和语言 | 主题与显示选项 |
 | --- | --- |

@@ -43,7 +43,8 @@
             if(msg.type==="save"){
                 if(failNext){failNext=false;await view.receive({type:"error",id:msg.id,message:"测试写入失败"});return;}
                 if(msg.base!==revision){await view.receive({type:"conflict",revision,xml,id:msg.id});return;}
-                xml=msg.xml;revision++;await Promise.all(pages.map(p=>p.receive({type:"state",xml,revision,id:msg.id})));return;
+                xml=msg.xml;revision++;await Promise.all(pages.map(p=>p.receive({type:"state",xml,revision,id:msg.id,
+                    ...(msg.cleanBackup && p.file==="index.html"?{backup:msg.cleanBackup}:{})})));return;
             }
             if(msg.type==="command"){
                 commands.push(msg);
@@ -479,6 +480,107 @@
         assert.deepEqual(await main.state(),expired);
         await main.js("CKHost.change(s=>{Object.assign(s,"+JSON.stringify(initial)+");})");
         await main.send("Emulation.clearDeviceMetricsOverride");
+    }
+    async function checkTrash(main,widget) {
+        const initial=await main.state();
+        const click=async s=>{await main.click(s);await main.js("CKHost.flush()");};
+        const confirm=()=>click("[data-confirm-delete]"), cancel=()=>click("[data-cancel-delete]");
+        const tab='[data-tab="6"]', open=async()=>{await click("[data-action=settings]");await click(tab);};
+        const close=()=>click(".editor-actions [data-close]");
+        const start=()=>click("[data-action=startBatch]"), all=()=>click("[data-action=pickAll]");
+        const remove=()=>click("[data-action=trashPicked]");
+        const fits=selectors=>main.js(`${JSON.stringify(selectors)}.every(s=>{const el=document.querySelector(s);return el.clientHeight>0 && el.scrollWidth<=el.clientWidth+1;})`);
+        await main.js(`CKHost.change(s=>{
+            const base=CKModel.newTask(s,"study",CKModel.localISO().slice(0,10));
+            s.tasks=Array.from({length:47},(_,i)=>({...base,id:"done"+i,title:"任务 <img> "+i,notes:"保留",done:true,completed:"2020-01-01T12:34:56"}));
+            s.tasks.push({...base,id:"cycle",title:"重复任务",repeat:"weekly",steps:[{title:"第一步",done:true}]});
+            CKModel.toggleTask(s,"cycle");
+            s.scheduleSources=[{id:"lectures",name:"课程",content:"BEGIN:VCALENDAR\\nVERSION:2.0\\nBEGIN:VEVENT\\nUID:lecture\\nDTSTART:20300506T123000\\nSUMMARY:Lecture\\nEND:VEVENT\\nEND:VCALENDAR"}];
+            s.options.fontScalePercent=150;
+        })`);
+        const seeded=await main.state(), next=seeded.tasks.find(t=>t.previousOccurrence==="cycle");
+        assert.ok(next && !next.done);
+        await click(".nav-row[data-id=completed]");
+        await resizeMain(main,400,520);
+        await start();
+        assert.ok(await main.js('document.querySelector("[data-action=trashPicked]").disabled && !document.querySelector(".task-row [data-toggle]")'));
+        await click(".picking .row-title");
+        await click('.pane [data-action=page][data-dir="1"]');await click("[data-pick]");
+        assert.match(await main.read(".batch-bar strong"),/2 \/ 48/);
+        await remove();assert.match(await main.read("#delete-impact"),/30 天/);await cancel();
+        await click("[data-action=exitBatch]");
+        assert.deepEqual((await main.state()).tasks,seeded.tasks);
+        await start();await all();assert.match(await main.read(".batch-bar strong"),/48 \/ 48/);
+        assert.ok(await fits([".batch-bar",".task-rows",".pane"]));
+        await all();assert.match(await main.read(".batch-bar strong"),/0 \/ 48/);
+        await all();await remove();failNext=true;await confirm();
+        assert.deepEqual(await main.state(),seeded,"a failed batch write preserves all tasks");
+        await remove();
+        await widget.js('CKHost.change(s=>CKModel.toggleTask(s,"done2"))');
+        await until(()=>main.js('!CKHost.state.tasks.find(t=>t.id==="done2").done'),"task reopened while confirmation is visible");
+        await confirm();
+        const cleaned=await main.state();
+        assert.equal(cleaned.trash.length,47);
+        assert.deepEqual(cleaned.tasks.map(t=>t.id),["done2",next.id]);
+        assert.deepEqual(cleaned.tasks[1],next);
+        assert.deepEqual(cleaned.scheduleSources,seeded.scheduleSources);
+        assert.ok(await main.js('!document.querySelector("[data-action=startBatch]")'));
+        await open();
+        assert.equal(await main.read(tab),"回收站");
+        assert.ok(await fits([".settings-tabs",".sheet-body",".trash-row"]));
+        assert.match(await main.read(".trash-row"),/学习.*30 天/);
+        assert.ok(await main.js('!document.querySelector(".trash-row img")'));
+        await click('[data-trash-page="1"]');
+        await click('[data-trash-id=cycle] [data-trash=restore]');
+        assert.deepEqual((await main.state()).tasks.find(t=>t.id==="cycle"),seeded.tasks.find(t=>t.id==="cycle"));
+        await click(".trash-tools [data-trash=restore]");
+        assert.equal((await main.state()).tasks.length,49);
+        assert.equal(await main.read(".sheet-body .empty"),"回收站是空的");
+        await close();
+        await main.receive({type:"action",name:"editTask",payload:"done0"});
+        await main.fill("#task-title","不要自动还原");
+        await widget.js('CKHost.change(s=>CKModel.moveToTrash(s,["done0"]))');
+        await click("[data-save]");
+        assert.match(await main.read("#sheet .form-error"),/已被删除/);
+        await close();await confirm();
+        await main.js('CKHost.change(s=>{CKModel.moveToTrash(s,["done1"],true,Date.now()-30*86400000+25*60000);s.options.language="en";})');
+        await open();
+        assert.equal(await main.read(tab),"Trash");
+        assert.match(await main.read("[data-trash-id=done1] time"),/25 minutes left/);
+        assert.ok(await fits([".settings-tabs",".sheet-body",".trash-tools",".trash-row"]));
+        await click("[data-trash-id=done0] [data-trash=purge]");
+        assert.equal(await main.read("#delete-object"),"任务 <img> 0");
+        assert.match(await main.read("#delete-impact"),/cannot be undone/);
+        await cancel();assert.equal((await main.state()).trash.length,2);
+        await click("[data-trash-id=done0] [data-trash=purge]");await confirm();
+        assert.deepEqual((await main.state()).trash.map(t=>t.id),["done1"]);
+        await main.js('CKHost.change(s=>{s.options.language="zh-Hant";})');
+        assert.equal(await main.read(tab),"資源回收筒");
+        assert.equal(await main.read(".trash-tools [data-trash=purge]"),"清空資源回收筒");
+        assert.equal(await main.read(".trash-row [data-trash=purge]"),"徹底刪除");
+        assert.ok(await fits([".settings-tabs",".sheet-body",".trash-tools",".trash-row"]));
+        await click(".trash-tools [data-trash=purge]");
+        await widget.js('CKHost.change(s=>CKModel.moveToTrash(s,["done3"]))');
+        await confirm();
+        assert.deepEqual((await main.state()).trash.map(t=>t.id),["done3"],"empty only the items shown at confirmation");
+        await click(".trash-tools [data-trash=purge]");await confirm();
+        assert.equal((await main.state()).trash.length,0);
+        await main.js('CKHost.change(s=>CKModel.moveToTrash(s,["done4"]))');
+        const expiry=(await main.state()).trash[0].deletedAtUtcMs+30*86400000;
+        try {
+            await main.js(`window.realTrashClock=Date.now;Date.now=()=>${expiry-1};true`);
+            await main.receive({type:"tick"});await main.js("CKHost.flush()");
+            assert.equal((await main.state()).trash.length,1,"the last millisecond is recoverable");
+            await main.js(`Date.now=()=>${expiry};true`);
+            await main.receive({type:"tick"});await main.js("CKHost.flush()");
+            assert.equal((await main.state()).trash.length,0,"native tick removes the task after exactly 30 days");
+            assert.equal(await main.read(".sheet-body .empty"),"資源回收筒是空的");
+        } finally {await main.js("Date.now=window.realTrashClock;delete window.realTrashClock");}
+        await close();
+        await main.js("CKHost.change(s=>{Object.assign(s,"+JSON.stringify(initial)+");})");
+        await main.receive({type:"action",name:"today"});
+        await main.send("Emulation.clearDeviceMetricsOverride");
+        console.log("PASS: cross-page batch selection, 30-day Trash, restore, permanent deletion, three languages, narrow screens, conflicts and stale editors.");
     }
     async function checkPersonalization(main,widget) {
         const wait=expression=>until(()=>main.js(expression),expression);
@@ -1015,6 +1117,7 @@
         await checkSplitters(main);
         await checkWidgetSort(main,widget);
         await checkTaskUndo(main,widget);
+        await checkTrash(main,widget);
         // Start in Chinese, switch in the open settings panel, then restore the
         // original language. None of this changes a task, list or imported event.
         assert.equal((await main.state()).options.language,"zh");
@@ -1497,6 +1600,7 @@
         await wait('!document.querySelector("#sheet").open');
         await resize(1360,815);
         assert.ok(!(await main.state()).tasks.some(t=>t.id===first.id));
+        assert.equal((await main.state()).trash.find(t=>t.id===first.id).title,longTitle);
         const remaining=(await main.state()).tasks.length;assert.ok(remaining>0);
         await act("editList",listId);await main.click("[data-delete]");
         assert.equal(await main.read("#delete-heading"),"删除清单？");

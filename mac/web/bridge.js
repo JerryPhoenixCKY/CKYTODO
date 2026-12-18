@@ -8,9 +8,9 @@
     const observers = new Set(), actions = new Set();
     const notifications = new Map();
     const environment = { login: false, pendingApproval: false };
-    let state = null, revision = -1, previousXML, sequence = 0, waiting = null;
+    let state = null, revision = -1, previousXML, backupXML, sequence = 0, waiting = null;
     let currentFont = null, lastConfig = "", locked = true, queue = Promise.resolve();
-    let recoveryRevision = -1, startupLanguage = "zh";
+    let recoveryRevision = -1, startupLanguage = "zh", cleaningTrash = false;
     const language = () => state?.options?.language ?? startupLanguage;
     const {t} = window.CKLocale;
 
@@ -45,15 +45,59 @@
             catch (e) { waiting = null; reject(e); }
         });
     }
+    // A deleted task may still be active in the previous generation. Keep unrelated
+    // records in that generation during purge, and omit trash from restore archives.
+    function backupFlags(draft, restore, xml) {
+        const flags = { restore };
+        if (isWidget || (!restore && state.trash.length === draft.trash.length)) return flags;
+        // A move to Trash is a standalone edit. Both generations must remember the
+        // deletion time even if the primary becomes unreadable before the next save.
+        if (!restore && state.trash.length < draft.trash.length) {
+            flags.cleanBackup = xml;
+            return flags;
+        }
+        const removed = new Set(state?.trash.map(t => t.id));
+        if (restore) {
+            if (!locked && removed.size) flags.archiveXML = model.toXML({ ...state, trash: [] });
+        } else {
+            for (const t of draft.tasks) removed.delete(t.id);
+            for (const t of draft.trash) removed.delete(t.id);
+            if (!removed.size) return flags; // Items were restored.
+        }
+        let backup;
+        try { if (backupXML) backup = model.parseXML(backupXML); }
+        catch (_) { /* Preserve unreadable originals during explicit restore. */ }
+        if (backup) {
+            const before = backup.tasks.length + backup.trash.length;
+            backup.tasks = backup.tasks.filter(t => !removed.has(t.id));
+            backup.trash = restore ? [] : backup.trash.filter(t => !removed.has(t.id));
+            if (before !== backup.tasks.length + backup.trash.length) flags.cleanBackup = model.toXML(backup);
+            else if (!restore) flags.cleanBackup = backupXML;
+        } else if (!restore) flags.cleanBackup = xml;
+        return flags;
+    }
+
+    function restoreDraft(imported) {
+        const incoming = new Set([...imported.tasks, ...imported.trash].map(t => t.id));
+        const draft = { ...imported, trash: imported.trash.slice() };
+        if (!locked) for (const task of state.trash) {
+            if (!incoming.has(task.id)) draft.trash.push(task);
+        }
+        model.purgeExpiredTrash(draft);
+        // toXML normalizes references to lists absent from the backup.
+        return draft;
+    }
+
     function change(edit, options = {}) {
         return enqueue(async () => {
             for (let attempt = 0; attempt < 6; attempt++) {
                 if ((!state || locked) && !options.restore) throw new Error(t("请先从备份恢复数据。", "Restore a backup first."));
-                const draft = options.restore ? options.restore : structuredClone(state);
+                const draft = options.restore ? restoreDraft(options.restore) : structuredClone(state);
                 if (edit && edit(draft) === false) return;
                 const xml = model.toXML(draft);
                 if (xml === previousXML && !options.restore) return;
-                const saved = await submit(xml, { restore: Boolean(options.restore) });
+                const flags = backupFlags(draft, Boolean(options.restore), xml);
+                const saved = await submit(xml, flags);
                 if (saved) return options.snapshot ? saved.snapshot : undefined;
                 // A recovery or restore targets a particular file. A concurrent edit invalidates that decision.
                 if (options.restore) throw new Error(t("数据刚刚发生变化，请重新选择备份以恢复。", "The data changed. Select your backup again to restore it."));
@@ -61,12 +105,23 @@
             throw new Error(t("其他窗口正在更新待办，请再次保存。", "Another window is updating your tasks. Save again."));
         });
     }
+    function cleanTrash() {
+        if (isWidget || locked || !state || cleaningTrash) return;
+        const now = Date.now();
+        if (!state.trash.some(t => model.trashExpiry(t) <= now)) return;
+        cleaningTrash = true;
+        // Recheck against the latest revision on every retry. Native ticks include wake from sleep.
+        change(draft => model.purgeExpiredTrash(draft) > 0)
+            .catch(() => console.warn("Trash cleanup failed. Will retry on the next tick."))
+            .finally(() => { cleaningTrash = false; });
+    }
     function receiveState(event) {
         if (event.revision < revision) return;
         // The first validation error can precede a usable planner snapshot.
         if (!state && (event.language === "en" || event.language === "zh-Hant")) startupLanguage = event.language;
         const xml = event.xml ?? null;
         if (state && !locked && previousXML === xml && revision === event.revision) return;
+        if (!isWidget) backupXML = Object.hasOwn(event, "backup") ? event.backup : previousXML ?? xml;
         revision = event.revision;
         const backup = event.backup ?? null;
         try {
@@ -98,6 +153,7 @@
             state.options.language = currentLanguage;
             report(t("待办文件无法载入，原文件已保留。请在设置中选择可读的备份。\n", "The task file could not be opened. The original file has been kept. Choose a readable backup in Settings.\n") + error.message);
         }
+        cleanTrash();
         publish();
     }
     function updateEnvironment(event) {
@@ -141,7 +197,7 @@
             if (!state || locked) throw new Error(t("请先恢复待办文件，或打开数据目录以复制原文件。", "Restore the tasks first, or open the data folder to copy the original file."));
             const offline = name === "exportOffline";
             const snapshot = offline ? { ...state, scheduleSources: state.scheduleSources.map(source => ({ ...source, url: "" })) } : state;
-            native("exportBackup", { xml: model.toXML(snapshot), offline });
+            native("exportBackup", { xml: model.toXML({ ...snapshot, trash: [] }), offline });
         }).catch(report);
         return native(name, payload);
     }
@@ -196,7 +252,7 @@
                 for (const handler of actions) handler(event.name, event.payload || {});
             } else window.CKMain?.action(event.name, event.payload || {});
             break;
-        case "tick": remind(); window.dispatchEvent(new Event("cky-tick")); break;
+        case "tick": cleanTrash(); remind(); window.dispatchEvent(new Event("cky-tick")); break;
         case "notificationResult": {
             const matches = new Map(Array.from(notifications).filter(([, request]) => request.id === event.id));
             if (event.ok && matches.size) {

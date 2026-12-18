@@ -141,6 +141,34 @@
       <Steps />
     </TodoItem>
   </Tasks>
+  <Trash>
+    <TodoItem>
+      <Id>archived</Id>
+      <ListId>study</ListId>
+      <Title>旧笔记 &amp; 归档</Title>
+      <Notes>先前的记录</Notes>
+      <Tags>#archive</Tags>
+      <Repeat>weekly</Repeat>
+      <Priority>2</Priority>
+      <Done>true</Done>
+      <Due>2028-01-31T00:00:00</Due>
+      <HasDueTime>false</HasDueTime>
+      <Created>2028-01-31T00:00:00</Created>
+      <Completed>2028-01-31T12:00:00</Completed>
+      <DeletedAtUtcMs>1832970600123</DeletedAtUtcMs>
+      <ReminderMinutes>-1</ReminderMinutes>
+      <ReminderSent>false</ReminderSent>
+      <PreviousOccurrence>older-archive</PreviousOccurrence>
+      <RepeatDay>0</RepeatDay>
+      <RepeatInterval>2</RepeatInterval>
+      <Steps>
+        <TodoStep>
+          <Title>归档</Title>
+          <Done>true</Done>
+        </TodoStep>
+      </Steps>
+    </TodoItem>
+  </Trash>
   <ScheduleSources>
     <ScheduleSource>
       <Id>course-feed</Id>

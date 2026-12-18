@@ -423,6 +423,20 @@ extension MacHost {
                   content == Data((file == store.primary ? restored : original).utf8)
             else { failTest("Private store snapshot permissions or contents changed.") }
         }
+        let withTrash = "<snapshot><Trash>expired</Trash></snapshot>"
+        try store.save(withTrash, recovery: false, restore: false, cleanBackup: withTrash)
+        let moved = try store.read()
+        guard moved.xml == withTrash, moved.backup == withTrash else { failTest("Backup missed the deletion.") }
+        try store.save(restored, recovery: false, restore: true, archiveXML: original, cleanBackup: original)
+        let clean = try store.read()
+        guard clean.xml == restored, clean.backup == original else { failTest("Backup cleanup failed.") }
+        let newFiles = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let cleaned = newFiles.filter { $0.lastPathComponent.hasPrefix("before-restore") && !snapshots.contains($0) }
+        guard cleaned.count == 2 else { failTest("Missing sanitized snapshots.") }
+        for file in cleaned {
+            let data = try PlannerFiles.readData(file, limit: 512)
+            guard data == Data(original.utf8) else { failTest("A restore archive retained deleted data.") }
+        }
         do {
             _ = try PlannerFiles.readData(root, limit: 512)
             failTest("A directory was accepted as an import file.")

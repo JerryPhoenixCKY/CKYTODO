@@ -1,18 +1,18 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-[简体中文](README.md) · **English**　|　**v1.22.0** · Windows 10 / 11 · macOS 13+
+[简体中文](README.md) · **English**　|　**v1.23.0** · Windows 10 / 11 · macOS 13+
 
 **CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe)
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe)
 
-[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/workflows/macos.yml) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [Install](#installation) · [Tasks](#tasks-and-lists) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [History](#development-history)
 
 ![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
-**New in 1.22.0**　Pick a system font or import TTF and OTF files in Settings → Data & font. Preview your own text and save a separate choice for each language.
+**New in 1.23.0**　Select completed tasks across pages and move them to Trash together. Restore them within 30 days in **Settings → Trash**, including their completion status, steps, notes and deadlines.
 
 ## Installation
 
@@ -20,16 +20,16 @@
 
 | Platform | First launch | Returning to the app |
 | --- | --- | --- |
-| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
-| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
-| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
+| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
+| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
 **Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
 <details>
 <summary>Verify the download</summary>
 
-Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.22.0/SHA256SUMS.txt).
+Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/latest/download/SHA256SUMS.txt).
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS Terminal　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -63,7 +63,17 @@ The screenshots use sample tasks and classes. Mac images show a preview of the a
 
 **Undo an accidental checkmark.** Check off or reopen a task in the main list and you have **eight seconds** to undo. If completion created the next occurrence, undo removes the new copy and restores the prior widget order. Changing views, editing the search or saving another change ends that undo window.
 
-Closing an edited task or list lets you return to the unsaved draft. Deleting a task removes its steps. Deleting a custom list moves its tasks to Inbox. [View the confirmation dialog](docs/screenshots/delete-confirmation.png)
+Closing an edited task or list lets you return to the unsaved draft. Deleting a custom list moves its tasks to Inbox.
+
+### Bulk deletion and Trash (1.23.0 and later)
+
+Open **Completed → Bulk delete**. Pick individual tasks or select all pages, check the count, then confirm the move to Trash. Only completed tasks move. Upcoming occurrences, list deadlines and imported calendar events stay in place.
+
+In **Settings → Trash**, check how much time remains, restore one or all tasks, or confirm permanent deletion. Restored tasks keep their completion status, steps, notes and deadlines. If the original list is gone, the task returns to Inbox.
+
+Trash keeps tasks for **30 days** from the moment you delete them, whether individually or in bulk. Expired tasks are permanently deleted automatically. If CKYTODO was closed when a task expired, cleanup runs at the next launch. Manual backups and offline exports omit Trash. Earlier exports remain unchanged.
+
+<p align="center"><img src="docs/screenshots/trash-en.png" width="560" alt="Trash with list names, completion status, remaining time and restore buttons"></p>
 
 ## Voice input
 
@@ -196,6 +206,7 @@ Click a card above for a full workspace preview. Buttons lift on hover and press
 | Data & font | Choose, import and preview fonts per language, create backups and offline copies, restore data and open the data folder |
 | Personalize | Four themes, motion, progress card, side panel, 3 / 5 / 8 / 10 upcoming items, counts, list names, tags, weekend tint, widget text size and visible details. This page can be reset independently. |
 | Voice & AI | API formats, addresses, keys, model discovery, custom IDs and clearing credentials |
+| Trash | Check remaining time, restore one or all tasks, delete permanently or empty Trash |
 
 | Workspace and language | Themes and layout |
 | --- | --- |

@@ -62,12 +62,15 @@ class Store {
             view.CKReceive({ type: "conflict", id: message.id, revision: this.revision, xml: this.xml });
             return false;
         }
-        this.backup = this.xml ?? message.xml;
+        if (message.cleanBackup) this.backup = message.cleanBackup;
+        else if (message.restore || message.recovery) this.backup ??= message.xml;
+        else this.backup = this.xml ?? message.xml;
         this.xml = message.xml;
         this.revision++;
         for (const target of this.views)
             target.CKReceive({ type: "state", id: target === view ? message.id : undefined,
-                revision: this.revision, xml: this.xml });
+                revision: this.revision, xml: this.xml,
+                ...(message.cleanBackup || message.restore || message.recovery ? {backup: this.backup} : {}) });
         return true;
     }
     error({ message, view }) { view.CKReceive({ type: "error", id: message.id, message: "模拟写入失败" }); }
@@ -342,6 +345,7 @@ async function offlineExport() {
     const content = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR";
     const add = main.CKHost.change(s => {
         s.scheduleSources.push({id:"study", name:"Term", url:address, content});
+        s.trash.push({ ...main.CKModel.newTask(s), title:"Private trash", deletedAtUtcMs:store.now });
     });
     store.commit(await store.takeWrite()); await add;
     await main.CKHost.command("exportOffline");
@@ -351,7 +355,109 @@ async function offlineExport() {
     assert.equal(JSON.parse(offline.xml).scheduleSources[0].content, content);
     assert(!offline.xml.includes(address));
     assert.equal(JSON.parse(full.xml).scheduleSources[0].url, address);
+    for (const {xml} of [offline, full]) assert(!xml.includes("Private trash"));
+    assert(store.xml.includes("Private trash"));
     assert.equal(main.CKHost.state.scheduleSources[0].url, address);
+}
+
+async function trashLifecycle() {
+    const store = new Store(), main = store.connect("index"), card = store.connect("widget");
+    const m = main.CKModel, keep = 30 * 86400000;
+    const commit = async edit => {
+        const result = main.CKHost.change(edit);
+        store.commit(await store.takeWrite());
+        await result;
+    };
+    await commit(s => {
+        for (const id of ["done", "open", "old"]) s.tasks.push({ ...m.newTask(s), id, title: id,
+            done: id !== "open", due:"2020-02-02T14:30:00", reminderMinutes: 5, steps:[{ title:"one", done:true }] });
+    });
+    const beforeDeletion = store.xml;
+    await commit(s => assert.equal(m.moveToTrash(s, ["done","open","old","missing","done"], true), 2));
+    assert.equal(card.CKHost.state.tasks.length, 1);
+    assert.equal(card.CKHost.state.trash.length, 2);
+    assert.equal(store.backup, store.xml, "both files retain the deletion timestamp");
+    const restart = new Store(store.xml, beforeDeletion);
+    restart.now = store.now + keep;
+    const screen = restart.connect("index");
+    restart.connect("widget");
+    const cleanup = await restart.takeWrite();
+    assert.equal(restart.writes.length, 0, "startup cleanup runs only once and only in the main window");
+    assert.equal(JSON.parse(cleanup.message.cleanBackup).tasks.length, 1, "purge also removes active copies in .bak");
+    restart.commit(cleanup);
+    await screen.CKHost.flush();
+    assert.equal(screen.CKHost.state.trash.length, 0);
+    const recovery = new Store("broken", restart.backup);
+    const recovered = recovery.connect("index");
+    recovery.commit(await recovery.takeWrite());
+    await recovered.CKHost.flush();
+    assert.equal(recovered.CKHost.state.tasks.length, 1, "recovery cannot resurrect purged tasks");
+
+    store.now += keep - 1;
+    await commit(s => assert.equal(m.restoreFromTrash(s, ["done", "done"]), 1));
+    const done = card.CKHost.state.tasks.find(t => t.id === "done");
+    assert(done.done && done.steps[0].done && !("deletedAtUtcMs" in done));
+    await commit(s => {
+        s.options.remindersEnabled = false;
+        assert.equal(m.moveToTrash(s, ["open"]), 1);
+    });
+    main.CKReceive({type:"tick"});
+    await main.CKHost.flush();
+    assert.equal(store.writes.length, 0, "not one millisecond early");
+    store.now++;
+    const warnings = [];
+    main.console = { ...console, warn: message => warnings.push(message) };
+    main.CKReceive({type:"tick"});
+    main.CKReceive({type:"tick"});
+    card.CKReceive({type:"tick"});
+    store.error(await store.takeWrite());
+    await settle();
+    assert.equal(warnings.length, 1, "one retry notice for a failed cleanup");
+    assert.equal(store.writes.length, 0, "simultaneous ticks are coalesced");
+    assert.equal(main.CKHost.state.trash.length, 2, "a failed write never advances live state");
+    assert.equal(m.restoreFromTrash(structuredClone(main.CKHost.state), ["old"]), 0, "expired tasks cannot be restored during a disk fault");
+    const rows = setRows(card, 8);
+    main.CKReceive({type:"tick"});
+    const widget = await store.takeWrite(), retry = await store.takeWrite();
+    assert(store.commit(widget));
+    assert(!store.commit(retry), "a concurrent widget edit invalidates the purge");
+    store.commit(await store.takeWrite());
+    await rows; await main.CKHost.flush();
+    for (const page of [main,card]) {
+        assert.equal(page.CKHost.state.options.widgetRows, 8);
+        assert.equal(page.CKHost.state.trash.length, 1);
+        assert.equal(page.CKHost.state.trash[0].id, "open");
+    }
+    await commit(s => assert.equal(m.purgeTrash(s, ["open"]), 1));
+    assert.equal(JSON.parse(store.backup).trash.length, 0);
+    assert.equal(JSON.parse(store.backup).tasks[0].id, "done", "unrelated records survive cleanup");
+}
+
+async function trashImport() {
+    const store = new Store(), main = store.connect("index"), m = main.CKModel;
+    const local = m.fresh();
+    for (const id of ["local","conflict","keep"]) local.tasks.push({ ...m.newTask(local,"study"), id, title:id });
+    store.backup = JSON.stringify(local);
+    m.moveToTrash(local, ["local","conflict"]);
+    store.xml = JSON.stringify(local); store.revision++;
+    store.boot(main);
+    const imported = m.fresh();
+    m.removeList(imported, "study");
+    imported.tasks.push({ ...m.newTask(imported), id:"conflict", title:"incoming" });
+    main.CKReceive({type:"import",xml:JSON.stringify(imported)});
+    const write = await store.takeWrite();
+    for (const xml of [write.message.archiveXML, write.message.cleanBackup]) {
+        const copy = JSON.parse(xml);
+        assert.equal(copy.trash.length, 0);
+        assert.deepEqual(copy.tasks.map(t => t.id), ["keep"], "valid archives omit deleted records");
+    }
+    store.commit(write);
+    await main.CKHost.flush();
+    const saved = main.CKHost.state;
+    assert.equal(saved.trash.length, 1);
+    assert.equal(saved.trash[0].id, "local");
+    assert.equal(saved.trash[0].listId, "inbox");
+    assert.equal(saved.tasks[0].title, "incoming");
 }
 
 async function batchReminders() {
@@ -399,7 +505,8 @@ async function batchReminders() {
 }
 
 (async () => {
-    for (const run of [concurrency, undoRevision, language, recovery, importRace, reminders, batchReminders, offlineExport]) {
+    for (const run of [concurrency, undoRevision, language, recovery, importRace, reminders, batchReminders, offlineExport,
+        trashLifecycle, trashImport]) {
         const watchdog = setTimeout(() => {
             console.error("TIMEOUT  " + run.name);
             process.exit(1);
