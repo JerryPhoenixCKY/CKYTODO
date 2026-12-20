@@ -1518,9 +1518,18 @@
         assert.ok(offset>0);assert.equal(await main.js('document.querySelector(".time-grid-scroll").scrollTop'),offset);
         await main.click('[data-period="1"]');assert.match(await main.read(".week-days"),/实验课/);
         assert.equal(await main.js('document.querySelectorAll(".now-rule,.now-label").length'),0,"no clock outside this week");
+        // Tomorrow can be the first day of the next week. The overnight class then extends its axis to midnight.
+        const tomorrow=nextStamp.slice(0,4)+"-"+nextStamp.slice(4,6)+"-"+nextStamp.slice(6);
+        if(await main.js('document.querySelector(".time-track").dataset.column')===tomorrow){
+            assert.equal(await main.js('document.querySelector(".time-track").dataset.first'),"0");
+            assert.match(await main.read(".time-track"),/跨夜观测/);
+        }
+        // The third occurrence is always clear of the overnight event, regardless of the weekday.
+        await main.click('[data-period="1"]');assert.match(await main.read(".week-days"),/实验课/);
         await resize(1360,815);
         assert.ok(await main.js(`(()=>{const grid=document.querySelector(".time-grid-scroll");
-            return document.querySelector(".hour-axis").lastElementChild.textContent==="18:00" && grid.scrollHeight<=grid.clientHeight+1;})()`),
+            return document.querySelector(".time-track").dataset.first==="8" &&
+                document.querySelector(".hour-axis").lastElementChild.textContent==="18:00" && grid.scrollHeight<=grid.clientHeight+1;})()`),
             "the full standard week fits on a desktop window");
         await main.click('[data-calendar-view="day"]');await wait('CKHost.state.options.calendarView==="day"');
         assert.match(await main.read(".pane"),/09:30–11:00/);

@@ -33,6 +33,7 @@ test("Versioned downloads, bilingual notes and tag-pinned screenshots", () => {
 test("Automatic notes, safe subjects, history, retries and line endings", t => {
     const docs = new Map(["README.md", "README.en.md"].map((file, i) =>
         [path.join(root, file), read(file).replace(/\r?\n/g, i ? "\n" : "\r\n")]));
+    docs.set(path.join(root, "README.en.md"), docs.get(path.join(root, "README.en.md")) + "\r\n");
     const original = fs.readFileSync;
     t.mock.method(fs, "readFileSync", (file, ...args) => docs.get(file) ?? original(file, ...args));
     const options = {...release, version:"998.2.1", previous:"1.24.1",

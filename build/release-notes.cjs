@@ -63,8 +63,8 @@ function renderNotes({version, previous, date, runId, subjects = [], files = [],
         }).join(" · "));
 
         const source = fs.readFileSync(path.join(root, file), "utf8");
-        const eol = source.includes("\r\n") ? "\r\n" : "\n";
-        const lines = source.split(eol);
+        const eol = source.match(/\r?\n/)?.[0] ?? "\n";
+        const lines = source.split(/\r?\n/);
         const end = lines.indexOf("</details>");
         let header = lines.slice(0, end).join("\n");
         function update(pattern, value) {
