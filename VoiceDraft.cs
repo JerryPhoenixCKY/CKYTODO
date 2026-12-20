@@ -27,6 +27,42 @@ namespace Dayfold
                     .Replace("{{DAYS}}", String.Join(", ", dates));
         }
 
+        // Only a single, explicit day + clock + short action can skip remote extraction.
+        // Leave modifiers, bare 12-hour times and self-corrections to the configured model.
+        internal static string QuickTask(string transcript)
+        {
+            if (String.IsNullOrEmpty(transcript) || transcript.Length > 96) return null;
+            const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+            var en = Regex.Match(transcript,
+                @"^(today|tomorrow),? (?:at )?(1[0-2]|0?[1-9])(?::([0-5][0-9]))? ([ap])\.?m\.?,? ((?:call|email|text|meet|visit|contact) [a-z][a-z'-]{0,29})[.!]?$", options);
+            if (en.Success && !Regex.IsMatch(en.Groups[5].Value, @"\b(?:today|tomorrow|daily|weekly|monthly|yearly|urgent|important|again|every|later|back|instead|reminder|now)$", options)) {
+                int hour = Int32.Parse(en.Groups[2].Value, CultureInfo.InvariantCulture) % 12 + (en.Groups[4].Value.ToLowerInvariant() == "p" ? 12 : 0);
+                return new JavaScriptSerializer().Serialize(new {
+                    title = en.Groups[5].Value, date = en.Groups[1].Value.ToLowerInvariant(),
+                    time = hour.ToString("00", CultureInfo.InvariantCulture) + ":" + (en.Groups[3].Success ? en.Groups[3].Value : "00")
+                });
+            }
+            var zh = Regex.Match(transcript,
+                @"^(今天|明天|后天|後天)[，, ]? *(?:(早上|上午|下午|晚上) *(1[0-2]|0?[1-9]|十一|十二|[一二两兩三四五六七八九十]) *[点點](半)?|([01]?[0-9]|2[0-3])[:：]([0-5][0-9]))[，, ]? *" +
+                @"((?:去)?(?:[开開](?:[组組]|例)?[会會]|上[课課]|跑步|健身|游泳|[练練]琴|取快[递遞]|[买買]菜|[买買]牛奶|(?:交|提交|[写寫])(?:[报報]告|作[业業]|[论論]文)))[。.!！]?$");
+            if (!zh.Success) return null;
+            string period = zh.Groups[2].Value;
+            string clock;
+            if (period.Length == 0) clock = zh.Groups[5].Value.PadLeft(2, '0') + ":" + zh.Groups[6].Value;
+            else {
+                var spoken = zh.Groups[3].Value.Replace('两', '二').Replace('兩', '二');
+                int hour = Array.IndexOf(new[] {"", "一","二","三","四","五","六","七","八","九","十","十一","十二"}, spoken);
+                if (hour < 0) hour = Int32.Parse(spoken, CultureInfo.InvariantCulture);
+                if (hour == 12 || (period == "下午" && hour > 7) || (period == "晚上" && hour < 5)) return null;
+                if (period == "下午" || period == "晚上") hour += 12;
+                clock = hour.ToString("00", CultureInfo.InvariantCulture) + (zh.Groups[4].Success ? ":30" : ":00");
+            }
+            string day = zh.Groups[1].Value;
+            return new JavaScriptSerializer().Serialize(new {
+                title = zh.Groups[7].Value, date = day == "今天" ? "today" : day == "明天" ? "tomorrow" : "in2days", time = clock
+            });
+        }
+
         internal static TodoList SpokenList(IEnumerable<TodoList> lists, string spoken)
         {
             if (String.IsNullOrWhiteSpace(spoken)) return null;
@@ -145,6 +181,11 @@ namespace Dayfold
                     Steps = Items(field("steps"), 64).Select(t => Text(t, 256)).ToArray()
                 };
                 Require(result.Title != null);
+                int offset = Array.IndexOf(new[] { "today", "tomorrow", "in2days" }, result.Date);
+                if (offset >= 0) {
+                    Require((string)rawDate == result.Date);
+                    result.Date = localNow.Date.AddDays(offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                }
                 bool timed = !String.IsNullOrEmpty(result.Time);
                 if (timed) ReadDate(result.Time, "HH:mm");
                 string repeat = Text(field("repeat"), 7);

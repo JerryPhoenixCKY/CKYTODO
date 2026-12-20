@@ -30,6 +30,15 @@ final class ScheduleFixtureProtocol: URLProtocol, @unchecked Sendable {
             chunks = [Data(repeating: 65, count: 1024 * 1024), Data(repeating: 66, count: 1024 * 1024 + 1)]
         case "/partial":
             status = 206
+        case "/voice/audio/transcriptions":
+            if request.httpMethod == "POST", request.value(forHTTPHeaderField: "Authorization") == "Bearer speech-probe",
+               request.value(forHTTPHeaderField: "x-api-key") == nil, request.value(forHTTPHeaderField: "Cookie") == nil {
+                chunks = [Data("{\"text\":".utf8), Data("\"明天练琴\"}".utf8)]
+            } else { status = 401 }
+        case "/voice/oversize":
+            chunks = [Data(repeating: 65, count: 512 * 1024), Data([66])]
+        case "/voice/pending":
+            return // No response until the client cancels its task.
         case "/voice/chat/completions":
             if request.httpMethod == "POST", request.value(forHTTPHeaderField: "Authorization") == "Bearer parse-probe" {
                 chunks = [Data(#"{"choices":[{"message":{"content":"{\"title\":\"练琴\"}"}}]}"#.utf8)]
@@ -77,8 +86,57 @@ extension MacHost {
         verifyVoice()
     }
 
+    private func verifyVoicePCM() throws {
+        func wave(_ samples: [Int16], padded: Bool = false) -> Data {
+            let count = samples.count * 2
+            var wav = Data("RIFF".utf8)
+            withUnsafeBytes(of: UInt32(36 + count + (padded ? 10 : 0)).littleEndian) { wav.append(contentsOf: $0) }
+            wav.append(contentsOf: "WAVEfmt ".utf8)
+            wav.append(contentsOf: [16, 0, 0, 0, 1, 0, 1, 0, 128, 62, 0, 0, 0, 125, 0, 0, 2, 0, 16, 0])
+            if padded {
+                wav.append(contentsOf: "JUNK".utf8)
+                wav.append(contentsOf: [1, 0, 0, 0, 255, 0])
+            }
+            wav.append(contentsOf: "data".utf8)
+            withUnsafeBytes(of: UInt32(count).littleEndian) { wav.append(contentsOf: $0) }
+            samples.withUnsafeBytes { wav.append(contentsOf: $0) }
+            return wav
+        }
+        let frame = 320
+        var input = [Int16](repeating: 0, count: frame * 200)
+        for i in input.indices {
+            let n = i / frame
+            let level: Int16
+            if n == 50 || n == 149 { level = 80 }
+            else if (70..<90).contains(n) || (115..<130).contains(n) { level = n % 2 == 0 ? 1000 : 3000 }
+            else { continue }
+            input[i] = i % 80 < 40 ? level : -level
+        }
+        let keep = (35 * frame)..<(165 * frame)
+        guard try VoicePCM.prepare(wave(input, padded: true)) == wave(input[keep].map { $0 * 3 }) else {
+            failTest("PCM gain, edge padding, quiet syllables and interior pauses")
+        }
+        input[75 * frame] = .min
+        guard try VoicePCM.prepare(wave(input)) == wave(Array(input[keep])) else { failTest("Full-scale PCM clipping") }
+        var noise = [Int16](repeating: 0, count: frame * 80)
+        for i in (30 * frame)..<(50 * frame) {
+            let level: Int16 = i < 40 * frame ? 1024 : 2048
+            noise[i] = i % 2 == 0 ? level : -level
+        }
+        var malformed = wave(input, padded: true)
+        malformed[43] = 255  // JUNK chunk larger than file
+        var stereo = wave(input)
+        stereo[22] = 2
+        guard try VoicePCM.prepare(wave(noise)) == wave(noise),
+              try VoicePCM.prepare(malformed) == malformed, try VoicePCM.prepare(stereo) == stereo,
+              (try? VoicePCM.prepare(wave([Int16](repeating: 0, count: 16_000), padded: true))) == nil else {
+            failTest("PCM noise, unknown formats, malformed WAV and digital silence")
+        }
+    }
+
     private func verifyVoice() {
         do {
+            try verifyVoicePCM()
             let fields: [String: Any] = ["shared": false, "speechUrl": "https://speech.example.test/v1/",
                 "speechModel": "transcribe", "speechKey": "speech-probe", "chatModel": "draft",
                 "chatUrl": "https://calendar.example.test/voice", "chatKey": "parse-probe"]
@@ -105,6 +163,15 @@ extension MacHost {
                 failTest("Voice calendar through daylight saving time")
             }
             let speech = try VoiceAPI.transcription(settings, wav: audio)
+            for model in ["gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe-diarize", "custom"] {
+                for host in ["api.openai.com", "api.openai.com.example.test"] {
+                    let probe = try settings.edited(["speechUrl": "https://\(host)/v1", "speechModel": model, "speechKey": "probe"])
+                    let multipart = try VoiceAPI.transcription(probe, wav: audio).httpBody ?? Data()
+                    let supported = host == "api.openai.com" && model.hasSuffix("-transcribe")
+                    guard (multipart.range(of: Data("name=\"prompt\"".utf8)) != nil) == supported,
+                          multipart.range(of: Data("name=\"language\"".utf8)) == nil else { failTest("Voice hint compatibility") }
+                }
+            }
             let chat = try VoiceAPI.parse(settings, text: "明天练琴")
             let body = try JSONSerialization.jsonObject(with: chat.httpBody ?? Data()) as? [String: Any]
             let messages = body?["messages"] as? [[String: String]]
@@ -133,24 +200,61 @@ extension MacHost {
                 "chatUrl": "https://calendar.example.test/voice/messages"], listingSpeech: false)
             let models = try candidate.endpoint(speech: false, models: true)
             guard models.httpBody == nil, !models.httpShouldHandleCookies else { failTest("Voice discovery request") }
-            let config = URLSessionConfiguration.ephemeral
-            config.protocolClasses = [ScheduleFixtureProtocol.self]
+            let sameHost = try VoiceSettings().edited(["speechUrl": "https://calendar.example.test/voice",
+                                                      "speechModel": "transcribe", "speechKey": "speech-probe"])
+            try verifyVoiceTransport(speech: VoiceAPI.transcription(sameHost, wav: audio), chat: chat,
+                                     models: models, local: local.endpoint(speech: false))
+        } catch { failTest("Voice setup or prompt missing") }
+    }
+
+    private func verifyVoiceTransport(speech: URLRequest, chat: URLRequest, models: URLRequest, local: URLRequest) {
+        let sessions = VoiceSessions(protocolClasses: [ScheduleFixtureProtocol.self])
+        let api = sessions.session(for: speech), discovery = sessions.session(for: models)
+        let loopback = sessions.session(for: local)
+        guard sessions.session(for: chat) === api, discovery !== api, loopback !== api,
+              loopback.configuration.connectionProxyDictionary?.isEmpty == true,
+              api.configuration.timeoutIntervalForResource == chat.timeoutInterval,
+              discovery.configuration.timeoutIntervalForResource == models.timeoutInterval,
+              [api, discovery, loopback].allSatisfy({ session in
+                  let config = session.configuration
+                  return !config.httpShouldSetCookies && config.httpCookieStorage == nil &&
+                      config.urlCredentialStorage == nil && config.urlCache == nil
+              }) else { failTest("Voice session reuse, isolation or deadline") }
+
+        // Mix cancellable and failing requests with two differently authenticated
+        // uploads on the same origin, plus discovery on its own deadline.
+        let pending = DispatchGroup()
+        @discardableResult
+        func probe(_ request: URLRequest, _ accepts: @escaping (Result<Data, Error>) -> Bool) -> URLSessionDataTask {
+            pending.enter()
             let upload = VoiceUpload { result in
-                let answer = try? VoiceAPI.text(result.get(), format: .chat, speech: false)
+                let ok = accepts(result)
                 DispatchQueue.main.async {
-                    guard answer == #"{"title":"练琴"}"# else { self.failTest("Voice transport fixture") }
-                    let discovery = VoiceUpload { data in
-                        let ids = try? VoiceAPI.models(data.get(), format: .anthropic, key: "parse-probe", host: models.url?.host)
-                        DispatchQueue.main.async {
-                            guard ids == ["custom:α"] else { self.failTest("Voice model discovery fixture") }
-                            self.waitForPages()
-                        }
-                    }
-                    _ = discovery.send(models, configuration: config)
+                    guard ok else { self.failTest("Voice transport fixture \(request.url?.path ?? "")") }
+                    pending.leave()
                 }
             }
-            _ = upload.send(chat, configuration: config)
-        } catch { failTest("Voice setup or prompt missing") }
+            return upload.send(request, sessions: sessions)
+        }
+        var request = chat
+        request.url = URL(string: "https://calendar.example.test/voice/pending")
+        let cancelled = probe(request) { (try? $0.get()) == nil }
+        probe(models) { (try? VoiceAPI.models($0.get(), format: .anthropic, key: "parse-probe", host: models.url?.host)) == ["custom:α"] }
+        probe(speech) { (try? VoiceAPI.text($0.get(), format: .transcribe, speech: true)) == "明天练琴" }
+        cancelled.cancel()
+        request.url = URL(string: "https://calendar.example.test/voice/oversize")
+        probe(request) { result in
+            guard case .failure(let error) = result else { return false }
+            return error.localizedDescription == VoiceAPI.invalidResponse.localizedDescription
+        }
+        request = chat
+        request.setValue(nil, forHTTPHeaderField: "Authorization")
+        probe(request) { (try? $0.get()) == nil }
+        probe(chat) { (try? VoiceAPI.text($0.get(), format: .chat, speech: false)) == #"{"title":"练琴"}"# }
+        pending.notify(queue: .main) {
+            guard sessions.session(for: chat) === api else { self.failTest("Voice pool discarded a warm session") }
+            self.waitForPages()
+        }
     }
 
     private func verifyVoiceProviders(_ saved: VoiceSettings, audio: Data) throws {

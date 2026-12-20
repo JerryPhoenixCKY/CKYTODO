@@ -800,6 +800,22 @@
                     getComputedStyle(mic,"::after").content!=="none" && document.querySelector("#sheet [data-save]").disabled;
             })()`),"mic changes to stop while recording, save waits for the draft");
         };
+        const checkGuide=async language=>{
+            await anchored();
+            const [status,...fields]={
+                zh:["录音中","任务","清单","重要程度","时间","重复","提醒","子步骤"],
+                "zh-Hant":["錄音中","任務","清單","重要程度","時間","重複","提醒","子步驟"],
+                en:["Recording","Task","List","Priority","Time","Repeat","Reminder","Steps"]
+            }[language];
+            assert.equal(await main.read("#voice-status"),status);
+            assert.match(await main.read(".voice-duration"),/^\d:\d\d \/ 5:00$/);
+            assert.deepEqual(await main.js('Array.from(document.querySelectorAll("#voice-guide li"),li=>li.innerText)'),fields);
+            const body=await main.js('document.querySelector("#voice-popover .voice-detail").innerText');
+            assert.equal(body.replace(/\s/g,""),fields.join(""),"show only the seven dictation cues without an example or provider address");
+            assert.ok(await layout("#voice-guide,.voice-card,#voice-cancel"),"recording controls and field labels remain visible");
+            assert.ok(await main.js('document.querySelector(".voice-card").scrollHeight<=document.querySelector(".voice-card").clientHeight+1'),
+                "the recording card fits without scrolling at 150%");
+        };
         const stop=async text=>{
             await mic();await respond("voiceStop",{text});await phase("parsing");
         };
@@ -937,11 +953,7 @@
         await main.receive({type:"voiceCancelled",message:"Interrupted"});
         await idle();
         assert.match(await main.read("#voice-hint"),/Interrupted/);
-        await begin();
-        await anchored();
-        assert.match(await main.read("#voice-routing"),/transcribe.invalid.*custom.invalid/);
-        const example=await main.read("#voice-guide");
-        for(const detail of [/周/,/点/,/清单/,/紧急|重要/,/提醒/,/先.*再/])assert.match(example,detail);
+        await begin();await checkGuide("zh");
         await tap("#voice-cancel");await command("voiceCancel");await idle();
         assert.deepEqual(await snapshot(),before,"discard audio changes no draft fields");
         await begin();
@@ -951,6 +963,8 @@
         assert.equal(voiceCalls().length,seq,"five-minute limit does not upload before explicit stop");
         await mic();await respond("voiceStop",{ok:false,retry:true,message:"Offline"});
         await phase("retry");assert.match(await main.read("#voice-status"),/Offline/);
+        assert.ok(await main.js('document.querySelector("#voice-guide").hidden'));
+        assert.doesNotMatch(await main.read("#voice-popover"),/transcribe\.invalid|custom\.invalid/);
         await main.click("#voice-retry");await respond("voiceStop",{text:"组会原文"});
         const stale=await command("voiceParse");
         assert.deepEqual(stale,{id:stale.id,text:"组会原文"},"only the captured transcript goes to native parse");
@@ -1059,20 +1073,18 @@
         await act("newTask");await unconfigured(noChat);
         assert.match(await main.read("#voice-pref"),/Settings/i);
         await main.click("#voice-cancel");await idle();
-        await begin();await anchored();
-        assert.match(await main.read("#voice-guide"),/Mandarin or English/);
+        await begin();await checkGuide("en");
         await main.click("#voice-cancel");await command("voiceCancel");await idle();
         await main.click(".editor-actions [data-close]");
         await wait('!document.querySelector("#sheet").open');
         // Exercise cross-language drafts with simulated native transcription and extraction replies.
-        for (const [ui,text,title,list,guide] of [
-            ["en","周一早上九点复习，放到学习清单","复习","学习",/Mandarin or English/],
-            ["zh-Hant","Study every Monday at nine in the morning on my Study list.","Study","Study list",/普通話或英語/],
-            ["zh","每週一早上九點看書，放進學習清單","看書","學習清單",/普通话或英语/]
+        for (const [ui,text,title,list] of [
+            ["en","周一早上九点复习，放到学习清单","复习","学习"],
+            ["zh-Hant","Study every Monday at nine in the morning on my Study list.","Study","Study list"],
+            ["zh","每週一早上九點看書，放進學習清單","看書","學習清單"]
         ]) {
             await language(ui);
-            await act("newTask");await begin();await anchored();
-            assert.match(await main.read("#voice-guide"),guide);
+            await act("newTask");await begin();await checkGuide(ui);
             await stop(text);
             const request=await respond("voiceParse",{text:JSON.stringify({title,list,date:"2027-01-04",time:"09:00",repeat:"weekly",weekdays:[1]})});
             assert.equal(request.text,text,"dictation is passed through verbatim, regardless of UI language");
@@ -1083,6 +1095,31 @@
             await wait('!document.querySelector("#sheet").open');
         }
         await act("newTask");
+        for(const [spoken,title,date,time] of [
+            ["明天下午两点半开组会。","开组会","2028-02-29","14:30"],
+            ["後天上午九點交報告","交報告","2028-03-01","09:00"],
+            ["今天 23:59 取快递","取快递","2028-02-28","23:59"],
+            ["Tomorrow at 3:30 pm, call Alex.","call Alex","2028-02-29","15:30"],
+            ["Today at 12 a.m. email Jo","email Jo","2028-02-28","00:00"]
+        ]){
+            await begin();
+            await main.js(`window.RealDate=Date;window.Date=class extends RealDate {
+                constructor(...args){super(...(args.length?args:["2028-02-28T23:59:59"]));}
+            };true`);
+            let stopRequest;
+            try {await mic();stopRequest=await command("voiceStop");}
+            finally {await main.js("window.Date=RealDate;delete window.RealDate;true");}
+            await main.receive({type:"voiceResult",id:stopRequest.id,ok:true,text:spoken});
+            await idle();
+            assert.deepEqual(await main.js('["task-title","field-date","field-time"].map(id=>document.getElementById(id).value)'),
+                [title,date,time],"single request using the day before the transcription delay");
+        }
+        for(const spoken of ["明天下午两点开会提前十分钟提醒","明天三点开会","明天上午九点开会，改到十点","Tomorrow at 3 pm call Alex urgently"]){
+            await begin();await stop(spoken);
+            const req=await respond("voiceParse",{text:JSON.stringify({title:"Check",date:"tomorrow",time:"10:00"})});
+            assert.equal(req.text,spoken,"uncertain or compound input still goes to extraction");
+            await idle();
+        }
         for(const [clock,weekdays,time,date,expected] of [
             ["2027-12-31T21:30:59",[1],"09:00","next","2028-01-03"],
             ["2027-12-31T21:30:59",[5],"21:30","next","2027-12-31"],

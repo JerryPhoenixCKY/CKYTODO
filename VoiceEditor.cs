@@ -41,6 +41,7 @@ namespace Dayfold
             IVoiceRecorder recorder;
             VoiceConfig config;
             byte[] audio;
+            DateTimeOffset stoppedAt;
             string transcript;
             CancellationTokenSource pending;
             Action<VoiceDraft> fill;
@@ -180,28 +181,39 @@ namespace Dayfold
                     };
                     Icon(stop, themed ? DialogTheme.DangerFill : DialogTheme.Paint(Brand.Rose), UiLang.Pick("停止录音并填入草稿", "Stop recording and fill draft"));
                     hint.Show(UiLang.Pick("正在录音", "Recording"), true, UiLang.Pick("取消录音", "Discard recording"));
-                    hint.Lines(UiLang.Pick("“每周一下午两点开组会，放进工作清单，标为重要。提前十分钟提醒我。先整理数据，再准备讲义。”",
-                        "“Team meeting every Monday at 2 pm. Add it to Work and mark it important. Remind me 10 minutes before. Gather data, then prepare slides.”"), true);
-                    var speech = new Uri(config.SpeechUrl).Authority;
-                    var chat = new Uri(config.Shared ? config.SpeechUrl : config.ChatUrl).Authority;
-                    hint.Lines(UiLang.Pick("任务 · 清单 · 重要程度 · 时间 · 重复 · 提醒 · 子步骤",
-                        "Task · List · Priority · Time · Repeat · Reminder · Steps"));
-                    hint.Lines(UiLang.Pick("可说普通话或英语，语言由转写模型自动识别。再点一次停止录音并填入草稿。",
-                        "Speak English or Mandarin. Your speech model detects the language. Click again to stop and fill the draft."));
-                    hint.Lines(speech == chat ? UiLang.Pick("录音和文字将发送至 ", "Audio and text go to ") + speech :
-                        UiLang.Pick("录音 → ", "Audio → ") + speech + UiLang.Pick("    文字 → ", "    Text → ") + chat);
                     elapsed.Restart(); hint.Elapsed(TimeSpan.Zero); clock.Start();
                 } catch (Exception error) { Cancel(); Failure(error); }
             }
 
-            void Stop(bool send)
+            async void Stop(bool send)
             {
+                stoppedAt = DateTimeOffset.Now;
                 clock.Stop();
-                try {
-                    var current = recorder;
-                    recorder = null;
-                    using (current) audio = current.Stop();
-                } catch (Exception error) { Cancel(); Failure(error); return; }
+                using (var request = new CancellationTokenSource()) {
+                    pending = request;
+                    try {
+                        using (var current = recorder) {
+                            recorder = null;
+                            var capture = current as IAsyncVoiceRecorder;
+                            if (capture == null) audio = current.Stop();
+                            else {
+                                var work = capture.StopAsync();
+                                if (!work.IsCompleted) Progress(UiLang.Pick("正在处理录音…", "Preparing audio…"));
+                                var bytes = await work;
+                                if (pending != request) {
+                                    Array.Clear(bytes, 0, bytes.Length);
+                                    return;
+                                }
+                                audio = bytes;
+                            }
+                        }
+                    } catch (Exception error) {
+                        if (pending != request) return;
+                        Cancel(); Failure(error); return;
+                    }
+                    pending = null;
+                    mic.IsEnabled = true;
+                }
                 if (send) Process();
                 else {
                     hint.Show(UiLang.Pick("已录满 5 分钟", "Five minutes recorded"), false, UiLang.Pick("丢弃录音", "Discard"));
@@ -246,9 +258,12 @@ namespace Dayfold
                             ReleaseAudio();
                             transcript = text;
                         }
-                        Progress(UiLang.Pick("正在整理待办…", "Preparing your task…"));
-                        var now = DateTimeOffset.Now;
-                        var answer = await VoiceService.ParseAsync(config, VoiceDraft.Prompt(now), transcript, request.Token);
+                        var now = stoppedAt;
+                        var answer = VoiceDraft.QuickTask(transcript);
+                        if (answer == null) {
+                            Progress(UiLang.Pick("正在整理待办…", "Preparing your task…"));
+                            answer = await VoiceService.ParseAsync(config, VoiceDraft.Prompt(now), transcript, request.Token);
+                        }
                         if (pending != request) return;
                         DateTime anchor;
                         proposal = VoiceDraft.ParseAt(answer, ParseDate(dueField.DateBox, out anchor) ? (DateTime?)anchor : null, now.DateTime, transcript);

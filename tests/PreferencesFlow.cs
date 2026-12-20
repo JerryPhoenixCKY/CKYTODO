@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -33,6 +34,11 @@ namespace Dayfold.Tests
                 owner = new Window { Title = "PreferencesFlow", Width = 100, Height = 100, Left = -16000, Top = -16000,
                     ShowInTaskbar = false, ShowActivated = false };
                 owner.Show();
+                var config = typeof(Planner).Assembly.GetType("Dayfold.VoiceConfig", true);
+                var testFile = Path.Combine(root, "test.dpapi");
+                var file = config.GetField("FileName", BindingFlags.NonPublic | BindingFlags.Static);
+                file.SetValue(null, testFile);
+                Require((string)file.GetValue(null) == testFile, "isolated voice settings");
                 var store = new Store(original);
                 var seed = AppState.Fresh();
                 seed.WidgetVisible = false;
@@ -127,7 +133,7 @@ namespace Dayfold.Tests
                     AddTask(planner, "选中日新建", "life", explicitDate, "生活", "紧急", explicitDate, "提前 15 分钟");
                     var explicitTask = recovered.Load().Tasks.Single(x => x.Title == "选中日新建");
                     Require(explicitTask.ListId == "life" && explicitTask.Due == explicitDate, "explicit list and calendar date override defaults");
-                    CheckVoice(planner, recovered, root);
+                    CheckVoice(planner, recovered, testFile);
                 }
                 Console.WriteLine("PASS  Seven settings pages, narrow layout, accent and widget options, scoped reset, live saves, restart, backup round-trip and task defaults");
                 return 0;
@@ -146,11 +152,18 @@ namespace Dayfold.Tests
             }
         }
 
-        private sealed class FakeMicrophone : IVoiceRecorder
+        private sealed class FakeMicrophone : IAsyncVoiceRecorder
         {
             internal static int Starts, Stops, Disposals;
+            internal static TaskCompletionSource<byte[]> Deferred;
             public void Start() { Starts++; }
             public void Dispose() { Disposals++; }
+            public Task<byte[]> StopAsync()
+            {
+                var source = Deferred;
+                Deferred = null;
+                return source == null ? Task.FromResult(Stop()) : source.Task;
+            }
             public byte[] Stop()
             {
                 Stops++;
@@ -160,13 +173,8 @@ namespace Dayfold.Tests
             }
         }
 
-        private static void CheckVoice(Planner planner, Store store, string root)
+        private static void CheckVoice(Planner planner, Store store, string testFile)
         {
-            var config = typeof(Planner).Assembly.GetType("Dayfold.VoiceConfig", true);
-            var testFile = Path.Combine(root, "test.dpapi");
-            var file = config.GetField("FileName", BindingFlags.NonPublic | BindingFlags.Static);
-            file.SetValue(null, testFile);
-            Require((string)file.GetValue(null) == testFile, "isolated voice settings");
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             try {
@@ -262,16 +270,15 @@ namespace Dayfold.Tests
                     Require(popup.IsVisible && FakeMicrophone.Starts == 1 && application.Windows.Count == windows &&
                         AutomationProperties.GetName(voice) == "停止录音并填入草稿" && !Find<Button>(editor, "创建任务").IsEnabled,
                         "one-click recording, active icon and locked save");
-                    Require(Walk(popup).OfType<TextBlock>().Any(t => t.Text.Contains("每周一下午两点")), "guidance during capture");
+                    CheckVoiceFields(popup, "任务", "清单", "重要程度", "时间", "重复", "提醒", "子步骤");
                     double width = editor.Width, height = editor.Height;
                     var layer = (FrameworkElement)editor.Content;
                     var zoom = layer.LayoutTransform;
-                    editor.Width = 370; editor.Height = 330;
-                    layer.LayoutTransform = new ScaleTransform(1.5, 1.5);
-                    editor.UpdateLayout(); PumpNetwork();
+                    CheckCompactVoiceHint(editor, popup);
                     Require(Hittable(editor, voice) && Hittable(editor, Find<Button>(editor, "取消录音")) &&
                         popup.TranslatePoint(new Point(), title).Y >= title.ActualHeight - 3,
                         "stop and cancel stay accessible at minimum window size and maximum zoom");
+                    CheckVoiceFields(popup, "任务", "清单", "重要程度", "时间", "重复", "提醒", "子步骤");
                     editor.Width = width; editor.Height = height; layer.LayoutTransform = zoom;
                     editor.UpdateLayout(); PumpNetwork();
                     Click(editor, "取消录音");
@@ -317,6 +324,47 @@ namespace Dayfold.Tests
                 Require(task.Timed && task.Due == new DateTime(2027, 1, 4, 14, 0, 0) && task.RepeatWeekdays == 10 &&
                     task.RepeatInterval == 2 && task.RepeatCount == 8 && task.ReminderMinutes == 20 && task.Steps.Count == 2 &&
                     task.Notes.Contains("私人备注") && task.Notes.Contains("208") && task.Tags == "实验室", "round trip after review");
+                Modal("新建任务 · CKYTODO", () => planner.EditTask(), editor => {
+                    var title = Find<TextBox>(editor, "任务名称");
+                    Click(editor, "语音输入");
+                    Click(editor, "停止录音并填入草稿");
+                    string audio = Reply(listener, "{\"text\":\"明天下午两点半开组会。\"}");
+                    WaitFor(() => title.Text == "开组会" && !title.IsReadOnly, "single-request dictation");
+                    Require(audio.Contains("/audio/transcriptions") && !listener.Pending() && Find<Button>(editor, "创建任务").IsEnabled,
+                        "quick task returns an editable draft without a second request");
+                    Click(editor, "取消");
+                    Click(editor, "放弃更改");
+                });
+                Modal("新建任务 · CKYTODO", () => planner.EditTask(), editor => {
+                    var work = new TaskCompletionSource<byte[]>();
+                    FakeMicrophone.Deferred = work;
+                    Click(editor, "语音输入");
+                    Click(editor, "停止录音并填入草稿");
+                    Click(editor, "取消处理");
+                    Click(editor, "语音输入");
+                    var discarded = new byte[] { 23, 11, 22 };
+                    work.SetResult(discarded);
+                    WaitFor(() => discarded.All(b => b == 0), "clear discarded audio after local processing");
+                    Require(!listener.Pending() && Find<Button>(editor, "停止录音并填入草稿").IsEnabled,
+                        "late audio cannot upload or affect the new recording");
+                    Click(editor, "取消录音");
+                    Click(editor, "取消");
+                });
+                foreach (string locale in new[] { "en", "zh-Hant" }) {
+                    bool english = locale == "en";
+                    Require(planner.UpdateOptions(o => o.Language = locale), "set voice hint language");
+                    Modal(english ? "New Task · CKYTODO" : "新增任務 · CKYTODO", () => planner.EditTask(), editor => {
+                        Click(editor, english ? "Voice input" : "語音輸入");
+                        var popup = Walk(editor).OfType<Grid>().Single(g => AutomationProperties.GetAutomationId(g) == "VoiceHint");
+                        CheckCompactVoiceHint(editor, popup);
+                        if (english) CheckVoiceFields(popup, "Task", "List", "Priority", "Time", "Repeat", "Reminder", "Steps");
+                        else CheckVoiceFields(popup, "任務", "清單", "重要程度", "時間", "重複", "提醒", "子步驟");
+                        Click(editor, english ? "Discard recording" : "取消錄音");
+                        Require(!popup.IsVisible && !listener.Pending(), "cancel localized voice input without upload");
+                        Click(editor, english ? "Cancel" : "取消");
+                    });
+                }
+                Require(planner.UpdateOptions(o => o.Language = "zh"), "restore settings language");
                 Settings(planner, w => {
                     Tab(w, "语音与 AI");
                     Select(w, "解析接口格式", "Claude · Anthropic");
@@ -345,6 +393,28 @@ namespace Dayfold.Tests
                 });
                 Console.WriteLine("PASS  Provider switching, editable IDs, local discovery, cancellation, voice setup, review and recurring task creation");
             } finally { listener.Stop(); }
+        }
+
+        private static void CheckCompactVoiceHint(Window editor, Grid popup)
+        {
+            editor.Width = 370; editor.Height = 330;
+            ((FrameworkElement)editor.Content).LayoutTransform = new ScaleTransform(1.5, 1.5);
+            editor.UpdateLayout(); PumpNetwork();
+            var fields = Walk(popup).OfType<WrapPanel>().Single();
+            Require(fields.Children[6].TranslatePoint(new Point(), fields).Y >
+                fields.Children[0].TranslatePoint(new Point(), fields).Y, "voice labels wrap at narrow widths");
+        }
+
+        private static void CheckVoiceFields(Grid popup, params string[] expected)
+        {
+            var timer = Walk(popup).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == "VoiceElapsed");
+            Require(timer.IsVisible && timer.Text.Length == 5 && timer.Text[2] == ':', "elapsed time during recording");
+            var details = Walk(popup).OfType<ScrollViewer>().Single();
+            var labels = Walk(details).OfType<TextBlock>().ToArray();
+            Require(labels.Select(t => t.Text).SequenceEqual(expected), "only the seven voice fields appear below the timer");
+            Require(labels.All(t => t.ActualWidth > 0 && t.TranslatePoint(new Point(), popup).X >= 0 &&
+                t.TranslatePoint(new Point(t.ActualWidth, 0), popup).X <= popup.ActualWidth + 1),
+                "voice labels stay within the hint");
         }
 
         private static bool Hittable(Window window, Button button)

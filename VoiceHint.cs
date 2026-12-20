@@ -82,14 +82,16 @@ namespace Dayfold
             internal void Show(string caption, bool recording, string closeLabel)
             {
                 details.Children.Clear();
+                if (recording) details.Children.Add(RecordingFields());
                 scroller.ScrollToTop();
                 heading.Text = caption;
+                indicator.Opacity = 1;
                 indicator.Background = recording ? DialogTheme.Error : Accent;
                 timer.Text = "";
                 timer.Visibility = recording ? Visibility.Visible : Visibility.Collapsed;
                 dismiss.ToolTip = closeLabel + "  (Esc)";
                 AutomationProperties.SetName(dismiss, closeLabel);
-                desiredWidth = recording ? 386 : 310;
+                desiredWidth = recording ? (UiLang.En ? 390 : 350) : 310;
                 if (!Visible) {
                     popup.Visibility = Visibility.Visible;
                     popup.LayoutUpdated += Reposition;
@@ -104,15 +106,31 @@ namespace Dayfold
                     indicator.Opacity = duration.Milliseconds < 500 ? 1 : .45;
             }
 
-            internal void Lines(string text, bool example = false)
+            static WrapPanel RecordingFields()
             {
-                var line = VoiceText(text);
-                if (example) {
-                    line.Foreground = Ink; line.FontSize = 13;
-                    details.Children.Add(new Border { Background = DialogTheme.Lavender, BorderBrush = Accent,
-                        BorderThickness = new Thickness(3, 0, 0, 0), Child = line,
-                        Margin = new Thickness(0, 6, 0, 6), Padding = new Thickness(8, 5, 8, 5) });
-                } else details.Children.Add(line);
+                var fields = new WrapPanel { Margin = new Thickness(-2) };
+                foreach (string name in new[] {
+                    UiLang.Pick("任务", "Task"), UiLang.Pick("清单", "List"),
+                    UiLang.Pick("重要程度", "Priority"), UiLang.Pick("时间", "Time"),
+                    UiLang.Pick("重复", "Repeat"), UiLang.Pick("提醒", "Reminder"), UiLang.Pick("子步骤", "Steps")
+                }) {
+                    var label = VoiceText(name);
+                    label.Foreground = Ink;
+                    fields.Children.Add(new Border { Background = DialogTheme.Tint, Child = label,
+                        BorderBrush = Line, BorderThickness = new Thickness(1),
+                        Margin = new Thickness(2), Padding = new Thickness(5, 2, 5, 2) });
+                }
+                fields.SizeChanged += delegate(object sender, SizeChangedEventArgs e) {
+                    if (!e.WidthChanged) return;
+                    var padding = e.NewSize.Width < 200 ? new Thickness(2, 1, 2, 1) : new Thickness(5, 2, 5, 2);
+                    foreach (Border field in fields.Children) field.Padding = padding;
+                };
+                return fields;
+            }
+
+            internal void Lines(string text)
+            {
+                details.Children.Add(VoiceText(text));
             }
 
             internal void Offer(string label, string id, Action click)

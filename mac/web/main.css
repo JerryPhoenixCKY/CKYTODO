@@ -366,7 +366,7 @@ dialog::backdrop { background:rgba(var(--shadow-rgb,0,0,0),.32); }
 .sheet-body:has(.voice-field) { scrollbar-gutter:stable; }
 .sheet-body.voice-busy { overflow:hidden; }
 #voice-popover {
-  position:absolute; z-index:6; top:calc(100% + .54rem); right:0; width:min(100%,24rem);
+  position:absolute; z-index:6; top:calc(100% + .54rem); right:0; width:min(100%,26rem);
   color:var(--ink); font-size:clamp(13px,.82rem,18px); line-height:1.45;
   background:var(--sheet-paper); border:1.5px solid var(--keyline); box-shadow:3px 3px var(--button-shadow);
 }
@@ -389,10 +389,16 @@ dialog::backdrop { background:rgba(var(--shadow-rgb,0,0,0),.32); }
 .voice-duration { font:700 .9em var(--font-mono); white-space:nowrap; }
 #voice-cancel,#voice-retry { padding:.18em .52em; font-size:.93em; color:var(--ink); }
 #voice-cancel { margin-left:auto; --depth:1px; }
-#voice-retry { background:var(--accent); color:var(--accent-ink); margin-top:.48em; }
+#voice-retry { background:var(--accent); color:var(--accent-ink); }
 .voice-detail:has(>:not([hidden])) { padding:.66em .8em; font-weight:550; }
-#voice-routing { font-size:.9em; color:var(--muted); }
-#voice-guide:not([hidden])+#voice-routing { margin-top:.38em; }
+.voice-detail:has(>#voice-guide:not([hidden])) { padding-block:.28em; }
+#voice-guide:not([hidden]) {
+  display:flex; flex-wrap:wrap; gap:.36em; margin:0; padding:0; list-style:none;
+}
+#voice-guide li {
+  color:var(--link); background:var(--tint); border:1px solid var(--control-line);
+  padding:.13em .4em; font-weight:650; white-space:nowrap;
+}
 #voice-pref {
   color:var(--link); padding:0; border:none; background:none; box-shadow:none; transform:none;
   text-decoration:underline; text-underline-offset:.2em; font-weight:700;
@@ -406,7 +412,6 @@ dialog::backdrop { background:rgba(var(--shadow-rgb,0,0,0),.32); }
 }
 @media (max-width:570px) {
   #voice-popover { font-size:clamp(13px,.82rem,3.75vw); }
-  #voice-status span { display:none; }
   .voice-top { padding:.42em .62em; }
   .voice-detail:has(>:not([hidden])) { padding:.55em .65em; }
 }

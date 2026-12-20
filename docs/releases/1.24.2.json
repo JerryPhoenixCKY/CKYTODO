@@ -1,0 +1,23 @@
+{
+  "title": "Voice input · 语音输入",
+  "zh": {
+    "summary": "录音浮窗精简为七个任务要素。部分时间明确的短句在转写后直接填入草稿，省去一次解析请求。",
+    "details": [
+      "录音结束后在后台处理首尾静音和偏低的音量，保留句中停顿。使用同一服务时可以复用连接。",
+      "优化普通话、英语和中英混说时的转写提示，区分截止时间、提前提醒和口头更正。",
+      "相对日期以停止录音时的本地时间为准，跨午夜重试也沿用原来的日期。所有草稿都可在保存前检查、修改或丢弃。"
+    ]
+  },
+  "en": {
+    "summary": "The recording panel shows seven task fields. Some short commands with an explicit date and time now fill the draft immediately after transcription, saving one API request.",
+    "details": [
+      "Background audio processing trims clear silence at the edges and boosts eligible quiet recordings while preserving pauses. Requests to the same service can reuse a connection.",
+      "Updated transcription hints for Mandarin, English and mixed speech. Task extraction distinguishes deadlines from reminders and takes spoken corrections into account.",
+      "Relative dates use the local time when recording stopped, even if a retry crosses midnight. Review, edit or discard each draft before saving."
+    ]
+  },
+  "images": [
+    { "stem": "voice-guide", "zh": "Windows 录音浮窗", "en": "Windows recording panel" },
+    { "stem": "mac-mic", "zh": "Mac 任务编辑器", "en": "Mac task editor" }
+  ]
+}

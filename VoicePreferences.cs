@@ -271,8 +271,8 @@ namespace Dayfold
                 try { config = VoiceConfig.Load(); }
                 catch (InvalidOperationException error) { config = new VoiceConfig(); Report(error.Message, true); }
                 var intro = VoiceText(UiLang.Pick(
-                    "可填基础地址或完整接口地址。密钥仅在本机加密保存，不随任务备份。",
-                    "Enter a base URL or full endpoint. Keys are encrypted on this device and excluded from backups."));
+                    "可填基础地址或完整接口地址。密钥仅在本机加密保存，不随任务备份。转写服务接收录音。需要解析时，解析服务接收转写文本和本地时间。服务商可能收费。",
+                    "Enter a base URL or full endpoint. Keys are encrypted on this device and excluded from backups. Audio goes to transcription. When needed, extraction receives the transcript and local time. Provider fees may apply."));
                 intro.Margin = new Thickness(0, 2, 0, 10);
                 Panel.Children.Add(intro);
                 shared = new CheckBox { Style = DialogTheme.Style("Setting"), IsChecked = config.Shared,

@@ -49,9 +49,15 @@
                   <button type="button" id="voice-cancel"></button>
                 </div>
                 <div class="voice-detail">
-                  <p id="voice-guide" hidden>${t("可说普通话或英语，由转写模型自动识别。","Speak Mandarin or English. Your transcription model detects the language.")}<br>${t("“下周起，每周一早上九点开组会，放到工作清单，标为紧急。提前十分钟提醒，先整理数据，再准备讲义。”",
-                    "“From next week, team meeting every Monday at 9 am. Add it to Work, mark it urgent and remind me 10 minutes before. Gather the data, then prepare handouts.”")}</p>
-                  <p id="voice-routing" hidden></p>
+                  <ul id="voice-guide" role="list" hidden>
+                    <li>${t("任务","Task")}</li>
+                    <li>${t("清单","List")}</li>
+                    <li>${t("重要程度","Priority")}</li>
+                    <li>${t("时间","Time")}</li>
+                    <li>${t("重复","Repeat")}</li>
+                    <li>${t("提醒","Reminder")}</li>
+                    <li>${t("子步骤","Steps")}</li>
+                  </ul>
                   <button type="button" id="voice-pref" hidden>${t("前往设置 → 语音与 AI","Open Settings → Voice & AI")}</button>
                   <button type="button" id="voice-retry" hidden></button>
                 </div>
@@ -79,6 +85,27 @@
             "日一二三四五六天".indexOf(day[4])%7;
     }
 
+    // Match the same narrow day + clock + single-action grammar as VoiceDraft.QuickTask.
+    function quickTask(text) {
+        if(!text || text.length>96)return null;
+        const en=/^(today|tomorrow),? (?:at )?(1[0-2]|0?[1-9])(?::([0-5][0-9]))? ([ap])\.?m\.?,? ((?:call|email|text|meet|visit|contact) [a-z][a-z'-]{0,29})[.!]?$/i.exec(text);
+        if(en && !/\b(?:today|tomorrow|daily|weekly|monthly|yearly|urgent|important|again|every|later|back|instead|reminder|now)$/i.test(en[5])){
+            const hour=Number(en[2])%12+(en[4].toLowerCase()==="p"?12:0);
+            return JSON.stringify({title:en[5],date:en[1].toLowerCase(),time:String(hour).padStart(2,"0")+":"+(en[3]||"00")});
+        }
+        const zh=/^(今天|明天|后天|後天)[，, ]? *(?:(早上|上午|下午|晚上) *(1[0-2]|0?[1-9]|十一|十二|[一二两兩三四五六七八九十]) *[点點](半)?|([01]?[0-9]|2[0-3])[:：]([0-5][0-9]))[，, ]? *((?:去)?(?:[开開](?:[组組]|例)?[会會]|上[课課]|跑步|健身|游泳|[练練]琴|取快[递遞]|[买買]菜|[买買]牛奶|(?:交|提交|[写寫])(?:[报報]告|作[业業]|[论論]文)))[。.!！]?$/.exec(text);
+        if(!zh)return null;
+        const [,day,period,spoken,half,h,m,title]=zh;
+        let time;
+        if(period){
+            let hour=Number(spoken)||["","一","二","三","四","五","六","七","八","九","十","十一","十二"].indexOf(spoken.replace(/[两兩]/,"二"));
+            if(hour===12 || (period==="下午" && hour>7) || (period==="晚上" && hour<5))return null;
+            if(period==="下午" || period==="晚上")hour+=12;
+            time=String(hour).padStart(2,"0")+(half?":30":":00");
+        }else time=h.padStart(2,"0")+":"+m;
+        return JSON.stringify({title,date:day==="今天"?"today":day==="明天"?"tomorrow":"in2days",time});
+    }
+
     // No arbitrary model output enters an HTML template or the planner. Reject
     // the entire suggestion before changing any controls if one field is invalid.
     function proposal(raw,currentDate,clock,transcript) {
@@ -97,7 +124,7 @@
         const rules={
             title:s=>string(s,256), list:s=>string(s,128), notes:s=>string(s,12000,true),
             tags:a=>items(a,32,64), steps:a=>items(a,64,256),
-            date:s=>s==="next"||date(s), time:s=>typeof s==="string"&&(s===""||/^([01]\d|2[0-3]):[0-5]\d$/.test(s)),
+            date:s=>["next","today","tomorrow","in2days"].includes(s)||date(s), time:s=>typeof s==="string"&&(s===""||/^([01]\d|2[0-3]):[0-5]\d$/.test(s)),
             priority:n=>integer(n,0,2), reminderMinutes:n=>integer(n,-1,43200),
             repeat:s=>["none","daily","weekly","monthly","yearly"].includes(s),
             interval:n=>integer(n,1,999), until:date, count:n=>integer(n,1,9999),
@@ -112,6 +139,13 @@
             p[key]=typeof value==="string"?value.trim():key==="steps"||key==="tags"?value.map(s=>s.trim()):value;
         }
         check(p.title);
+        const offset=["today","tomorrow","in2days"].indexOf(p.date);
+        if(offset>=0){
+            const day=new Date(clock.slice(0,10)+"T00:00:00Z");
+            day.setUTCDate(day.getUTCDate()+offset);
+            p.date=day.toISOString().slice(0,10);
+            check(date(p.date));
+        }
         if(p.date && (!p.repeat || p.repeat==="weekly") &&
             !["weekdays","interval","count","until"].some(key=>Object.hasOwn(obj,key))){
             const n=spokenWeekday(transcript);
@@ -197,7 +231,7 @@
         </section>`;
         $(".sheet-body").innerHTML=`<section id="voice-settings">
           <p class="setting-note">${t("点击「获取模型」会用当前密钥查询服务商。也可以直接输入模型 ID。密钥保存在本机钥匙串中，不随任务备份。","Fetch models queries your provider with the current key. You can also type a model ID. Keys stay in this Mac’s Keychain, outside task backups.")}</p>
-          <p class="setting-note">${t("再次点麦克风后，录音会发送给转写服务，原文与本地时间会发送给解析服务。服务商可能收费。","The second mic click sends audio for transcription, then the transcript and local time for extraction. Provider fees may apply.")}</p>
+          <p class="setting-note">${t("转写服务接收录音。需要解析时，解析服务接收转写文本和本地时间。服务商可能收费。","Audio goes to transcription. When needed, extraction receives the transcript and local time. Provider fees may apply.")}</p>
           <fieldset disabled>${steps.map(section).join("")}</fieldset></section>`;
         $(".editor-actions").innerHTML=`<button type="button" class="delete" id="voice-clear" disabled>${t("清除配置","Clear")}</button>
             <button type="button" id="voice-dismiss">${t("取消","Cancel")}</button>
@@ -373,11 +407,11 @@
 
     function bind(sheet,openSettings,apply) {
         const $=s=>sheet.querySelector(s),body=$(".sheet-body"),title=$("#task-title"),mic=$("#task-voice");
-        const panel=$("#voice-popover"),status=$("#voice-status"),guide=$("#voice-guide"),route=$("#voice-routing");
+        const panel=$("#voice-popover"),status=$("#voice-status"),guide=$("#voice-guide");
         const cancel=$("#voice-cancel"),pref=$("#voice-pref"),retry=$("#voice-retry"),duration=$(".voice-duration");
         const save=$("[data-save]"),hint=$("#voice-hint"),input=mic.parentElement;
         const siblings=[...body.children].filter(row=>!row.contains(mic));
-        let phase="idle",session=null,timer=null,started=0,transcript="";
+        let phase="idle",session=null,timer=null,started=0,transcript="",stoppedAt="";
         const alive=job=>session===job&&!job.signal.aborted&&sheet.open&&mic.isConnected;
         const busy=()=>!!session;
         function fit(){
@@ -400,17 +434,11 @@
             mic.setAttribute("aria-disabled",String(waiting));
             panel.hidden=idle;
             status.textContent=message;
-            if(recording){
-                const detail=document.createElement("span");
-                detail.textContent=t(" · 再点一次停止"," · Click again to stop");
-                status.append(detail);
-            }
             pref.hidden=!(setup||phase==="error");
             retry.hidden=!again;
             retry.textContent=phase==="retry"?t("重试转写","Retry transcription"):t("重试解析","Retry extraction");
             guide.hidden=!recording;
             duration.hidden=!(recording||full);
-            route.hidden=!(recording||full||again);
             cancel.textContent=recording||full||again?t("丢弃","Discard"):waiting?t("取消","Cancel"):t("关闭","Close");
             title.readOnly=save.disabled=busy();
             body.classList.toggle("voice-busy",busy());
@@ -428,7 +456,8 @@
                 session=null;
             }
             interrupted=null;
-            transcript="";route.textContent="";
+            transcript="";
+            stoppedAt="";
             display("idle");
             if(message){
                 hint.hidden=false;hint.classList.add("danger");hint.textContent=message;
@@ -441,12 +470,6 @@
                 clearInterval(timer);
                 display("full",t("已录满 5 分钟。点击录音按钮转写并填入草稿。","Five minutes recorded. Click the mic to transcribe and fill."));
             }
-        }
-        function routing(config){
-            const host=url=>{try{return new URL(url).host;}catch(_){return "—";}};
-            const speech=host(config.speechUrl),chat=host(config.shared?config.speechUrl:config.chatUrl);
-            route.textContent=speech===chat?t("录音和文字将发送至 {0}","Audio and text go to {0}",speech):
-                t("录音 → {0}　文字 → {1}","Audio → {0} · Text → {1}",speech,chat);
         }
         async function start(){
             const job=session=new AbortController();
@@ -461,7 +484,6 @@
                     display("setup",t("请先配置语音转写和任务解析 API。","Set up transcription and task extraction first."));
                     return;
                 }
-                routing(config);
                 await request("voiceStart",{},job.signal);
                 if(!alive(job))return;
                 started=performance.now();
@@ -477,6 +499,8 @@
             const job=session;
             clearInterval(timer);
             try{
+                if(!stoppedAt)stoppedAt=window.CKModel.localISO();
+                const clock=stoppedAt;
                 if(!transcript){
                     display("transcribing",t("正在转写…","Transcribing…"));
                     const result=await request("voiceStop",{},job.signal);
@@ -486,13 +510,15 @@
                     if(!text||text.length>32000)throw t("未识别到有效语音，请重新录音。","No usable speech. Record again.");
                     transcript=text;
                 }
-                display("parsing",t("正在整理任务…","Extracting task details…"));
-                const clock=window.CKModel.localISO();
-                const result=await request("voiceParse",{text:transcript},job.signal);
+                let raw=quickTask(transcript);
+                if(!raw){
+                    display("parsing",t("正在整理任务…","Extracting task details…"));
+                    raw=(await request("voiceParse",{text:transcript},job.signal)).text;
+                }
                 if(!alive(job))return;
                 const date=$("#field-date");
                 let draft;
-                try{draft=proposal(result.text,date.validity.valid?date.value:"",clock,transcript);}
+                try{draft=proposal(raw,date.validity.valid?date.value:"",clock,transcript);}
                 catch(_){throw t("未得到有效草稿，请重试或重新录音。","Invalid task draft. Retry or record again.");}
                 reset(false);
                 apply(draft);

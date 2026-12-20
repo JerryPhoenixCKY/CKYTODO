@@ -88,6 +88,27 @@ static class VoiceDraftChecks
         var dictation = (Func<string,DateTime?,DateTime,string,object>)Delegate.CreateDelegate(
             typeof(Func<string,DateTime?,DateTime,string,object>), Draft.GetMethod("ParseAt", Static));
         Func<string,DateTime?,DateTime,object> parseAt = (json,date,clock) => dictation(json,date,clock,null);
+        var quick = (Func<string,string>)Delegate.CreateDelegate(typeof(Func<string,string>), Draft.GetMethod("QuickTask", Static));
+        var reference = new DateTime(2028,2,28,23,59,59);
+        foreach (var row in new[] {
+            new[] {"明天下午两点半开组会。","开组会","2028-02-29","14:30"},
+            new[] {"後天上午九點交報告","交報告","2028-03-01","09:00"},
+            new[] {"今天 23:59 取快递","取快递","2028-02-28","23:59"},
+            new[] {"Tomorrow at 3:30 pm, call Alex.","call Alex","2028-02-29","15:30"},
+            new[] {"Today at 12 a.m. email Jo","email Jo","2028-02-28","00:00"},
+            new[] {"Tomorrow at 12 PM text Sam","text Sam","2028-02-29","12:00"}
+        }) {
+            var fast = dictation(quick(row[0]), null, reference, row[0]);
+            Require(Read<string>(fast,"Title") == row[1] && Read<string>(fast,"Date") == row[2] && Read<string>(fast,"Time") == row[3],
+                "quick task failed for " + row[0]);
+        }
+        foreach (string complex in new[] { "明天下午两点开会提前十分钟提醒", "明天三点开会", "明天中午十二点交报告", "明天上午九点开会，改到十点",
+            "明天 25:00 跑步", "明天早上八点跑步，每天重复", "Tomorrow at 3 pm call Alex urgently", "Tomorrow at 3 pm call Alex instead",
+            "Today at 3:75 pm call Alex", "Today at 7 am call Alex every week", "Today at 7 am call tomorrow", "明天 18:00 开会，重要" })
+            Require(quick(complex) == null, "skipped extraction on " + complex);
+        Require(Read<string>(parseAt("{\"title\":\"x\",\"date\":\"in2days\"}", null, new DateTime(2027,12,31)), "Date") == "2028-01-02",
+            "year rollover from relative date");
+        Reject("{\"title\":\"x\",\"date\":\"tomorrow \"}");
         var clockTime = new DateTime(2026, 12, 16, 9, 0, 0);
         const string meeting = "{\"title\":\"開會\",\"date\":\"next\",\"time\":\"14:00\",\"list\":\"工作清單\",\"reminderMinutes\":10}";
         object chinese = dictation(meeting, null, clockTime, "每週一下午兩點開會,放到工作清單,標為重要提前十分鐘提醒我");

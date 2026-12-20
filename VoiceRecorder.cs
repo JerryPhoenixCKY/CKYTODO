@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Dayfold
 {
@@ -12,7 +13,12 @@ namespace Dayfold
         byte[] Stop();
     }
 
-    internal sealed class VoiceRecorder : IVoiceRecorder
+    public interface IAsyncVoiceRecorder : IVoiceRecorder
+    {
+        Task<byte[]> StopAsync();
+    }
+
+    internal sealed class VoiceRecorder : IAsyncVoiceRecorder
     {
         const int Rate = 16000, LimitSeconds = 300;
         internal const int MaxBytes = Rate * 2 * LimitSeconds;
@@ -70,14 +76,25 @@ namespace Dayfold
             if (waveInClose(input) == 0) input = IntPtr.Zero;
         }
 
-        public byte[] Stop()
+        public byte[] Stop() { return StopAsync().GetAwaiter().GetResult(); }
+
+        public Task<byte[]> StopAsync()
         {
             lock (sync) {
                 try {
                     Finish();
-                    if (disposed || length < Rate / 2 || length > MaxBytes || length % 2 != 0)
-                        throw new InvalidOperationException(UiLang.Pick("没有收到有效录音，请检查麦克风后重试。", "No usable recording. Check your microphone and retry."));
-                    return Wave(pcm, length);
+                    if (disposed || dataPin.IsAllocated || length < Rate / 2 || length > MaxBytes || length % 2 != 0)
+                        throw EmptyRecording();
+                    // Transfer the released buffer to the worker. Closing the editor
+                    // cannot clear it while the worker is reading it.
+                    byte[] samples = pcm;
+                    int size = length;
+                    var work = Task.Run(() => {
+                        try { return PrepareWave(samples, size); }
+                        finally { Array.Clear(samples, 0, samples.Length); }
+                    });
+                    pcm = null;
+                    return work;
                 } finally { Dispose(); }
             }
         }
@@ -89,6 +106,58 @@ namespace Dayfold
                 disposed = true;
                 if (pcm != null && !dataPin.IsAllocated) { Array.Clear(pcm, 0, pcm.Length); pcm = null; }
             }
+        }
+
+        static InvalidOperationException EmptyRecording()
+        {
+            return new InvalidOperationException(UiLang.Pick("没有收到有效录音，请检查麦克风后重试。", "No usable recording. Check your microphone and retry."));
+        }
+
+        // Match VoicePCM.swift. Look for clear activity in 20 ms frames, but
+        // use a much lower threshold (-60 dBFS) to protect quiet consonants.
+        static byte[] PrepareWave(byte[] samples, int size)
+        {
+            const int frame = Rate * 2 / 50, padding = frame * 15;
+            int first = size, last = 0, peak = 0, quiet = 0, loud = 0, voiced = 0, softest = 32768;
+            for (int start = 0; start < size; start += frame) {
+                int end = Math.Min(start + frame, size), max = 0, previous = 0, crossings = 0;
+                for (int i = start; i < end; i += 2) {
+                    int sample = (short)(samples[i] | (samples[i + 1] << 8));
+                    if ((previous ^ sample) < 0) crossings++;
+                    previous = sample;
+                    max = Math.Max(max, Math.Abs(sample));
+                }
+                peak = Math.Max(peak, max);
+                if (max <= 32) { quiet++; continue; }
+                first = Math.Min(first, start);
+                last = end;
+                if (max >= 512) {
+                    loud++;
+                    if (crossings >= 2 && crossings <= 80) {
+                        voiced++;
+                        softest = Math.Min(softest, max);
+                    }
+                }
+            }
+            if (peak == 0) throw EmptyRecording();
+            if (voiced < 6 || voiced * 3 < loud * 2) return Wave(samples, size);
+
+            // Keep 300 ms on both sides. Never remove interior pauses or
+            // bother with edge savings under 200 ms.
+            int from = first >= padding + 10 * frame ? first - padding : 0;
+            int to = size - last >= padding + 10 * frame ? last + padding : size;
+            if (from != 0) Buffer.BlockCopy(samples, from, samples, 0, to - from);
+            // One bounded gain for the whole clip, only with quiet background
+            // and a varying level. Leave steady hum and high peaks alone.
+            int gain = quiet >= 6 && peak >= softest * 2 && peak <= 6000 ? Math.Min(3, 12000 / peak) : 1;
+            if (gain > 1) {
+                for (int i = 0; i < to - from; i += 2) {
+                    int value = (short)(samples[i] | (samples[i + 1] << 8)) * gain;
+                    samples[i] = (byte)value;
+                    samples[i + 1] = (byte)(value >> 8);
+                }
+            }
+            return Wave(samples, to - from);
         }
 
         static byte[] Wave(byte[] samples, int size)

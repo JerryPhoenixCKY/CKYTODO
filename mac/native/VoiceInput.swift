@@ -58,6 +58,7 @@ final class VoiceInput {
     private let settingsQueue = DispatchQueue(label: "CKYTODO.voice.settings", qos: .userInitiated)
     private let store = VoiceKeychain()
     private var capture: VoiceCapture?
+    private var stoppedAt: Date?
     private var target: VoiceSettings?
     private var pendingAudio: (request: URLRequest, format: VoiceFormat, key: String)?
     private var active: UUID?
@@ -142,12 +143,13 @@ final class VoiceInput {
             if pendingAudio != nil { sendAudio(id: id, token: token); return }
             do {
                 guard let capture = capture, let settings = target else { throw recordingError }
+                stoppedAt = Date()
                 let wav = try capture.finish()
                 self.capture = nil
                 target = nil
-                // Base64 encoding a five-minute recording must not block the window.
+                // Analyse and encode even a five-minute recording off the UI thread.
                 settingsQueue.async {
-                    let request = Result { try VoiceAPI.transcription(settings, wav: wav) }
+                    let request = Result { try VoiceAPI.transcription(settings, wav: VoicePCM.prepare(wav)) }
                     DispatchQueue.main.async {
                         guard self.active == token else { return }
                         switch request {
@@ -185,7 +187,7 @@ final class VoiceInput {
                             ["models": try VoiceAPI.models(data, format: format, key: key, host: host)]
                         }
                     } else if name == "voiceParse" {
-                        let request = try VoiceAPI.parse(settings, text: text)
+                        let request = try VoiceAPI.parse(settings, text: text, now: self.stoppedAt ?? Date())
                         let key = settings.key(speech: false)
                         self.send(request, id: id, token: token) { [format = settings.chatFormat] data in
                             ["text": try VoiceAPI.text(data, format: format, speech: false, key: key)]

@@ -79,17 +79,19 @@ Trash keeps tasks for **30 days** from the moment you delete them, whether indiv
 
 ## Voice input
 
-Click the microphone at the right end of the name field in **New Task**. The icon changes to a stop button and a short guide appears over the form. If setup is incomplete, the popover links directly to Settings. Manual entry works without an API key.
+Click the microphone at the right end of the name field in **New Task**. The recording panel lists seven details you can mention. Use as many as you need, in any order. If setup is incomplete, the panel links directly to Settings. Manual entry works without an API key.
 
-> From next week, team meeting every Monday at 9 am. Add it to Work, mark it urgent and remind me 10 minutes before. Gather the data, then prepare handouts.
+<img src="docs/screenshots/voice-guide-en.png" width="430" alt="Windows recording panel with a timer, cancel button and seven field labels">
 
 | In-place recording guide | Editable task draft |
 | --- | --- |
-| <img src="docs/screenshots/mac-mic-en.png" width="420" alt="Mac microphone button, recording timer and example phrase"> | <img src="docs/screenshots/mac-draft-en.png" width="355" alt="Draft showing a weekly Monday meeting, urgent priority, a ten-minute reminder and two steps"> |
+| <img src="docs/screenshots/mac-mic-en.png" width="420" alt="Mac microphone button, recording timer and seven field labels"> | <img src="docs/screenshots/mac-draft-en.png" width="355" alt="Draft showing a weekly Monday meeting, urgent priority, a ten-minute reminder and two steps"> |
 
 1. **Describe one task.** Mention its list, place, time, priority, recurrence, reminder, steps or tags. Choose a multilingual transcription model with automatic detection to speak English or Mandarin regardless of the interface language. “Study list”, “学习清单” and “學習清單” can all refer to the built-in Study list.
 2. **Click again to stop and process.** Each recording is limited to five minutes. At the limit you still confirm before sending. Press `Esc` during recording to discard. If the service fails, use the retry or settings action in the popover.
 3. **Check the result.** Review the first due date, the selected weekdays and the preview of upcoming dates. If more than one list matches, the app keeps your selection and asks you to check it. The task is saved only when you click **Create Task**.
+
+CKYTODO trims clear silence at the start and end of the recording while keeping pauses between phrases. After transcription, it can fill some short commands with an explicit day, time and single action locally. Other requests, including repeats, reminders, priorities and spoken corrections, go to your configured extraction model. Relative dates use the local time when recording stopped, even if the response or a retry arrives after midnight.
 
 ### Configure Voice & AI
 
@@ -98,7 +100,7 @@ Open **Settings → Voice & AI**. Transcription and task extraction can use diff
 | Stage | Supported API formats | What the provider receives |
 | --- | --- | --- |
 | Transcription | OpenAI-compatible audio transcription or Google Gemini | The recording |
-| Task extraction | OpenAI Chat Completions and compatible APIs, OpenAI Responses, Claude Messages, DeepSeek or Google Gemini | Transcript, local time, calendar reference and instructions for filling in a task |
+| Task extraction, when needed | OpenAI Chat Completions and compatible APIs, OpenAI Responses, Claude Messages, DeepSeek or Google Gemini | Transcript, local time, calendar reference and instructions for filling in a task |
 
 | Windows settings | Mac settings |
 | --- | --- |

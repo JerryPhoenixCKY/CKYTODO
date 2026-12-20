@@ -44,6 +44,48 @@ static class VoiceServiceChecks
         throw new Exception("expected rejection: " + reason);
     }
 
+    static byte[] FinishCapture(byte[] input)
+    {
+        var recorder = (IAsyncVoiceRecorder)Activator.CreateInstance(Recorder);
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Recorder.GetField("pcm", flags).SetValue(recorder, input);
+        Recorder.GetField("length", flags).SetValue(recorder, input.Length);
+        var pending = recorder.StopAsync();
+        recorder.Dispose();
+        try { return pending.GetAwaiter().GetResult(); }
+        finally { Require(input.All(b => b == 0), "PCM buffer left behind after capture"); }
+    }
+
+    static void AudioChecks()
+    {
+        // The soft first/last syllables are >300 ms away from the louder bursts.
+        const int frame = 640;
+        var input = new byte[200 * frame];
+        for (int i = 0; i < input.Length; i += 2) {
+            int n = i / frame;
+            int level = n == 50 || n == 149 ? 80 :
+                (n >= 70 && n < 90) || (n >= 115 && n < 130) ? (n % 2 == 0 ? 1000 : 3000) : 0;
+            int sample = i % 160 < 80 ? level : -level;
+            input[i] = (byte)sample; input[i + 1] = (byte)(sample >> 8);
+        }
+        var wave = FinishCapture((byte[])input.Clone());
+        Require(wave.Length == 44 + 130 * frame && BitConverter.ToInt32(wave, 4) == wave.Length - 8 &&
+            BitConverter.ToInt32(wave, 40) == wave.Length - 44, "edge padding and WAV lengths");
+        for (int i = 0; i < 130 * frame; i += 2)
+            Require(BitConverter.ToInt16(wave, 44 + i) == 3 * BitConverter.ToInt16(input, 35 * frame + i),
+                "preserve soft edges, pauses and relative levels");
+        input[75 * frame] = 0; input[75 * frame + 1] = 128;
+        wave = FinishCapture((byte[])input.Clone());
+        Require(wave.Skip(44).SequenceEqual(input.Skip(35 * frame).Take(130 * frame)), "never clip full-scale audio");
+        var noise = new byte[frame * 80];
+        for (int i = frame * 30; i < frame * 50; i += 2) {
+            int level = i < 40 * frame ? 4 : 8;
+            noise[i + 1] = (byte)(i % 4 == 0 ? level : -level);
+        }
+        Require(FinishCapture((byte[])noise.Clone()).Skip(44).SequenceEqual(noise), "no noise boost");
+        Reject(() => FinishCapture(new byte[32000]), "all-zero microphone capture");
+    }
+
     static void Storage()
     {
         string dir = Path.Combine(Path.GetTempPath(), "CKY-Voice-" + Guid.NewGuid().ToString("N"));
@@ -308,6 +350,56 @@ static class VoiceServiceChecks
         Console.WriteLine("PASS  Mocked English and Mandarin dictation (both scripts), two speech formats, three UI languages");
     }
 
+    static void SpeechHints()
+    {
+        foreach (var host in new[] { "api.openai.com", "api.openai.com.example.test" })
+        foreach (var model in new[] { "gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe-diarize", "custom" }) {
+            var cfg = Activator.CreateInstance(Config);
+            Set(cfg, "SpeechKey", SpeechSecret); Set(cfg, "SpeechModel", model);
+            Set(cfg, "SpeechUrl", "https://" + host + "/v1");
+            var endpoint = Invoke(cfg, "Resolve", true, false, false);
+            using (var form = (IDisposable)Invoke(Service, "SpeechForm", endpoint, new byte[100])) {
+                var read = (Task<string>)form.GetType().GetMethod("ReadAsStringAsync", Type.EmptyTypes).Invoke(form, null);
+                string body = read.GetAwaiter().GetResult();
+                bool supported = host == "api.openai.com" && model.EndsWith("-transcribe", StringComparison.Ordinal);
+                Require(body.Contains("Mandarin, English") == supported && !body.Contains("name=\"language\"") &&
+                        !body.Contains("name=language") && !body.Contains(SpeechSecret), "unexpected hint " + host + " " + model);
+            }
+        }
+    }
+
+    static void ReuseConnection()
+    {
+        var cfg = Activator.CreateInstance(Config);
+        Set(cfg, "Shared", false);
+        Set(cfg, "SpeechKey", SpeechSecret); Set(cfg, "ChatKey", ChatSecret);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try {
+            string url = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/v1";
+            Set(cfg, "SpeechUrl", url); Set(cfg, "ChatUrl", url);
+            var speech = (Task<string>)Invoke(Service, "TranscribeAsync", cfg, new byte[2048], CancellationToken.None);
+            Require(SpinWait.SpinUntil(() => listener.Pending(), 5000), "no transcription connection");
+            using (var client = listener.AcceptTcpClient())
+            using (var stream = client.GetStream()) {
+                Action<string> respond = json => {
+                    byte[] reply = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
+                        "Set-Cookie: session=previous\r\nConnection: keep-alive\r\nContent-Length: " + json.Length + "\r\n\r\n" + json);
+                    stream.Write(reply, 0, reply.Length);
+                };
+                string first = Request(stream);
+                Require(first.Contains("Bearer " + SpeechSecret) && !first.Contains(ChatSecret) && !first.Contains("name=prompt"), "wrong speech request");
+                respond("{\"text\":\"test\"}");
+                var chat = (Task<string>)Invoke(Service, "ParseAsync", cfg, "parse", speech.GetAwaiter().GetResult(), CancellationToken.None);
+                string second = Request(stream);
+                Require(second.Contains("Bearer " + ChatSecret) && !second.Contains(SpeechSecret) && !second.Contains("session=previous"),
+                    "credentials or cookies crossed requests");
+                respond("{\"choices\":[{\"message\":{\"content\":\"draft\"},\"finish_reason\":\"stop\"}]}");
+                Require(chat.GetAwaiter().GetResult() == "draft", "keep-alive extraction");
+            }
+        } finally { listener.Stop(); }
+    }
+
     static void Wire()
     {
         var cfg = Activator.CreateInstance(Config);
@@ -466,7 +558,8 @@ static class VoiceServiceChecks
 
     static void Main()
     {
-        Storage(); Validation(); Wire(); Discovery(); DictationLanguages();
+        AudioChecks();
+        Storage(); Validation(); SpeechHints(); ReuseConnection(); Wire(); Discovery(); DictationLanguages();
         Console.WriteLine("Passed voice migration, encryption, endpoint validation, WAV, all provider formats, discovery and cancellation.");
     }
 }
