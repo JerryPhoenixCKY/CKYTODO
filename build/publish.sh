@@ -5,11 +5,11 @@ set -euo pipefail
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 tag="v$VERSION"
 api="repos/$GITHUB_REPOSITORY/releases"
-files=(CKYTODO-Setup.msi CKYTODO.exe CKYTODO-macOS-universal.dmg)
+files=(CKYTODO-Setup.msi CKYTODO.exe CKYTODO-macOS-arm64.dmg)
 out="$RUNNER_TEMP/packages"
 (
   cd "$out"
-  sha256sum --check CKYTODO-macOS-universal.dmg.sha256
+  sha256sum --check CKYTODO-macOS-arm64.dmg.sha256
   sha256sum "${files[@]}" > SHA256SUMS.txt
 )
 files+=(SHA256SUMS.txt)

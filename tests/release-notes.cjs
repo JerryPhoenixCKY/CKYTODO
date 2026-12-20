@@ -19,7 +19,7 @@ test("Versioned downloads, bilingual notes and tag-pinned screenshots", () => {
         const header = md.split("</details>")[0];
         assert.ok(header.includes("**v1.24.1**") && header.includes("/actions/runs/" + release.runId));
         assert.ok(header.includes("/releases/tag/v1.24.1"));
-        for (const name of ["CKYTODO.exe", "CKYTODO-Setup.msi", "CKYTODO-macOS-universal.dmg", "SHA256SUMS.txt"]) {
+        for (const name of ["CKYTODO.exe", "CKYTODO-Setup.msi", "CKYTODO-macOS-arm64.dmg", "SHA256SUMS.txt"]) {
             const url = "https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/" + name;
             assert.equal(header.split(url).length, 3);
             assert.ok(body.includes(url));
@@ -28,6 +28,21 @@ test("Versioned downloads, bilingual notes and tag-pinned screenshots", () => {
     }
     assert.ok(zh.includes("| 2026-12-20 | [v1.24.1]"));
     assert.ok(en.includes("| Dec 20, 2026 | [v1.24.1]"));
+});
+
+test("The Apple Silicon download matches the only Mac package in CI and in both guides", () => {
+    const result=renderNotes({...release,version:"1.25.1",previous:"1.25.0"});
+    for (const md of [result.zh, result.en]) {
+        const current=md.split("</details>")[0];
+        assert.equal(current.split("/download/v1.25.1/CKYTODO-macOS-arm64.dmg").length,3);
+        assert.ok(current.includes("shasum -a 256 CKYTODO-macOS-arm64.dmg"));
+        assert.ok(current.includes("Apple Silicon"));
+    }
+    const pipeline=read(".github/workflows/macos.yml");
+    assert.doesNotMatch(pipeline,/macos-\d+-intel|x86_64|matrix\.arch|release\/mac\/\*\.dmg/);
+    for(const file of ["build/publish.sh","mac/package.sh",".github/workflows/macos.yml"]){
+        assert.ok(read(file).includes("CKYTODO-macOS-arm64.dmg"), file);
+    }
 });
 
 test("Automatic notes, safe subjects, history, retries and line endings", t => {

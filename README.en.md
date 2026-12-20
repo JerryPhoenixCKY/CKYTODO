@@ -1,10 +1,10 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-[简体中文](README.md) · **English**　|　**v1.25.0** · Windows 10 / 11 · macOS 13+
+[简体中文](README.md) · **English**　|　**v1.25.0** · Windows 10 / 11 · macOS 13+ (Apple Silicon)
 
 **CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO.exe)
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-Setup.msi)**　·　**[Mac · Apple Silicon DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO.exe)
 
 [Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.25.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50626122451) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
@@ -20,11 +20,11 @@
 
 | Platform | First launch | Returning to the app |
 | --- | --- | --- |
-| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Mac · Apple Silicon](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-macOS-universal.dmg) | Apple Silicon (M series), macOS 13 Ventura or later. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
 | [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
 | [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.25.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
-**Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
+**Opening the Mac app for the first time**　The app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
 <details>
 <summary>Verify the download</summary>

@@ -45,7 +45,7 @@ function renderNotes({version, previous, date, runId, subjects = [], files = [],
     const download = `${base}/releases/download/${tag}/`;
     const link = `${base}/releases/tag/${tag}`;
     const body = [
-        `[Windows MSI](${download}CKYTODO-Setup.msi) · [macOS Universal DMG](${download}CKYTODO-macOS-universal.dmg) · [Windows EXE](${download}CKYTODO.exe) · [SHA-256](${download}SHA256SUMS.txt)`
+        `[Windows MSI](${download}CKYTODO-Setup.msi) · [Mac · Apple Silicon DMG](${download}CKYTODO-macOS-arm64.dmg) · [Windows EXE](${download}CKYTODO.exe) · [SHA-256](${download}SHA256SUMS.txt)`
     ];
 
     function guide(lang) {
@@ -75,6 +75,7 @@ function renderNotes({version, previous, date, runId, subjects = [], files = [],
         update(/\/releases\/tag\/v\d+\.\d+\.\d+/, "/releases/tag/" + tag);
         update(/\/actions\/runs\/\d+/, "/actions/runs/" + runId);
         update(/\/releases\/download\/v\d+\.\d+\.\d+\//g, "/releases/download/" + tag + "/");
+        update(/CKYTODO-macOS-[\w-]+\.dmg/g, "CKYTODO-macOS-arm64.dmg");
         update(/^\*\*(?:v[\d.]+ 更新|New in [\d.]+)\*\*.*$/m, (zh ? `**${tag} 更新**` : `**New in ${version}**`) + "　" + summary);
 
         const table = lines.findIndex(l => l.startsWith(zh ? "| 日期 | 公开版本 |" : "| Date | Release |"));

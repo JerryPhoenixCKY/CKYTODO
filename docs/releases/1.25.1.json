@@ -1,0 +1,19 @@
+{
+  "title": "Apple Silicon · Mac 版本调整",
+  "zh": {
+    "summary": "Mac 从本版起仅面向 Apple Silicon（M 系列芯片），最低系统版本仍为 macOS 13。Windows 继续支持 Windows 10 和 11。",
+    "details": [
+      "Mac 安装包改为 CKYTODO-macOS-arm64.dmg。应用和镜像都会检查架构，后续版本不再构建或测试 Intel 版。",
+      "本机账号、头像和离线空间保持不变。Google、Apple、微信、Facebook、手机验证码及云同步仍未启用。",
+      "Intel Mac 的最后一个兼容版本是 v1.25.0，可在历史发布中下载。"
+    ]
+  },
+  "en": {
+    "summary": "Mac releases now require an Apple Silicon Mac with macOS 13 or later. Windows 10 and 11 remain supported.",
+    "details": [
+      "The Mac installer is now CKYTODO-macOS-arm64.dmg. The build checks the app and the mounted image for a single arm64 executable. Intel builds and tests have ended.",
+      "Local accounts, avatars and the offline workspace remain available. Google, Apple, WeChat, Facebook, SMS and cloud sync remain disabled.",
+      "Intel Mac users can find the last compatible build in the v1.25.0 release."
+    ]
+  }
+}

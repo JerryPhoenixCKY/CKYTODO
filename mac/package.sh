@@ -5,20 +5,26 @@ out="${1:-"$root/release/mac"}"
 out="$(cd "$out" && pwd)"
 app="$out/CKYTODO.app"
 [[ ! -e "$app/Contents/Resources/NativeSelfTest.js" ]] || { echo "This bundle is for testing only." >&2; exit 1; }
-codesign --verify --deep --strict "$app"
+check_bundle() {
+  codesign --verify --deep --strict "$1" || return 1
+  [[ "$(xcrun lipo -archs "$1/Contents/MacOS/CKYTODO")" == arm64 ]] || {
+    echo "Expected an arm64-only CKYTODO executable in $1." >&2
+    return 1
+  }
+}
+check_bundle "$app"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/distribution"
 ditto "$app" "$work/distribution/CKYTODO.app"
 ln -s /Applications "$work/distribution/Applications"
-dmg=CKYTODO-macOS-universal.dmg
+dmg=CKYTODO-macOS-arm64.dmg
 hdiutil create -quiet -volname CKYTODO -srcfolder "$work/distribution" -format UDZO "$work/$dmg"
 hdiutil verify "$work/$dmg"
 mkdir "$work/mount"
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$work/mount" "$work/$dmg"
 check_mount() {
-  codesign --verify --deep --strict "$work/mount/CKYTODO.app" &&
-  xcrun lipo "$work/mount/CKYTODO.app/Contents/MacOS/CKYTODO" -verify_arch arm64 x86_64 &&
+  check_bundle "$work/mount/CKYTODO.app" &&
   [[ "$(readlink "$work/mount/Applications")" == /Applications ]]
 }
 status=0

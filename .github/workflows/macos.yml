@@ -40,16 +40,9 @@ jobs:
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           PREVIOUS="${tag#v}" node build/release.cjs plan
   check:
+    name: macOS · Apple Silicon (arm64)
     needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -70,31 +63,29 @@ jobs:
         run: |
           node tests/calendar/check.cjs
           TZ=Pacific/Kiritimati node tests/calendar/check.cjs
-      - name: Verify native architecture and build both slices
+      - name: Build and verify the Apple Silicon executable
         run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(uname -m)" = arm64
           bash mac/build.sh
+          test "$(xcrun lipo -archs release/mac/CKYTODO.app/Contents/MacOS/CKYTODO)" = arm64
           node tests/fonts/check.cjs release/mac/CKYTODO.app/Contents/Resources
       - name: Exercise the bundled app and widget in WebKit
         run: python3 mac/tests/native-smoke.py
       - name: Import the Windows fixture in WebKit and export it for Windows
         run: swift mac/tests/model-check.swift --export "$RUNNER_TEMP/mac-export.xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.arch == 'arm64'
         with:
           name: mac-backup-interop
           path: ${{ runner.temp }}/mac-export.xml
           if-no-files-found: error
       - name: Create and verify the disk image
-        if: matrix.arch == 'arm64'
         run: bash mac/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: matrix.arch == 'arm64'
         with:
-          name: CKYTODO-macOS-universal
+          name: CKYTODO-macOS-arm64
           path: |
-            release/mac/*.dmg
-            release/mac/*.sha256
+            release/mac/CKYTODO-macOS-arm64.dmg
+            release/mac/CKYTODO-macOS-arm64.dmg.sha256
           if-no-files-found: error
   windows-check:
     needs: plan
@@ -167,7 +158,7 @@ jobs:
           path: ${{ runner.temp }}/packages
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: CKYTODO-macOS-universal
+          name: CKYTODO-macOS-arm64
           path: ${{ runner.temp }}/packages
       - name: Verify uploads and publish installers, notes and both guides
         env:
