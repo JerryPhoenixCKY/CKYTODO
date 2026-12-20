@@ -29,17 +29,24 @@ namespace Dayfold
             var palette = Personalization.Current;
             resources[InkKey] = DialogTheme.Paint(palette.Outline);
             resources["CKYTODO.Button.Cast"] = DialogTheme.Paint(palette.Shadow);
-            resources["CKYTODO.Button.Remove"] = DialogTheme.Paint(palette.Dark ? "#852746" : "#FFBFD1");
+            bool useTheme = palette.Mono || palette.Arcade;
+            resources["CKYTODO.Button.Remove"] = DialogTheme.Paint(useTheme ? palette.DangerFill : palette.Dark ? "#852746" : "#FFBFD1");
+            resources["CKYTODO.Button.RemoveEdge"] = DialogTheme.Paint(useTheme ? palette.Danger : "#902748");
+            resources["CKYTODO.Button.DangerEdge"] = DialogTheme.Paint(useTheme ? palette.Ink : "#70203D");
+            resources["CKYTODO.Button.DangerCast"] = DialogTheme.Paint(useTheme ? palette.Shadow : "#571D39");
+            resources["CKYTODO.Button.DangerWash"] = DialogTheme.Paint(palette.Mono ? "#484848" : palette.Arcade ? "#7F1D1D" : "#681432");
             resources[ShadowKey] = DialogTheme.Paint(palette.SideShadow);
             resources[LinkKey] = DialogTheme.Paint(palette.Link);
-            resources[AccentKey] = palette.AccentBrush;
-            resources[HeroKey] = palette.HeroBrush;
+            resources[AccentKey] = DialogTheme.Paint(palette.Hover);
+            resources[HeroKey] = DialogTheme.Paint(palette.Mono ? "#484848" : palette.Arcade ? palette.Hover : palette.Hero);
         }
 
         internal static readonly ControlTemplate Primary = Make(2, 3, Ink, Cast, Hero);
         internal static readonly ControlTemplate Command = Make(1, 3, Ink, Cast, Accent);
-        internal static readonly ControlTemplate Danger = Make(1, 2, "#70203D", "#571D39", "#681432");
-        internal static readonly ControlTemplate Remove = Make(1, 2, "#902748", "#571D39", "{DynamicResource CKYTODO.Button.Remove}");
+        internal static readonly ControlTemplate Danger = Make(1, 2, "{DynamicResource CKYTODO.Button.DangerEdge}",
+            "{DynamicResource CKYTODO.Button.DangerCast}", "{DynamicResource CKYTODO.Button.DangerWash}");
+        internal static readonly ControlTemplate Remove = Make(1, 2, "{DynamicResource CKYTODO.Button.RemoveEdge}",
+            "{DynamicResource CKYTODO.Button.DangerCast}", "{DynamicResource CKYTODO.Button.Remove}");
         internal static readonly ControlTemplate Small = Make(1, 2, Ink, Cast, Accent);
         internal static readonly ControlTemplate Tiny = Make(1, 1, Ink, Cast, Accent);
         internal static readonly ControlTemplate Check = Make(1, 2, Ink, Cast, Accent, 21);
@@ -144,7 +151,10 @@ namespace Dayfold
                 Move(slide, TranslateTransform.XProperty, pos, ms);
                 Move(slide, TranslateTransform.YProperty, pos, ms);
             }
-            Move(wash, UIElement.OpacityProperty, down ? (raised ? .57 : .28) : hover ? (raised ? .34 : .15) : 0, ms);
+            bool orange = Personalization.Current.Arcade && (owner.Template == Navigation || owner.Template == Selected ||
+                owner.Template == Primary || owner.Template == Command || owner.Template == Small);
+            double opacity = orange ? (down ? .78 : 1) : down ? (raised ? .57 : .28) : (raised ? .34 : .15);
+            Move(wash, UIElement.OpacityProperty, down || hover ? opacity : 0, ms);
         }
 
         // Sample the current value when the pointer reverses. A new animation

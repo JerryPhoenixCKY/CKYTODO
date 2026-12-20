@@ -15,9 +15,9 @@ namespace Dayfold
         void Personalize()
         {
             Heading(UiLang.Pick("主题色", "Color theme"));
-            var colors = new UniformGrid { Columns = 4, Margin = new Thickness(-3, 0, -3, 6) };
+            var colors = new UniformGrid { Columns = 3, Margin = new Thickness(-3, 0, -3, 6) };
             foreach (var choice in Personalization.Choices) colors.Children.Add(ColorButton(choice));
-            colors.SizeChanged += delegate { colors.Columns = colors.ActualWidth < (UiLang.En ? 540 : 406) ? 2 : 4; };
+            colors.SizeChanged += delegate { colors.Columns = colors.ActualWidth < (UiLang.En ? 414 : 330) ? 2 : 3; };
             group.Children.Add(colors);
             Toggle(UiLang.Pick("减少动态效果", "Reduce motion"), UiLang.Pick("保留悬停提示，关闭按钮的浮起和按压动画。", "Keep hover feedback without moving buttons."),
                 o => o.ReduceMotion, (o, v) => o.ReduceMotion = v);
@@ -70,7 +70,7 @@ namespace Dayfold
         Button ColorButton(Personalization.Swatch color)
         {
             bool active = color.Key == app.State.Options.Appearance;
-            var button = DialogTheme.Button(color.Name, active ? color.AccentBrush : DialogTheme.Surface, DialogTheme.Ink);
+            var button = DialogTheme.Button(color.Name, active ? color.AccentBrush : DialogTheme.Surface, active ? DialogTheme.OnAccent : DialogTheme.Ink);
             button.Margin = new Thickness(3);
             button.Padding = new Thickness(4);
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;

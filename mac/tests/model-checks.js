@@ -120,8 +120,10 @@ function CKRunModelChecks(fixture) {
     expect(m.defaultListColor("blue") === "#69B5FF", "new lists use ocean blue");
     expect(m.defaultListColor("orange") === "#FF6900" && m.defaultListColor("dusk") === "#35569B",
         "new lists follow the orange and dusk themes");
+    expect(m.defaultListColor("mono") === "#171717" && m.defaultListColor("arcade") === "#FFD600",
+        "new lists follow the mono and arcade themes");
     for (const [key, values] of Object.entries({
-        appearance: ["lilac", "blue", "orange", "dusk"], upcomingRows: [3, 5, 8, 10],
+        appearance: ["lilac", "blue", "orange", "dusk", "mono", "arcade"], upcomingRows: [3, 5, 8, 10],
         widgetFontScalePercent: [0, 85, 100, 115, 130, 150]
     })) {
         for (const value of values) {

@@ -12,8 +12,14 @@
     #dusk:target ~ .notebook {
       --ink:#06132E; --grid:none; --cast:#102349AA; --cover:#9B92BB; --paper:#CDBCE2; --page:#FFF6E9; --band:#EAB7C0; --rule:#9B92BB;
     }
+    #mono:target ~ .notebook {
+      --ink:#111; --grid:#C8C8C8; --cast:#AFAFAF; --cover:#767676; --paper:#E5E5E5; --page:#FAFAFA; --band:#4B4B4B; --rule:#929292; --check:#52DCAD;
+    }
+    #arcade:target ~ .notebook {
+      --ink:#0A0A0A; --grid:#E9A71B; --cast:#F28A22; --cover:#3BD7C3; --paper:#FFB876; --page:#FFFBF0; --band:#FF6B00; --rule:#897148; --check:#00CC70;
+    }
   </style>
-  <g id="lilac"/><g id="blue"/><g id="orange"/><g id="dusk"/>
+  <g id="lilac"/><g id="blue"/><g id="orange"/><g id="dusk"/><g id="mono"/><g id="arcade"/>
   <g class="notebook">
     <path d="M33 35 H226 M22 57 H243 M12 79 H252 M21 101 H245 M31 123 H228 M48 22 V136 M72 14 V143 M96 12 V145 M120 8 V146 M144 8 V146 M168 12 V145 M192 14 V143 M216 22 V136" stroke="var(--grid)"/>
     <path d="M57 122 L170 150 L222 121 L113 98 Z" fill="var(--cast)"/>
@@ -26,9 +32,9 @@
       <path d="M101 12 L96 27 M124 17 L119 32 M147 22 L142 37 M170 26 L165 41" stroke-width="5"/>
       <path d="M82 50 L128 60 M78 63 L113 71 M74 75 L102 81 M70 87 L93 92" stroke="var(--rule)" stroke-width="3.5"/>
       <path d="M104 78 L117 73 L128 88 L161 63 L171 73 L125 111 Z" fill="var(--ink)" stroke-width="2.7"/>
-      <path d="M101 74 L114 69 L126 84 L159 59 L168 68 L123 106 Z" fill="#DCFA86" stroke-width="2.7"/>
+      <path d="M101 74 L114 69 L126 84 L159 59 L168 68 L123 106 Z" fill="var(--check,#DCFA86)" stroke-width="2.7"/>
       <path d="M47 32 L50 41 L59 44 L50 47 L47 56 L44 47 L35 44 L44 41 Z" fill="#FFF" stroke-width="1.7"/>
-      <path d="M222 80 H227 V88 H235 V93 H227 V101 H222 V93 H214 V88 H222 Z" fill="#DCFA86" stroke-width="1.5"/>
+      <path d="M222 80 H227 V88 H235 V93 H227 V101 H222 V93 H214 V88 H222 Z" fill="var(--check,#DCFA86)" stroke-width="1.5"/>
     </g>
     <path d="M39 96h6v6h-6Z M199 17h6v6h-6Z" fill="var(--band)"/>
   </g>

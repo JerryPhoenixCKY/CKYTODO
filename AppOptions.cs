@@ -21,7 +21,7 @@ namespace Dayfold
             Array.AsReadOnly(new[] { 85, DefaultFontScale, 115, 130, 150 });
         public static readonly ReadOnlyCollection<int> UpcomingRowChoices =
             Array.AsReadOnly(new[] { 3, DefaultUpcomingRows, 8, 10 });
-        private static readonly string[] Appearances = { "lilac", "blue", "orange", "dusk" };
+        private static readonly string[] Appearances = { "lilac", "blue", "orange", "dusk", "mono", "arcade" };
         public static readonly ReadOnlyCollection<int> ReminderChoices =
             Array.AsReadOnly(new[] { -1, 0, 5, 10, 15, 30, 60, 1440 });
         private static readonly string[] Views = { "today", "upcoming", "important", "all", "completed", "calendar" };

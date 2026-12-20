@@ -78,7 +78,7 @@ namespace Dayfold
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) choose(day);
                 else { error.Visibility = Visibility.Visible; input.Focus(); input.SelectAll(); }
             };
-            var go = Btn(Text(UiLang.Pick("前往", "Go"), 13, Ink, true), submit, UiLang.Pick("前往目标日期", "Go to date"));
+            var go = Btn(Text(UiLang.Pick("前往", "Go"), 13, Theme.OnAccent, true), submit, UiLang.Pick("前往目标日期", "Go to date"));
             go.Margin = new Thickness(6, 0, 0, 0); go.Padding = new Thickness(10, 4, 10, 4); go.Background = B(Violet);
             go.Template = ButtonChrome.Small;
             Put(row, go, 0, 1);

@@ -43,10 +43,11 @@ namespace Dayfold
             voiceForm = null;
             saveVoice.Visibility = Visibility.Collapsed;
             close.Background = DialogTheme.Purple;
+            close.Foreground = DialogTheme.OnAccent;
             for (int i = 0; i < sections.Children.Count; i++) {
                 var tab = (Button)sections.Children[i];
                 tab.Background = i == selected ? DialogTheme.Purple : DialogTheme.Surface;
-                tab.Foreground = i == selected ? DialogTheme.Ink : DialogTheme.Link;
+                tab.Foreground = i == selected ? DialogTheme.OnAccent : DialogTheme.Link;
                 tab.FontWeight = i == selected ? FontWeights.Bold : Brand.MonoWeight;
                 AutomationProperties.SetItemStatus(tab, i == selected ? UiLang.Pick("当前页", "Current page") : "");
             }

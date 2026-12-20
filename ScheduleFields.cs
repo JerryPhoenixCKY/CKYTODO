@@ -100,7 +100,7 @@ namespace Dayfold
         private static void SelectChip(Button button, bool selected)
         {
             button.Background = selected ? Accent : DialogTheme.Surface;
-            button.Foreground = selected ? Ink : DialogTheme.Link;
+            button.Foreground = selected ? DialogTheme.OnAccent : DialogTheme.Link;
             button.FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold;
             AutomationProperties.SetItemStatus(button, selected ? UiLang.Pick("已选", "Selected") : "");
         }

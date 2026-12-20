@@ -155,6 +155,44 @@ namespace Dayfold.Tests
             }
         }
 
+        static void CheckMonoAndArcade(Planner planner)
+        {
+            foreach (string theme in new[] { "mono", "arcade" }) {
+                Check(planner.UpdateOptions(o => o.Appearance = theme), "switch to " + theme);
+                Layout();
+                bool mono = theme == "mono";
+                string accent = mono ? "#FF171717" : "#FFFFD600";
+                string foreground = mono ? "#FFFFFFFF" : "#FF0A0A0A";
+                var active = ButtonNamed("今日待办");
+                var add = (Button)Field("addTask");
+                Check(active.Background.ToString() == accent && add.Background.ToString() == accent &&
+                    Walk(active).OfType<TextBlock>().Single(t => t.Text == "今日待办").Foreground.ToString() == foreground &&
+                    Walk(add).OfType<TextBlock>().Single(t => t.Text == "新建任务").Foreground.ToString() == foreground,
+                    theme + " updates both selected navigation and the new task action");
+                Check(((Grid)window.Content).Background.ToString() == (mono ? "#FFFAFAFA" : "#FFFFFBF0") &&
+                    ((Border)Field("sideFrame")).Background.ToString() == (mono ? "#FFE7E7E7" : "#FFFFE88C") &&
+                    ((TextBox)Field("search")).Foreground.ToString() == (mono ? "#FF111111" : "#FF0A0A0A") &&
+                    Walk(Element("TodayProgressCard")).OfType<Border>().Any(b => b.Background != null &&
+                        b.Background.ToString() == (mono ? "#FFE2E2E2" : "#FFFFCA28")),
+                    theme + " updates the canvas, sidebar, text and progress card");
+                var sidebar = Walk(ButtonNamed("工作")).OfType<Border>().Single(b => b.Width == 11 && b.Height == 11);
+                var chip = Walk(ButtonNamed("编辑 待办 0")).OfType<Border>().Single(b => b.Width == 8 && b.Height == 8);
+                Check(planner.State.Lists.First(l => l.Id == "work").Color == "#A882FF", theme + " preserves the custom list color");
+                Check(sidebar.Background.ToString() == "#FFA882FF" && chip.Background.ToString() == "#FFA882FF",
+                    theme + " uses the saved list color on both small markers");
+                var fills = Walk(Element("TodayProgressArt")).OfType<System.Windows.Shapes.Shape>()
+                    .Where(s => s.Fill != null).Select(s => s.Fill.ToString()).Distinct().ToArray();
+                Check(fills.Contains(mono ? "#FF52DCAD" : "#FF00CC70") &&
+                    ((Border)Element("TodayProgressFill")).Background.ToString() == (mono ? "#FF26BD96" : "#FF14BEA5"),
+                    theme + " accents the check and the progress bar");
+                if (!mono) Check(fills.Contains("#FF3BD7C3") && fills.Contains("#FFFF6B00"),
+                    "Arcade notebook has a teal spine and orange header");
+                var today = (Border)Element("DateStamp" + DateTime.Today.ToString("yyyyMMdd"));
+                Check(today.Background.ToString() == (mono ? "#FFB9EFDA" : "#FF97EBAD"),
+                    theme + " highlights active deadlines");
+            }
+        }
+
         static void CheckLiveThemes(Planner planner)
         {
             var backgrounds = new Dictionary<string, HashSet<string>>();
@@ -224,6 +262,7 @@ namespace Dayfold.Tests
                 Func<bool> badge = () => Walk(ButtonNamed("今日待办")).OfType<TextBlock>().Any(t => t.Text == "1");
                 Func<bool> chip = () => Walk(ButtonNamed("编辑 待办 0")).OfType<TextBlock>().Any(t => t.Text == "工作");
                 Check(previewCount() == 5 && badge() && chip() && HasText("#keep"), "default row details");
+                CheckMonoAndArcade(planner);
                 CheckLiveThemes(planner);
                 Check(planner.UpdateOptions(o => {
                     o.UpcomingRows = 10; o.HighlightWeekends = true;

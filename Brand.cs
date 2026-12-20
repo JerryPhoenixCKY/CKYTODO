@@ -78,17 +78,19 @@ namespace Dayfold
             BitmapSource mark;
             if (Marks.TryGetValue(theme.Key, out mark)) return mark;
 
-            // The mark's violet cover and dark outline follow the theme. Preserve the
-            // cream pages, lime bookmark and original transparency at the pixel edges.
+            // Preserve the page and bookmark colors outside Mono and keep the original alpha.
             var source = new FormatConvertedBitmap(AppIcon, PixelFormats.Bgra32, null, 0);
             int stride = source.PixelWidth * 4;
             var pixels = new byte[stride * source.PixelHeight];
             source.CopyPixels(pixels, stride, 0);
-            Color cover = (Color)ColorConverter.ConvertFromString(theme.Accent);
+            Color cover = (Color)ColorConverter.ConvertFromString(theme.Mono ? "#FFFFFF" : theme.Accent);
             Color outline = (Color)ColorConverter.ConvertFromString(theme.Ink);
             for (int i = 0; i < pixels.Length; i += 4) {
-                if (pixels[i + 3] == 0 || pixels[i] <= pixels[i + 1]) continue;
-                Color color = pixels[i] > 140 ? cover : outline;
+                if (pixels[i + 3] == 0) continue;
+                bool violet = pixels[i] > pixels[i + 1];
+                if (!violet && !theme.Mono) continue;
+                Color color = violet ? (pixels[i] > 140 ? cover : outline) :
+                    (pixels[i + 1] > pixels[i + 2] ? Colors.Gray : Colors.LightGray);
                 pixels[i] = color.B; pixels[i + 1] = color.G; pixels[i + 2] = color.R;
             }
             mark = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);

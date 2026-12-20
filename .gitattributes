@@ -1,4 +1,5 @@
 docs/examples/*.ics -text -diff
+*.sh text eol=lf
 third_party/fonts/*.ttf binary
 third_party/fonts/*-OFL.txt -text -whitespace
 third_party/Unicode-LICENSE.txt -text

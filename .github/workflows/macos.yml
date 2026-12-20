@@ -1,15 +1,42 @@
-name: macOS build and verification
+name: CKYTODO · Windows and macOS
 on:
   push:
     branches: [main, macos-desktop]
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ckytodo-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      previous: ${{ steps.plan.outputs.previous }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - run: node --test tests/release.cjs tests/release-notes.cjs
+      - name: Select the version for both platforms
+        id: plan
+        if: github.repository == 'JerryPhoenixCKY/CKYTODO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          PREVIOUS="${tag#v}" node build/release.cjs plan
   check:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
@@ -21,10 +48,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
+      - name: Apply release version
+        if: needs.plan.outputs.version != ''
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          MAC_BUILD: ${{ needs.plan.outputs.build }}
+        run: node build/release.cjs stamp
       - name: Verify typefaces and notices
         run: node tests/fonts/check.cjs
       - name: Exercise concurrent edits and backup recovery
@@ -42,7 +75,7 @@ jobs:
         run: python3 mac/tests/native-smoke.py
       - name: Import the Windows fixture in WebKit and export it for Windows
         run: swift mac/tests/model-check.swift --export "$RUNNER_TEMP/mac-export.xml"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.arch == 'arm64'
         with:
           name: mac-backup-interop
@@ -51,7 +84,7 @@ jobs:
       - name: Create and verify the disk image
         if: matrix.arch == 'arm64'
         run: bash mac/package.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.arch == 'arm64'
         with:
           name: CKYTODO-macOS-universal
@@ -60,32 +93,82 @@ jobs:
             release/mac/*.sha256
           if-no-files-found: error
   windows-check:
-    runs-on: windows-latest
+    needs: plan
+    runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
-      - name: Compile C# 5 and check models, calendar import and embedded resources
-        shell: pwsh
-        run: ./tests/check.ps1 -Headless
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
+      - name: Apply release version
+        if: needs.plan.outputs.version != ''
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          MAC_BUILD: ${{ needs.plan.outputs.build }}
+        run: node build/release.cjs stamp
+      - name: Compile and test Windows, package the MSI and check its extracted program
+        shell: pwsh
+        run: |
+          ./tests/check.ps1 -Headless
+          ./build/package.ps1
+          ./build/verify-package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: CKYTODO-Windows
+          path: |
+            release/CKYTODO-Setup.msi
+            release/CKYTODO.exe
+          if-no-files-found: error
       - name: Exercise editing, drag sorting, reminders and widget interactions
         run: node mac/tests/ui-smoke.cjs
   windows-interop:
     needs: [check, windows-check]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: mac-backup-interop
           path: ${{ runner.temp }}/mac-backup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: CKYTODO-Windows
+          path: release
       - name: Verify the Mac export with the released Windows data format
         shell: pwsh
         run: |
-          ./build/build.ps1
           $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
           & $compiler /nologo /codepage:65001 "/reference:$PWD\release\CKYTODO.exe" "/out:$PWD\release\model-windows.exe" (Resolve-Path 'mac\tests\model-windows.cs').Path
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./release/model-windows.exe check mac/tests/model-windows.xml "$env:RUNNER_TEMP/mac-backup/mac-export.xml"
           exit $LASTEXITCODE
+  publish:
+    if: github.repository == 'JerryPhoenixCKY/CKYTODO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.version != ''
+    needs: [plan, windows-interop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: CKYTODO-Windows
+          path: ${{ runner.temp }}/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: CKYTODO-macOS-universal
+          path: ${{ runner.temp }}/packages
+      - name: Verify uploads and publish installers, notes and both guides
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          MAC_BUILD: ${{ needs.plan.outputs.build }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: bash build/publish.sh

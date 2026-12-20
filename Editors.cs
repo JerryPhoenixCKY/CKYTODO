@@ -23,7 +23,8 @@ namespace Dayfold
             SideIcon = new SolidColorBrush(), Wash = new SolidColorBrush(),
             Surface = new SolidColorBrush(), Shadow = new SolidColorBrush(),
             Error = new SolidColorBrush(), DangerFill = new SolidColorBrush();
-        internal static readonly Brush DangerButton = Paint("#A32D54");
+        internal static readonly SolidColorBrush OnAccent = new SolidColorBrush(), Indicator = new SolidColorBrush(),
+            DangerButton = new SolidColorBrush();
         private static ResourceDictionary styles;
         private static FontFamily styleFont;
 
@@ -44,6 +45,9 @@ namespace Dayfold
             FieldLine.Color = ColorOf(palette.FieldLine);
             Muted.Color = ColorOf(palette.Muted);
             Purple.Color = ColorOf(palette.Accent);
+            OnAccent.Color = ColorOf(palette.OnAccent);
+            Indicator.Color = ColorOf(palette.Indicator);
+            DangerButton.Color = ColorOf(palette.Mono || palette.Arcade ? palette.Danger : "#A32D54");
             Soft.Color = ColorOf(palette.Soft);
             Tint.Color = ColorOf(palette.Lavender);
             SideIcon.Color = ColorOf(palette.SideIcon);
@@ -53,7 +57,8 @@ namespace Dayfold
             // live brushes held by existing controls, even when the popup has been opened.
             var resources = Application.Current.Resources;
             resources["CKYTODO.ScrollThumb"] = Paint(palette.ScrollThumb);
-            resources["CKYTODO.Field.Accent"] = Purple.GetAsFrozen();
+            resources["CKYTODO.Field.Accent"] = Paint(palette.ControlAccent);
+            resources["CKYTODO.Field.Checked"] = Paint(palette.CheckedFill);
             resources["CKYTODO.Field.Ink"] = Ink.GetAsFrozen();
             resources["CKYTODO.Field.Surface"] = Surface.GetAsFrozen();
             resources["CKYTODO.Field.Shadow"] = Shadow.GetAsFrozen();
@@ -123,7 +128,7 @@ namespace Dayfold
         {
             Button button = new Button
             {
-                Content = text, Foreground = fg, FontFamily = Brand.Font,
+                Content = text, Foreground = bg == Purple && fg == Ink ? OnAccent : fg, FontFamily = Brand.Font,
                 Background = bg,
                 Padding = new Thickness(10, 4, 10, 4),
                 MinHeight = 31, Cursor = Cursors.Hand, FontSize = 13, FontWeight = FontWeights.SemiBold,
@@ -142,7 +147,7 @@ namespace Dayfold
                 CornerRadius = new CornerRadius(3), Margin = new Thickness(0, 0, 12, 0),
                 Child = new TextBlock
                 {
-                    Text = icon, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 17, Foreground = Ink,
+                    Text = icon, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 17, Foreground = OnAccent,
                     VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
                 }
             };
@@ -349,7 +354,7 @@ namespace Dayfold
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='ACCENT_COLOR'/><Setter TargetName='Box' Property='Background' Value='HOVER_COLOR'/></Trigger>
-        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Box' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Tick' Property='Visibility' Value='Visible'/></Trigger>
+        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource CKYTODO.Field.Checked}'/><Setter TargetName='Tick' Property='Visibility' Value='Visible'/></Trigger>
         <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Box' Property='BorderBrush' Value='INK_COLOR'/><Setter TargetName='Box' Property='BorderThickness' Value='2'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.45'/></Trigger>
       </ControlTemplate.Triggers>
@@ -373,7 +378,7 @@ namespace Dayfold
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='Background' Value='TINT_COLOR'/><Setter TargetName='Frame' Property='BorderBrush' Value='ACCENT_COLOR'/></Trigger>
-        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='ACCENT_COLOR'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='INK_COLOR'/></Trigger>
+        <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='{DynamicResource CKYTODO.Field.Checked}'/><Setter TargetName='Thumb' Property='HorizontalAlignment' Value='Right'/><Setter TargetName='Thumb' Property='Background' Value='INK_COLOR'/></Trigger>
         <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='FOCUS_COLOR'/></Trigger>
         <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='.48'/></Trigger>
       </ControlTemplate.Triggers>

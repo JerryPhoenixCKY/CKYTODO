@@ -599,7 +599,7 @@
         await resizeMain(main,1320,820);
         await main.js(`CKHost.change(s=>{
             const today=CKModel.localISO().slice(0,10);
-            s.tasks=Array.from({length:9},(_,i)=>({...CKModel.newTask(s,"study",today),title:"T"+i,tags:"#<img>",priority:1}));
+            s.tasks=Array.from({length:9},(_,i)=>({...CKModel.newTask(s,"study",today),title:"T"+i,tags:"#<img>",priority:i===0?2:1}));
         })`);
         const before=await main.state();
         assert.equal(await main.read(".meta .tags"),"#<img>");
@@ -608,13 +608,16 @@
         const normal=await widget.js('document.querySelector(".row").offsetHeight');
         await settings();
         assert.equal(await main.read('[data-tab="4"]'),"Personalize");
-        assert.deepEqual(await main.js('[...document.querySelectorAll(".swatches button")].map(b=>b.textContent)'),["Lilac","Blue","Hermès Orange","Dusk"]);
+        assert.deepEqual(await main.js('[...document.querySelectorAll(".swatches button")].map(b=>b.textContent)'),["Lilac","Blue","Hermès Orange","Dusk","Mono","Arcade"]);
+        assert.deepEqual(await main.js('["gridTemplateColumns","gridTemplateRows"].map(p=>getComputedStyle(document.querySelector(".swatches"))[p].split(" ").length)'),[3,2]);
         assert.equal(await main.read('.swatches [aria-pressed="true"]'),"Lilac");
         await set("reduceMotion",true);
         const paint=(view,selectors)=>view.js(`(${JSON.stringify(selectors)}).map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor)`);
         for(const [name,accent,hero,sidebar,night] of [
             ["blue","rgb(105, 181, 255)","rgb(174, 218, 255)","rgb(220, 238, 255)","rgb(19, 54, 85)"],
             ["orange","rgb(255, 105, 0)","rgb(255, 148, 77)","rgb(255, 215, 181)","rgb(76, 36, 14)"],
+            ["mono","rgb(23, 23, 23)","rgb(226, 226, 226)","rgb(231, 231, 231)","rgb(231, 231, 231)"],
+            ["arcade","rgb(255, 214, 0)","rgb(255, 202, 40)","rgb(255, 232, 140)","rgb(255, 232, 140)"],
             ["dusk","rgb(53, 86, 155)","rgb(37, 71, 143)","rgb(17, 40, 82)","rgb(17, 40, 82)"]
         ]) {
             await main.click(`.swatches [data-appearance="${name}"]`);
@@ -633,6 +636,31 @@
                 assert.deepEqual([side,card,create,tab],[mode==="dark"?night:sidebar,hero,accent,accent],name+" "+mode);
                 assert.deepEqual(await paint(widget,["header","#add","#hide"]),[hero,accent,settings]);
                 assert.equal(tag,settings);
+                if(name==="mono"||name==="arcade"){
+                    const mono=name==="mono",ink=mono?"rgb(17, 17, 17)":"rgb(10, 10, 10)",foreground=mono?"rgb(255, 255, 255)":ink;
+                    const due=mono?"rgb(185, 239, 218)":"rgb(151, 235, 173)",paper=mono?"rgb(250, 250, 250)":"rgb(255, 251, 240)";
+                    const enabled=mono?"rgb(82, 220, 173)":"rgb(99, 229, 208)",urgent=mono?"rgb(255, 231, 232)":"rgb(255, 227, 220)";
+                    const listColor=await main.js('getComputedStyle(document.querySelector(".nav-row[data-id=study] i")).getPropertyValue("--dot").trim()');
+                    assert.equal(listColor,before.lists.find(x=>x.id==="study").color);
+                    const listRGB="rgb("+listColor.slice(1).match(/../g).map(hex=>parseInt(hex,16)).join(", ")+")";
+                    assert.deepEqual(await paint(main,[".nav-row[aria-current=page]",".day.has-deadline .digit","body",
+                        "#sheet input:checked",".tag-urgent",".nav-row[data-id=study] i",".meta .cat i"]),
+                        [accent,due,paper,enabled,urgent,listRGB,listRGB]);
+                    assert.equal(rail,mono?"rgb(244, 244, 244)":"rgb(255, 241, 193)");
+                    assert.equal(await main.js('getComputedStyle(document.querySelector(".progress-card")).getPropertyValue("--progress").trim()'),mono?"#26bd96":"#14bea5");
+                    if(before.widgetVisible)assert.deepEqual(await paint(main,["#widget-button .switch"]),[mono?enabled:"rgb(0, 204, 112)"]);
+                    assert.deepEqual(await paint(widget,["#card","footer","#count",".priority.urgent",".list-tag i"]),
+                        [paper,paper,enabled,urgent,listRGB]);
+                    assert.equal(await widget.js('getComputedStyle(document.querySelector("#dots .on.now"),"::after").backgroundColor'),due);
+                    assert.equal(await main.js('getComputedStyle(document.querySelector(".nav-row[aria-current=page] small")).color'),ink);
+                    if(!mono) assert.deepEqual(await paint(main,[".nav-section span",".tag-important",".nav-row:not([aria-current]) small"]),
+                        [enabled,"rgb(255, 184, 118)","rgb(255, 184, 118)"]);
+                    for(const [view,banner,button] of [[main,".progress-card",".toolbar .primary"],[widget,"header","#add"]]){
+                        assert.deepEqual(await view.js(`[getComputedStyle(document.documentElement).colorScheme,
+                            getComputedStyle(document.querySelector("${banner}")).color,getComputedStyle(document.querySelector("${button}")).color]`),["light",ink,foreground]);
+                    }
+                    continue;
+                }
                 if(name==="dusk"){
                     assert.deepEqual(await paint(main,["body",".task-rows"]),["rgb(13, 28, 61)","rgb(21, 45, 89)"]);
                     for(const [view,sel] of [[main,".progress-card"],[widget,"header"]]){
@@ -644,6 +672,19 @@
                     const [r,g,b]=fill.match(/\d+/g).map(Number);
                     assert.ok(name==="orange"?r>g&&g>b:b>g&&g>r,name+" "+mode+" expected matching tint, got "+fill);
                 }
+            }
+            if(name==="mono"||name==="arcade"){
+                await close();
+                await main.click('.nav-row[data-id="calendar"]');
+                for(const view of ["month","week","day"]){
+                    await main.click('[data-calendar-view="'+view+'"]');
+                    const sel=view==="month"?".calendar-pane .day.has-deadline .digit":".week-day.has-deadline small";
+                    await wait('Boolean(document.querySelector("'+sel+'"))');
+                    assert.deepEqual(await paint(main,[sel]),[name==="mono"?"rgb(185, 239, 218)":"rgb(151, 235, 173)"]);
+                }
+                await main.click('[data-calendar-view="month"]');
+                await main.click('.nav-row[data-id="today"]');
+                await settings();
             }
             assert.deepEqual((await main.state()).lists,before.lists,"theme changes preserve list colors");
             for(const view of [main,widget])await view.send("Emulation.setEmulatedMedia",{features:[]});
@@ -1766,10 +1807,13 @@
             });
         })()`);
         await resizeMain(main,520,395);
-        for (const code of ["zh-Hant","zh","en"]) {
+        for (const [code,labels] of [["zh-Hant",["墨白","街機黃"]],["zh",["墨白","街机黄"]],["en",["Mono","Arcade"]]]) {
             await main.click('[data-language="'+code+'"]');
             await wait('CKHost.state.options.language==='+JSON.stringify(code));
             assert.ok(await visibleLanguages(),"all language choices fit at minimum height: "+code);
+            await main.click('[data-tab="4"]');
+            assert.deepEqual(await main.js('[...document.querySelectorAll(".swatches button")].slice(-2).map(b=>b.textContent)'),labels);
+            await main.click('[data-tab="0"]');
         }
         await resizeMain(main,400,520);
         await wait('document.querySelector("#sheet-title").textContent==="Settings"');
@@ -1777,6 +1821,7 @@
         await until(()=>widget.js('document.documentElement.lang==="en"'),"narrow widget in English");
         assert.ok(await widget.js('document.querySelector("#hide").getBoundingClientRect().right<=innerWidth'));
         await main.click('[data-tab="4"]');
+        assert.deepEqual(await main.js('["gridTemplateColumns","gridTemplateRows"].map(p=>getComputedStyle(document.querySelector(".swatches"))[p].split(" ").length)'),[2,3]);
         assert.ok(await main.js(`[".settings-tabs",".sheet-body"].every(selector=>{
             const el=document.querySelector(selector);
             return el.scrollWidth<=el.clientWidth+1 && el.clientHeight>0;

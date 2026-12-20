@@ -19,7 +19,7 @@ namespace Dayfold
         // below appointments, so the rule never strikes through their labels.
         sealed class TimelineClock : Panel
         {
-            const string Berry = "#B32755";
+            static string Berry { get { return Theme.Mono || Theme.Arcade ? Theme.Danger : "#B32755"; } }
             readonly Grid hours;
             readonly int column, firstHour;
             readonly List<TextBlock> labels;

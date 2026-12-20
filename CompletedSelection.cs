@@ -93,7 +93,7 @@ namespace Dayfold
             Put(row, detail, 0, 1);
             Action draw = delegate {
                 bool selected = bulkIds.Contains(task.Id);
-                check.Content = selected ? Glyph("check", Ink, 14) : null;
+                check.Content = selected ? Glyph("check", Theme.OnAccent, 14) : null;
                 check.Background = B(selected ? Violet : CardPaper);
                 row.Background = B(selected ? Lavender : CardPaper);
                 string label = (selected ? UiLang.Pick("取消选择 ", "Deselect ") : UiLang.Pick("选择 ", "Select ")) + task.Title;

@@ -30,7 +30,9 @@
         lilac: palette.lilac,
         blue: Object.freeze({ hex: "#69B5FF", zh: "海洋蓝", en: "Blue" }),
         orange: Object.freeze({ hex: "#FF6900", zh: "爱马仕橙", en: "Hermès Orange" }),
-        dusk: Object.freeze({ hex: "#35569B", zh: "暮云蓝", en: "Dusk" })
+        dusk: Object.freeze({ hex: "#35569B", zh: "暮云蓝", en: "Dusk" }),
+        mono: Object.freeze({ hex: "#171717", zh: "墨白", en: "Mono" }),
+        arcade: Object.freeze({ hex: "#FFD600", zh: "街机黄", en: "Arcade" })
     });
     const themeIds = Object.keys(themes);
     const defaultListColor = appearance => themes[appearance]?.hex ?? palette.lilac.hex;

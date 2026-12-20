@@ -1,0 +1,25 @@
+{
+  "title": "Arcade and Mono · 街机黄与墨白",
+  "zh": {
+    "summary": "在「设置 → 个性化 → 主题色」选择街机黄或墨白。主窗口、日历、编辑器和桌面小组件同步换色，清单保留各自的颜色。",
+    "details": [
+      "街机黄用金黄标出选中项，搭配青绿标题、杏橙计数和亮橙色悬停反馈。",
+      "墨白在黑白灰底色上用薄荷绿显示进度和截止日，用珊瑚红标出紧急任务。",
+      "两套新主题和原有四套配色都支持简体中文、繁體中文和英文。"
+    ]
+  },
+  "en": {
+    "summary": "Choose Arcade or Mono in Settings → Personalize → Color theme. The main window, calendar, editors and desktop widget update together, and lists keep their own colors.",
+    "details": [
+      "Arcade pairs gold selections with teal headings and apricot task counts. Buttons turn orange on hover.",
+      "Mono uses mint accents for progress and deadlines and coral red for urgent tasks on a grayscale background.",
+      "All six themes work in English, Simplified Chinese and Traditional Chinese."
+    ]
+  },
+  "images": [
+    { "stem": "theme-arcade", "zh": "街机黄主窗口", "en": "Arcade workspace" },
+    { "stem": "theme-mono", "zh": "墨白主窗口", "en": "Mono workspace" },
+    { "stem": "widget-arcade", "zh": "街机黄小组件", "en": "Arcade widget" },
+    { "stem": "widget-mono", "zh": "墨白小组件", "en": "Mono widget" }
+  ]
+}

@@ -24,6 +24,10 @@ namespace Dayfold.Tests
                     Exercise(new Preferences(planner, main), "close");
                     Check(planner.UpdateOptions(o => { o.ReduceMotion = true; o.Appearance = "blue"; }), "apply motion preference");
                     Exercise(new Preferences(planner, main), "close", true);
+                    foreach (string key in new[] { "mono", "arcade" }) {
+                        Check(planner.UpdateOptions(o => { o.ReduceMotion = false; o.Appearance = key; }), "apply " + key);
+                        Exercise(new Preferences(planner, main), "close", false, key);
+                    }
                     main.Close();
                 }
                 Console.WriteLine("PASS  Main and dialog button shadows, hover, press, reversal, disabling and stable hit targets");
@@ -38,7 +42,7 @@ namespace Dayfold.Tests
             }
         }
 
-        static void Exercise(Window window, string field, bool reduced = false)
+        static void Exercise(Window window, string field, bool reduced = false, string theme = null)
         {
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = SystemParameters.VirtualScreenLeft - 2000;
@@ -84,11 +88,16 @@ namespace Dayfold.Tests
             Settle(); stable();
             var hover = plate.RenderTransform.Value;
             double tint = wash.Opacity;
+            if (theme == "arcade") Check(tint == 1 && wash.Background.ToString() == "#FFFF6B00" &&
+                shadow.Background.ToString() == "#FF0A0A0A", "Arcade orange hover with black shadow");
+            if (theme == "mono") Check(tint < .5 && wash.Background.ToString() == "#FFA0A0A0" &&
+                button.Foreground.ToString() == "#FFFFFFFF", "Mono preserves white text on a dark hover");
             Check(tint > idle && (animated ? hover.OffsetX < 0 && hover.OffsetY < 0 : hover.IsIdentity), field + " lifted");
             plate.SetCurrentValue(state, press.Value);
             Settle(); stable();
             var down = plate.RenderTransform.Value;
-            Check(wash.Opacity > tint && (animated ? down.OffsetX > 0 && down.OffsetY > 0 : down.IsIdentity), field + " depressed");
+            Check((theme == "arcade" ? wash.Opacity > idle && wash.Opacity < tint : wash.Opacity > tint)
+                && (animated ? down.OffsetX > 0 && down.OffsetY > 0 : down.IsIdentity), field + " depressed");
             for (int i = 0; i < 6; ++i) {
                 plate.SetCurrentValue(state, over.Value);
                 plate.SetCurrentValue(state, press.Value);

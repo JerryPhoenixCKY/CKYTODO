@@ -186,13 +186,33 @@
 
 ## 界面与设置
 
-方正按钮、实心描边、硬阴影和线圈本插画贯穿主窗口与小组件。默认香芋紫使用 `#A882FF`，搭配浅紫侧栏与暖白工作区。暮云蓝在进度卡与日期栏加入像素云层和星点。切换主题会同时更新日历、编辑器和弹窗，并保留自定义清单颜色。
+在 Windows 和 Mac 上，打开**设置 → 个性化 → 主题色**，即可在六套配色间切换。主窗口、日历、编辑器、弹窗和桌面小组件会一起更新。清单保留各自的颜色，换个主题也能认出同一组任务。
+
+### v1.24.1 · 街机黄与墨白
+
+**街机黄**用金黄突出当前选项，鼠标悬停时按钮变为亮橙色。暖黄侧栏上，青绿标题划分工作空间和清单，杏橙色数字标出各组的任务数量。
+
+![街机黄主题的今日待办。金黄色进度卡显示已完成四项中的一项，右侧日历用绿色标出有任务截止的日期。](docs/screenshots/theme-arcade.png)
+
+**墨白**以黑白灰为底，用薄荷绿点亮进度条、线圈本上的勾号和日历中的截止日。紧急任务带有珊瑚红标签，方便从长清单里找到。
+
+![墨白主题下的同一组任务。选中项为黑底白字，实验报告标为紧急，清单名称旁保留原色方块。](docs/screenshots/theme-mono.png)
+
+| 街机黄 · 桌面小组件 | 墨白 · 桌面小组件 |
+| --- | --- |
+| <img src="docs/screenshots/widget-arcade.png" width="326" alt="街机黄小组件，金黄日期栏下方显示青绿计数和杏橙色重要标签"> | <img src="docs/screenshots/widget-mono.png" width="326" alt="墨白小组件，点阵日历显示薄荷绿截止日，红色标签突出紧急任务"> |
+
+### 其他四套主题
+
+默认的香芋紫以 `#A882FF` 搭配浅紫侧栏与暖白工作区。暮云蓝在进度卡与日期栏加入像素云层和星点。点击下方小组件可查看对应的主界面。
 
 | 香芋紫 | 海洋蓝 | 爱马仕橙 | 暮云蓝 |
 | --- | --- | --- | --- |
-| [<img src="docs/screenshots/widget-lilac.png" width="202" alt="香芋紫小组件">](docs/screenshots/today.png) | [<img src="docs/screenshots/widget-blue.png" width="202" alt="海洋蓝小组件">](docs/screenshots/theme-blue.png) | [<img src="docs/screenshots/widget-orange.png" width="202" alt="爱马仕橙小组件">](docs/screenshots/theme-orange.png) | [<img src="docs/screenshots/widget-dusk.png" width="202" alt="暮云蓝小组件">](docs/screenshots/mac-today.png) |
+| [<img src="docs/screenshots/widget-lilac.png" width="192" alt="香芋紫小组件">](docs/screenshots/today.png) | [<img src="docs/screenshots/widget-blue.png" width="192" alt="海洋蓝小组件">](docs/screenshots/theme-blue.png) | [<img src="docs/screenshots/widget-orange.png" width="192" alt="爱马仕橙小组件">](docs/screenshots/theme-orange.png) | [<img src="docs/screenshots/widget-dusk.png" width="192" alt="暮云蓝小组件">](docs/screenshots/mac-today.png) |
 
-点击上面的卡片可查看整套主题。悬停时按钮抬起，按下时阴影缩短，点击区域保持稳定。「减少动态效果」保留颜色反馈。[视觉参考](https://www.loot-drop.io/)
+### 动效与布局
+
+方正按钮配有实心描边和硬阴影。悬停时按钮抬起，按下时阴影缩短，点击区域保持稳定。开启「减少动态效果」后，按钮仍会用颜色回应操作。[视觉参考](https://www.loot-drop.io/)
 
 ![日历工具栏按钮的悬停和按压反馈](docs/screenshots/buttons.gif)
 
@@ -204,13 +224,13 @@
 | 任务与提醒 | 新任务的默认清单、重要程度、截止日期、提醒时间、全天提醒基准及总开关 |
 | 桌面与启动 | 小组件开关、宽高、数量、筛选、排序重置、开机登录后启动 |
 | 数据与字体 | 按语言选择、导入和预览字体，导出完整备份或离线副本、恢复备份、打开数据目录 |
-| 个性化 | 四种主题、动画、今日进度、右栏与 3 / 5 / 8 / 10 项预览、侧栏计数、清单与标签、周末底色、小组件字号及可见内容。可单独重置本页。 |
+| 个性化 | 六种主题、动画、今日进度、右栏与 3 / 5 / 8 / 10 项预览、侧栏计数、清单与标签、周末底色、小组件字号及可见内容。可单独重置本页。 |
 | 语音与 AI | 转写与解析接口、基础地址、密钥、获取模型、自定义模型和清除配置 |
 | 回收站 | 查看任务剩余保留时间，逐项或全部还原，彻底删除或清空 |
 
 | 工作区和语言 | 主题与显示选项 |
 | --- | --- |
-| <img src="docs/screenshots/settings.png" width="390" alt="工作区的语言切换、字号与日历偏好"> | <img src="docs/screenshots/personalize.png" width="390" alt="四个主题和个性化选项"> |
+| <img src="docs/screenshots/settings.png" width="390" alt="工作区的语言切换、字号与日历偏好"> | <img src="docs/screenshots/personalize.png" width="390" alt="六个主题和个性化选项"> |
 
 [繁體中文主視窗](docs/screenshots/today-hant.png) · [English workspace](docs/screenshots/today-en.png)
 
@@ -309,4 +329,6 @@ Windows 的数据文件及自动备份位于 `%LOCALAPPDATA%\Dayfold`。目录�
 
 默认情况下，繁體中文优先使用 Windows 的微軟正黑體 UI 或 Mac 的蘋方（PingFang TC）。简体中文优先使用本机可用的[乐米像素体](https://font.leminet.cn/)。英文使用随应用打包的 **Space Grotesk** 和 **Space Mono**。[字体来源与许可](third_party/fonts/manifest.json)
 
-[Windows 构建](build/build.ps1) · [Windows 测试](tests/check.ps1) · [Mac 构建](mac/build.sh) · [Mac 打包](mac/package.sh) · [跨平台验证](.github/workflows/macos.yml)
+[Windows 构建](build/build.ps1) · [Windows 测试](tests/check.ps1) · [Mac 构建](mac/build.sh) · [Mac 打包](mac/package.sh) · [跨平台验证和发布](.github/workflows/macos.yml)
+
+推送到 `main` 的应用改动通过双平台验证后会自动发布。未指定更高版本时，补丁号自动加一。两份 README 的下载链接、更新摘要和时间线随发布同步更新。可按[双语发布说明示例](docs/releases/1.24.1.json)添加功能介绍和截图。单独修改文档不会触发发版。

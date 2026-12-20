@@ -19,7 +19,7 @@ namespace Dayfold
         {
             // A stepped grille and yoke, drawn in DIPs for all display scales.
             return new System.Windows.Shapes.Path {
-                Fill = Ink, Stretch = Stretch.Uniform, Width = 16, Height = 20, SnapsToDevicePixels = true,
+                Fill = DialogTheme.OnAccent, Stretch = Stretch.Uniform, Width = 16, Height = 20, SnapsToDevicePixels = true,
                 Data = Geometry.Parse("F0 M5,0 H11 V1.5 H12.5 V10 H11 V11.5 H5 V10 H3.5 V1.5 H5 Z " +
                     "M6,3 H10 V4.5 H6 Z M6,6 H10 V7.5 H6 Z " +
                     "M0,8 H2 V11 H4 V13 H12 V11 H14 V8 H16 V12 H14 V14 H12 V15 H9 V18 H12 V20 H4 V18 H7 V15 H4 V14 H2 V12 H0 Z")
@@ -173,11 +173,12 @@ namespace Dayfold
                     recorder.Start();
                     LockFields(true);
                     editor.scroll.ScrollToTop();
+                    bool themed = Personalization.Current.Mono || Personalization.Current.Arcade;
                     var stop = new System.Windows.Shapes.Path {
-                        Fill = DialogTheme.Paint("#771039"), Width = 23, Height = 16, Stretch = Stretch.Uniform,
+                        Fill = themed ? DialogTheme.Error : DialogTheme.Paint("#771039"), Width = 23, Height = 16, Stretch = Stretch.Uniform,
                         Data = Geometry.Parse("M0,5 H2 V11 H0 Z M4,2 H6 V14 H4 Z M8,3 H18 V13 H8 Z M20,2 H22 V14 H20 Z M24,5 H26 V11 H24 Z")
                     };
-                    Icon(stop, DialogTheme.Paint(Brand.Rose), UiLang.Pick("停止录音并填入草稿", "Stop recording and fill draft"));
+                    Icon(stop, themed ? DialogTheme.DangerFill : DialogTheme.Paint(Brand.Rose), UiLang.Pick("停止录音并填入草稿", "Stop recording and fill draft"));
                     hint.Show(UiLang.Pick("正在录音", "Recording"), true, UiLang.Pick("取消录音", "Discard recording"));
                     hint.Lines(UiLang.Pick("“每周一下午两点开组会，放进工作清单，标为重要。提前十分钟提醒我。先整理数据，再准备讲义。”",
                         "“Team meeting every Monday at 2 pm. Add it to Work and mark it important. Remind me 10 minutes before. Gather data, then prepare slides.”"), true);

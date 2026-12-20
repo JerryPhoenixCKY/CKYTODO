@@ -199,8 +199,8 @@ expect($("#font-remove").textContent === "确认移除", "inline font removal co
 $("#font-remove").click();
 await until(() => !$("#font-picker").value && $("#font-remove").hidden, "removed application copy");
 $('#sheet [data-tab="4"]').click();
-expect([...document.querySelectorAll(".swatches button")].map(b=>b.textContent).join()==="香芋紫,海洋蓝,爱马仕橙,暮云蓝","theme choices");
-for(const theme of ["blue","orange","dusk","lilac"]){
+expect([...document.querySelectorAll(".swatches button")].map(b=>b.textContent).join()==="香芋紫,海洋蓝,爱马仕橙,暮云蓝,墨白,街机黄","theme choices");
+for(const theme of ["blue","orange","dusk","mono","arcade","lilac"]){
     $('.swatches [data-appearance="'+theme+'"]').click();
     await until(()=>document.documentElement.dataset.appearance===theme &&
         $('.swatches [aria-pressed="true"]').dataset.appearance===theme, "theme preview "+theme);

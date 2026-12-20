@@ -994,16 +994,20 @@ namespace Dayfold.Tests
                     recovered.Tasks.Single().Tags == "#study", "legacy or damaged preferences preserve task and other settings");
             }
 
-            string[] themes = { "lilac", "blue", "orange", "dusk" };
+            string[] themes = { "lilac", "blue", "orange", "dusk", "mono", "arcade" };
             int[] rows = { 3, 5, 8, 10 };
             for (int i = 0; i < themes.Length; i++)
             {
+                int upcoming = rows[i % rows.Length];
                 o.Appearance = themes[i];
-                o.UpcomingRows = rows[i];
+                o.UpcomingRows = upcoming;
                 store.Save(state);
-                saved = store.Load().Options;
-                Require(saved.Appearance == themes[i] && saved.UpcomingRows == rows[i] && saved.WidgetRows == 6,
+                var restored = store.Load();
+                saved = restored.Options;
+                Require(saved.Appearance == themes[i] && saved.UpcomingRows == upcoming && saved.WidgetRows == 6,
                     "valid palette and upcoming row choices survive restart independently of widget rows");
+                Require(restored.Lists.First(l => l.Id == "work").Color == "#FF92BB",
+                    themes[i] + " leaves the stored list color intact");
             }
             foreach (int scale in new[] { 0, 85, 100, 115, 130, 150, 110 })
             {

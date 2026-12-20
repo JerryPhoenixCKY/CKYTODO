@@ -18,7 +18,7 @@
   scrollbar-color:var(--control-line) transparent;
   --deadline:#b7e875; --deadline-ink:#315326;
   --today:#e0ecd7; --today-ink:#375437; --urgent:#9d3056; --urgent-fill:#fae8ef;
-  --surface:#fff; --ink:var(--accent-ink); --line-soft:var(--line);
+  --surface:#fff; --ink:var(--accent-ink); --hero-ink:var(--accent-ink); --line-soft:var(--line);
   --side-text:var(--ink); --hover:var(--panel); --button-hover:var(--side-hover); --button-down:var(--side-badge);
   --button-line:var(--ink); --button-shadow:var(--ink); --button-soft:var(--control-line);
   --button-duration:145ms; --button-ease:cubic-bezier(.2,.78,.24,1);
@@ -46,6 +46,12 @@
 }
 [data-appearance=dusk] {
   --accent:#35569b; --accent-hover:#4665a9; --accent-ink:#f1f3ff; --hero:#25478f; --progress:#eab7c0;
+}
+[data-appearance=mono] {
+  --accent:#171717; --accent-hover:#393939; --accent-ink:#fff; --hero:#e2e2e2; --progress:#26bd96;
+}
+[data-appearance=arcade] {
+  --accent:#ffd600; --accent-hover:#ff6b00; --accent-ink:#0a0a0a; --hero:#ffca28; --progress:#14bea5;
 }
 
 /* Only the root changes the rest of the interface. A preview must not recolor the surrounding controls. */
@@ -123,6 +129,37 @@
   --hero-paper:#0d1c3d; --hero-sub:#ffccd2; --hero-fade:#112550; --hero-dot:#bdcbec; --switch:#5f6ab1;
   --shadow-rgb:6,19,46; --shadow:0 2px 7px #06132e60; --brand-filter:hue-rotate(-35deg);
   --sky:url("dusk-sky.svg"),linear-gradient(164deg,#10357b 6%,#25478f 48%,#555994 81%,#9b92bb);
+}
+
+/* These paper palettes keep their contrast when macOS switches appearance. */
+:root:is([data-appearance=mono],[data-appearance=arcade]) {
+  color-scheme:light;
+  --surface:#fff; --line-soft:var(--line); --control-line:var(--ink); --focus:var(--ink);
+  --side-text:var(--ink); --side-muted:var(--ink); --side-line:var(--ink); --side-shadow:var(--ink);
+  --button-line:var(--ink); --button-shadow:var(--ink); --button-soft:var(--ink);
+  --button-hover:var(--side-hover); --button-down:var(--side-badge);
+  --hero-paper:var(--paper); --hero-fade:var(--surface); --shadow:0 2px 7px rgba(var(--shadow-rgb),.04);
+  --today:var(--deadline); --today-ink:var(--deadline-ink);
+}
+:root[data-appearance=mono] {
+  --ink:#111; --muted:#575757; --line:#cdcdcd; --link:#171717;
+  --paper:#fafafa; --tint:#f4f4f4; --hover:#e7e7e7; --weekend:#f1f1f1;
+  --side:#e7e7e7; --side-hover:#d2d2d2; --side-row:#fff; --side-badge:#dfdfdf;
+  --side-label:#fff; --side-divider:#575757; --panel:#ededed; --selected:#d2d2d2;
+  --deadline:#b9efda; --deadline-ink:#134b3f; --urgent:#b53646; --urgent-fill:#ffe7e8;
+  --hero-ink:var(--ink); --hero-sub:#393939; --hero-dot:#575757;
+  --switch:#757575; --switch-on:#52dcad; --checked:var(--switch-on); --switch-ink:var(--ink); --recording:var(--urgent); --recording-hover:#882636;
+  --shadow-rgb:17,17,17; --brand-filter:grayscale(1) contrast(1.2);
+}
+:root[data-appearance=arcade] {
+  --ink:#0a0a0a; --muted:#5d594e; --line:#dcceae; --link:#161616;
+  --paper:#fffbf0; --tint:#ffe88c; --hover:#ffe898; --weekend:#fff4cf; --rail:#fff1c1;
+  --side:#ffe88c; --side-hover:#ff6b00; --side-row:#fff; --side-badge:#ffb876;
+  --side-label:#63e5d0; --side-divider:#897148; --panel:#ffe88c; --selected:#ffe898;
+  --deadline:#97ebad; --deadline-ink:#0b4626; --urgent:#b91c1c; --urgent-fill:#ffe3dc;
+  --hero-sub:#353535; --hero-dot:#353535; --switch:#dad6cb; --switch-on:#00cc70; --checked:var(--side-label);
+  --recording:#b91c1c; --recording-hover:#941919;
+  --shadow-rgb:10,10,10; --brand-filter:hue-rotate(130deg) saturate(2);
 }
 
 /* A hard shadow stays planted as the face lifts, then collapses on press.

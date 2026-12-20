@@ -9,11 +9,23 @@ namespace Dayfold
         {
             internal readonly string Key, Accent, Hero, Meter, Weekend;
             internal bool Dark { get { return Key == "dusk"; } }
+            internal bool Mono { get { return Key == "mono"; } }
+            internal bool Arcade { get { return Key == "arcade"; } }
+            internal string OnAccent { get { return Mono ? "#FFFFFF" : Ink; } }
+            internal string ControlAccent { get { return Mono ? Deadline : Accent; } }
+            internal string CheckedFill { get { return Mono ? Marker : Arcade ? SideLabel : Accent; } }
+            internal string Hover { get { return Arcade ? "#FF6B00" : Mono ? "#A0A0A0" : Accent; } }
+            internal string Deadline { get { return Mono ? "#B9EFDA" : Arcade ? "#97EBAD" : Brand.TaskGreen; } }
+            internal string DeadlineInk { get { return Mono ? "#134B3F" : Arcade ? "#0B4626" : Brand.TaskGreenInk; } }
+            internal string Marker { get { return Mono ? "#52DCAD" : Arcade ? "#00CC70" : "#DCFA86"; } }
+            internal string Indicator { get { return Mono || Arcade ? Marker : "#DAFA94"; } }
+            internal string SectionFill { get { return Arcade ? SideLabel : Lavender; } }
+            internal string ImportantFill { get { return Arcade ? SideBadge : Lavender; } }
             internal string Surface { get { return Dark ? "#152D59" : Brand.CardPaper; } }
             internal string Shadow { get { return Dark ? "#06132E" : Ink; } }
             internal string Outline { get { return Dark ? "#91ABDA" : Ink; } }
-            internal string Danger { get { return Dark ? "#FFAAC0" : "#A32D54"; } }
-            internal string DangerFill { get { return Dark ? "#51233D" : "#FFF1F4"; } }
+            internal string Danger { get { return Mono ? "#B53646" : Arcade ? "#B91C1C" : Dark ? "#FFAAC0" : "#A32D54"; } }
+            internal string DangerFill { get { return Mono ? "#FFE7E8" : Arcade ? "#FFE3DC" : Dark ? "#51233D" : "#FFF1F4"; } }
             internal string Ink = Brand.Ink, Soft = Brand.Soft, Muted = Brand.Muted, Link = Brand.Link;
             internal string Paper = Brand.Paper, Rail = Brand.Rail, Rule = Brand.Rule, Lavender = Brand.Lavender;
             internal string Sidebar = Brand.Sidebar, SideKey = Brand.SideKey, SideEdge = Brand.SideEdge;
@@ -59,6 +71,22 @@ namespace Dayfold
                 SideShadow = "#06132E", SideLabel = "#414678", SideRule = "#696DA4", SideBadge = "#303E70",
                 ControlLine = "#627FB7", FieldLine = "#7594CB", ScrollThumb = "#7E80B7",
                 ArtGrid = "#445DA1", ArtShadow = "#142754", ArtSpine = "#6770A9", ArtHeader = "#526AB0"
+            },
+            new Swatch("mono", "墨白", "Mono", "#171717", "#E2E2E2", "#26BD96", "#F1F1F1") {
+                Ink = "#111111", Soft = "#343434", Muted = "#575757", Link = "#171717",
+                Paper = "#FAFAFA", Rail = "#F4F4F4", Rule = "#CDCDCD", Lavender = "#EDEDED",
+                Sidebar = "#E7E7E7", SideKey = "#FFFFFF", SideEdge = "#222222", SideIcon = "#222222",
+                SideShadow = "#111111", SideLabel = "#CECECE", SideRule = "#929292", SideBadge = "#E5E5E5",
+                ControlLine = "#848484", FieldLine = "#4B4B4B", ScrollThumb = "#797979",
+                ArtGrid = "#C8C8C8", ArtShadow = "#AFAFAF", ArtSpine = "#767676", ArtHeader = "#4B4B4B"
+            },
+            new Swatch("arcade", "街机黄", "Arcade", "#FFD600", "#FFCA28", "#14BEA5", "#FFF4CF") {
+                Ink = "#0A0A0A", Soft = "#353535", Muted = "#5D594E", Link = "#161616",
+                Paper = "#FFFBF0", Rail = "#FFF1C1", Rule = "#DCCEAE", Lavender = "#FFE88C",
+                Sidebar = "#FFE88C", SideKey = "#FFFFFF", SideEdge = "#0A0A0A", SideIcon = "#0A0A0A",
+                SideShadow = "#0A0A0A", SideLabel = "#63E5D0", SideRule = "#897148", SideBadge = "#FFB876",
+                ControlLine = "#84704D", FieldLine = "#0A0A0A", ScrollThumb = "#937230",
+                ArtGrid = "#E9A71B", ArtShadow = "#F28A22", ArtSpine = "#3BD7C3", ArtHeader = "#FF6B00"
             }
         };
         internal static Swatch Palette(string key)

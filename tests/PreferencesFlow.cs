@@ -504,16 +504,21 @@ namespace Dayfold.Tests
                     Select(w, "Settings page", "Data & font");
                     Find<Button>(w, "Export backup");
                     Select(w, "Settings page", "Personalize");
-                    var choices = Walk(w).OfType<Button>().Select(b => AutomationProperties.GetAutomationId(b))
-                        .Where(id => id.StartsWith("Appearance-")).OrderBy(id => id).ToArray();
-                    Require(choices.SequenceEqual(new[] { "Appearance-blue", "Appearance-dusk", "Appearance-lilac", "Appearance-orange" }),
-                        "only the four supported themes are offered");
+                    var choices = Walk(w).OfType<Button>().Where(b => AutomationProperties.GetAutomationId(b).StartsWith("Appearance-")).ToArray();
+                    Require(choices.Select(b => AutomationProperties.GetAutomationId(b)).SequenceEqual(new[] {
+                        "Appearance-lilac", "Appearance-blue", "Appearance-orange", "Appearance-dusk", "Appearance-mono", "Appearance-arcade"
+                    }), "Mono and Arcade follow the four existing themes");
+                    foreach (var choice in choices) {
+                        Rect bounds = choice.TransformToAncestor(view).TransformBounds(new Rect(choice.RenderSize));
+                        Require(bounds.Left >= -1 && bounds.Right <= view.ActualWidth + 1 && choice.ActualWidth >= 80,
+                            "all theme buttons fit at 150% on a narrow form");
+                    }
                     var canvases = new HashSet<string>();
                     var footers = new HashSet<string>();
                     var inks = new HashSet<string>();
                     var arrows = new HashSet<string>();
                     var thumbColors = new HashSet<string>();
-                    foreach (string label in new[] { "Lilac", "Blue", "Hermès Orange", "Dusk" }) {
+                    foreach (string label in new[] { "Mono", "Arcade", "Lilac", "Blue", "Hermès Orange", "Dusk" }) {
                         Click(w, label);
                         var active = Find<Button>(w, label);
                         var done = Find<Button>(w, "Done");
@@ -532,6 +537,18 @@ namespace Dayfold.Tests
                             label + " recolors the open settings dialog, footer and confirmation action at 150%");
                         Require(Walk(Find<Button>(w, "Lilac")).OfType<Grid>().Any(g => g.Background != null &&
                             g.Background.ToString() == "#FFD4ADFF"), "theme previews keep their original palette");
+                        if (label == "Mono" || label == "Arcade") {
+                            bool mono = label == "Mono";
+                            var toggle = Find<CheckBox>(w, "Show calendar and deadlines panel");
+                            var track = (Border)toggle.Template.FindName("Track", toggle);
+                            Require(toggle.IsChecked == true && track.Background.ToString() == (mono ? "#FF52DCAD" : "#FF63E5D0"),
+                                label + " highlights enabled switches with a separate accent");
+                            Require(store.Load().Options.Appearance == (mono ? "mono" : "arcade") &&
+                                done.Background.ToString() == (mono ? "#FF171717" : "#FFFFD600") &&
+                                done.Foreground.ToString() == (mono ? "#FFFFFFFF" : "#FF0A0A0A") &&
+                                ((DockPanel)w.Content).Background.ToString() == (mono ? "#FFFAFAFA" : "#FFFFFBF0"),
+                                label + " persists and applies its canvas and high-contrast confirmation action immediately");
+                        }
                         if (label == "Hermès Orange")
                             Require(done.Background.ToString() == "#FFFF6900" && done.Foreground.ToString() == "#FF32190D",
                                 "orange accent and ink apply to the open dialog");
@@ -564,6 +581,10 @@ namespace Dayfold.Tests
                     Selected(w, "日历视图", "周");
                     Click(w, "繁體中文");
                     Selected(w, "日曆視圖", "週");
+                    Click(w, "個人化");
+                    Require(AutomationProperties.GetAutomationId(Find<Button>(w, "街機黃")) == "Appearance-arcade",
+                        "Traditional Chinese Arcade theme label");
+                    Click(w, "工作區");
                     Click(w, "简体中文");
                     Tab(w, "个性化");
                     Require(AutomationProperties.GetItemStatus(Find<Button>(w, "暮云蓝")) == "已选择", "localized dusk theme survives restart");
@@ -571,6 +592,9 @@ namespace Dayfold.Tests
                         "localized orange theme is available");
                     Require(AutomationProperties.GetAutomationId(Find<Button>(w, "海洋蓝")) == "Appearance-blue",
                         "localized blue theme is available");
+                    Require(AutomationProperties.GetAutomationId(Find<Button>(w, "墨白")) == "Appearance-mono" &&
+                        AutomationProperties.GetAutomationId(Find<Button>(w, "街机黄")) == "Appearance-arcade",
+                        "localized Mono and Arcade themes are available");
                     Selected(w, "小组件字体大小", "85%");
                     Selected(w, "即将截止最多显示", "10 项");
                     Require(!Find<ComboBox>(w, "即将截止最多显示").IsEnabled && !reopened.State.Options.WidgetCalendar &&

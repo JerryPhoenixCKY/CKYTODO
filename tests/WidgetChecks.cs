@@ -51,6 +51,15 @@ namespace Dayfold.Tests
                     Run("SetVisible", true);
                     var empty = FindWidget();
                     Check(TextIn(empty).Contains("暂无待办"), "empty agenda");
+                    foreach (string theme in new[] { "mono", "arcade" })
+                    {
+                        Check(planner.UpdateOptions(o => o.Appearance = theme), "apply " + theme + " to empty widget");
+                        Run("RefreshView");
+                        string stroke = theme == "mono" ? "#FF52DCAD" : "#FF00CC70";
+                        Check(Visuals(empty.RootVisual).OfType<System.Windows.Shapes.Path>().Any(p =>
+                            p.Stroke != null && p.Stroke.ToString() == stroke), theme + " adds a green check to the empty agenda");
+                    }
+                    Check(planner.UpdateOptions(o => o.Appearance = "lilac"), "restore default widget palette");
                     Check(planner.UpdateOptions(o => o.Language = "zh-Hant"), "set Traditional Chinese widget language");
                     Run("RefreshView");
                     Check(FindWidget().Handle == empty.Handle && TextIn(empty).Contains("暫無待辦") && TextIn(empty).Contains("待辦日程"),
@@ -440,8 +449,10 @@ namespace Dayfold.Tests
                 AutomationProperties.GetAutomationId(b) == "WidgetAgendaRow" &&
                 AutomationProperties.GetItemStatus(b) == "已选" && AutomationProperties.GetName(b) == task.Title);
             Func<string, bool> shows = text => Visuals(row()).OfType<TextBlock>().Any(t => t.Text == text);
-            Func<bool> dot = () => Visuals(row()).OfType<Border>().Any(b => b.Width == 8 && b.Height == 8 && b.BorderThickness.Left > 0 &&
-                b.Background is SolidColorBrush && ((SolidColorBrush)b.Background).Color == (Color)ColorConverter.ConvertFromString(list.Color));
+            Func<Border> marker = () => Visuals(row()).OfType<Border>().SingleOrDefault(b =>
+                b.Width == 8 && b.Height == 8 && b.BorderThickness.Left > 0);
+            Func<bool> dot = () => marker() != null && ((SolidColorBrush)marker().Background).Color ==
+                (Color)ColorConverter.ConvertFromString(list.Color);
             Func<Button> today = () => Visuals(source.RootVisual).OfType<Button>().Single(b =>
                 AutomationProperties.GetAutomationId(b) == "WidgetOpenToday");
             try
@@ -453,7 +464,7 @@ namespace Dayfold.Tests
                 Check(row().ActualHeight < usual && shows(task.Title) && shows("今天 全天"), "compact rows save space without losing dates");
                 options.WidgetCategories = false;
                 refresh();
-                Check(!shows(list.Title) && !dot() && shows("重要"), "category visibility controls both the dot and list name");
+                Check(!shows(list.Title) && marker() == null && shows("重要"), "category visibility controls both the dot and list name");
                 options.WidgetPriority = false;
                 refresh();
                 Check(!shows("重要") && shows("今天 全天"), "priority badges hide independently of due dates");
@@ -464,7 +475,9 @@ namespace Dayfold.Tests
                 var frames = new HashSet<string>();
                 var selections = new HashSet<string>();
                 var secondaryButtons = new HashSet<string>();
-                foreach (string theme in new[] { "lilac", "blue", "orange", "dusk" })
+                options.WidgetCategories = options.WidgetPriority = true;
+                string originalColor = list.Color;
+                foreach (string theme in new[] { "lilac", "blue", "orange", "dusk", "mono", "arcade" })
                 {
                     options.Appearance = theme;
                     apply.Invoke(null, new object[] { options });
@@ -472,9 +485,15 @@ namespace Dayfold.Tests
                     var card = (Border)source.RootVisual;
                     var add = Visuals(card).OfType<Button>().Single(b => Equals(b.Content, "+"));
                     var hide = Visuals(card).OfType<Button>().Single(b => Equals(b.Content, "收起"));
+                    var open = Visuals(card).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "打开 CKYTODO 主窗口");
                     var plot = Visuals(source.RootVisual).OfType<Canvas>().Single(c => c.ToolTip is string && ((string)c.ToolTip).StartsWith("本月"));
                     var cell = plot.Children.OfType<Border>().ElementAt(DateTime.Today.Day - 1);
                     string primary = add.Background.ToString();
+                    string header = ((Grid)add.Parent).Background.ToString();
+                    Check(open.Background.ToString() == primary && open.Foreground.ToString() == add.Foreground.ToString(),
+                        theme + " has matching primary actions in the header and footer");
+                    Check(list.Color == originalColor && dot(), theme + " displays and preserves the stored list color");
+                    Check(plot.ToolTip.ToString().Contains("绿色"), theme + " labels green deadlines correctly");
                     Check(theme != "blue" || primary == "#FF69B5FF", "widget uses the blue theme");
                     if (theme == "orange")
                         Check(primary == "#FFFF6900" && card.Background.ToString() == "#FFFFFBF5" &&
@@ -484,12 +503,35 @@ namespace Dayfold.Tests
                             add.Foreground.ToString() == "#FFF1F3FF" &&
                             Visuals(row()).OfType<TextBlock>().Any(t => t.Text == task.Title && t.Foreground.ToString() == "#FFF1F3FF"),
                             "widget uses dusk ink on dark card and selection");
+                    if (theme == "mono" || theme == "arcade")
+                    {
+                        var section = Visuals(card).OfType<Border>().Single(b =>
+                            AutomationProperties.GetAutomationId(b) == "WidgetAgendaSection");
+                        var tally = Visuals(section).OfType<Border>().Single(b => b.Child is TextBlock);
+                        Check(tally.Background.ToString() == (theme == "mono" ? "#FF52DCAD" : "#FF63E5D0"),
+                            theme + " accents the count ticket");
+                    }
+                    if (theme == "mono")
+                        Check(primary == "#FF171717" && add.Foreground.ToString() == "#FFFFFFFF" &&
+                            header == "#FFE2E2E2" && card.Background.ToString() == "#FFFAFAFA",
+                            "mono uses white text on black actions and a light gray header");
+                    if (theme == "arcade")
+                    {
+                        var priority = Visuals(row()).OfType<TextBlock>().Single(t => t.Text == "重要");
+                        Check(((Border)priority.Parent).Background.ToString() == "#FFFFB876", "arcade highlights important tasks in orange");
+                        Check(primary == "#FFFFD600" && add.Foreground.ToString() == "#FF0A0A0A" &&
+                            header == "#FFFFCA28" && card.Background.ToString() == "#FFFFFBF0" &&
+                            row().Background.ToString() == "#FFFFE88C", "arcade separates the yellow selection from the cream card");
+                    }
                     Check(papers.Add(card.Background.ToString()) && frames.Add(card.BorderBrush.ToString()) &&
                         selections.Add(row().Background.ToString()) && secondaryButtons.Add(hide.Background.ToString()),
                         theme + " updates the widget surface, frame, selected row and footer");
-                    Check(accents.Add(primary) && headers.Add(((Grid)add.Parent).Background.ToString()) &&
+                    string deadline = theme == "mono" ? "#FFB9EFDA" : theme == "arcade" ? "#FF97EBAD" : "#FFB7E875";
+                    var due = plot.Children.OfType<Border>().ElementAt(list.Due.Value.Day - 1);
+                    Check(accents.Add(primary) && headers.Add(header) &&
                         row().BorderBrush.ToString() == primary && cell.Background.ToString() == primary &&
-                        ((Border)cell.Child).Background.ToString() == "#FFB7E875", "palette changes today and selection while preserving deadline green");
+                        due.Background.ToString() == deadline && ((Border)cell.Child).Background.ToString() == deadline,
+                        theme + " distinguishes today, selected rows and deadlines");
                 }
                 double oldWidth = today().ActualWidth;
                 options.WidgetCalendar = false;

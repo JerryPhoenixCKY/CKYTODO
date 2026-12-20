@@ -24,13 +24,12 @@ namespace Dayfold
         const int CardWidth = 326;
         const int FrameCorner = 1;
         static readonly Brush Ink = DialogTheme.Ink, Quiet = DialogTheme.Muted, Paper = DialogTheme.Canvas,
-            Link = DialogTheme.Link, Lavender = DialogTheme.Tint, SelectedFill = DialogTheme.Selected,
+            Link = DialogTheme.Link, Lavender = DialogTheme.Tint,
             Rule = DialogTheme.Line, FieldLine = DialogTheme.SideIcon,
-            DeadlineFill = Paint(Brand.TaskGreen), DeadlineInk = Paint(Brand.TaskGreenInk),
             Overdue = DialogTheme.Error, UrgentFill = DialogTheme.DangerFill;
         readonly Planner app;
         readonly DispatcherTimer timer;
-        Brush accent, hero;
+        Brush accent, onAccent, hero, importantFill;
         HwndSource source;
         Border card;
         ScrollViewer agendaScroll;
@@ -465,7 +464,9 @@ namespace Dayfold
             renderedAgenda = entries;
             var palette = Personalization.Palette(entries.Appearance);
             accent = palette.AccentBrush;
+            onAccent = DialogTheme.Paint(palette.OnAccent);
             hero = palette.HeroBrush;
+            importantFill = DialogTheme.Paint(palette.ImportantFill);
             if (source != null && source.CompositionTarget != null) source.CompositionTarget.BackgroundColor = DialogTheme.Canvas.Color;
             selectedRow = null;
             if (selectedId != null && !entries.Preview.Any(IsSelected)) selectedId = null;
@@ -482,7 +483,9 @@ namespace Dayfold
             var tally = Label(entries.Count.ToString("D2", UiLang.Culture), 12, Ink, FontWeights.Bold);
             tally.FontFamily = Brand.Digits;
             tally.TextAlignment = TextAlignment.Center;
-            var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), hero);
+            var counterFill = palette.Arcade ? DialogTheme.Paint(palette.SectionFill) :
+                palette.Mono ? DialogTheme.Indicator : hero;
+            var counter = PaperTicket(tally, new Thickness(5, 0, 5, 0), counterFill);
             DockPanel.SetDock(counter, Dock.Right);
             section.Children.Add(counter);
             var heading = Label(entries.Heading, 16, Ink, FontWeights.Bold);
@@ -511,7 +514,7 @@ namespace Dayfold
             foot.Children.Add(hide);
             openCaption = entries.Count > entries.Preview.Count && !entries.IsFiltered ?
                 UiLang.Pick("查看全部 ", "View all ") + entries.Count + UiLang.Pick(" 项   ↗", "   ↗") : UiLang.Pick("打开 CKYTODO   ↗", "Open CKYTODO   ↗");
-            openButton = ActionButton(openCaption, UiLang.Pick("打开 CKYTODO 主窗口", "Open CKYTODO"), app.ShowMain, Ink, true);
+            openButton = ActionButton(openCaption, UiLang.Pick("打开 CKYTODO 主窗口", "Open CKYTODO"), app.ShowMain, onAccent, true);
             openButton.Background = accent;
             openButton.Template = ButtonChrome.Selected;
             openButton.BorderBrush = Ink; openButton.BorderThickness = new Thickness(1);
@@ -556,7 +559,7 @@ namespace Dayfold
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
-            }, Ink, true);
+            }, onAccent, true);
             add.Template = ButtonChrome.Selected;
             add.FontSize = 16;
             add.FontWeight = FontWeights.Bold;
@@ -674,6 +677,9 @@ namespace Dayfold
             const int pitch = 13;
             int days = DateTime.DaysInMonth(now.Year, now.Month);
             int rows = (offset + days + 6) / 7;
+            var palette = Personalization.Current;
+            var deadlineFill = DialogTheme.Paint(palette.Deadline);
+            var deadlineInk = DialogTheme.Paint(palette.DeadlineInk);
             var plot = new Canvas { Width = 7 * pitch, Height = rows * pitch, Background = Brushes.Transparent,
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = UiLang.Pick("本月截止分布 · 大方格为今天，绿色为截止待办", "The largest square marks today. Green marks days with tasks due.") };
@@ -683,12 +689,12 @@ namespace Dayfold
                 bool marked = dueDays.Contains(day);
                 int size = today ? 11 : marked ? 9 : 3;
                 var box = new Border { Width = size, Height = size,
-                    Background = today ? accent : marked ? DeadlineFill : FieldLine,
-                    BorderBrush = today ? Ink : DeadlineInk, BorderThickness = new Thickness(today || marked ? 1 : 0),
+                    Background = today ? accent : marked ? deadlineFill : FieldLine,
+                    BorderBrush = today ? Ink : deadlineInk, BorderThickness = new Thickness(today || marked ? 1 : 0),
                     IsHitTestVisible = false };
                 if (today && marked)
                     box.Child = new Border { Height = 4, VerticalAlignment = VerticalAlignment.Bottom,
-                        Background = DeadlineFill, BorderBrush = DeadlineInk, BorderThickness = new Thickness(0, 1, 0, 0) };
+                        Background = deadlineFill, BorderBrush = deadlineInk, BorderThickness = new Thickness(0, 1, 0, 0) };
                 int index = offset + day - 1;
                 Canvas.SetLeft(box, (index % 7) * pitch + (pitch - size) / 2);
                 Canvas.SetTop(box, (index / 7) * pitch + (pitch - size) / 2);
@@ -742,10 +748,14 @@ namespace Dayfold
         {
             var body = new DockPanel { Margin = new Thickness(15, 5, 15, 13) };
             var icon = new Grid { Width = 46, Height = 46, Margin = new Thickness(0, 0, 12, 0) };
+            var palette = Personalization.Current;
             icon.Children.Add(Draw("M 7,10 H 32 L 40,18 V 42 H 7 Z", Ink, Ink, 1.5));
             icon.Children.Add(Draw("M 4,7 H 29 L 37,15 V 39 H 4 Z M 29,7 V 15 H 37",
-                Ink, Lavender, 1.5));
-            icon.Children.Add(Draw("M 12,24 L 17,29 L 27,19", accent, null, 2.8));
+                Ink, palette.Arcade ? accent : Lavender, 1.5));
+            const string tick = "M 12,24 L 17,29 L 27,19";
+            bool outlined = palette.Mono || palette.Arcade;
+            if (outlined) icon.Children.Add(Draw(tick, Ink, null, 5.5));
+            icon.Children.Add(Draw(tick, outlined ? DialogTheme.Paint(palette.Marker) : accent, null, 2.8));
             DockPanel.SetDock(icon, Dock.Left);
             body.Children.Add(icon);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -756,7 +766,7 @@ namespace Dayfold
             {
                 app.ShowMain();
                 app.EditTask(null, null, DateTime.Today);
-            }, Ink, true);
+            }, onAccent, true);
             add.Template = ButtonChrome.Selected;
             add.Background = accent;
             add.Padding = new Thickness(6, 3, 6, 3);
@@ -791,7 +801,7 @@ namespace Dayfold
 
             internal void MarkSelected(bool selected)
             {
-                Background = selected ? SelectedFill : Brushes.Transparent;
+                Background = selected ? DialogTheme.Selected : Brushes.Transparent;
                 BorderBrush = selected ? Bookmark.Fill : Brushes.Transparent;
                 Bookmark.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
                 AutomationProperties.SetItemStatus(this, selected ? UiLang.Pick("已选", "Selected") : "");
@@ -866,7 +876,7 @@ namespace Dayfold
                 face.PriorityLabel = Label(face.PriorityName, 10.5, entry.Priority >= 2 ? Overdue : Link, FontWeights.SemiBold);
                 face.PriorityLabel.FontFamily = Brand.Mono;
                 AutomationProperties.SetName(face.PriorityLabel, face.PriorityName);
-                var badge = new Border { Background = entry.Priority >= 2 ? UrgentFill : Lavender,
+                var badge = new Border { Background = entry.Priority >= 2 ? UrgentFill : importantFill,
                     BorderBrush = entry.Priority >= 2 ? Overdue : FieldLine, BorderThickness = new Thickness(1),
                     Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     Child = face.PriorityLabel };
@@ -935,20 +945,7 @@ namespace Dayfold
 
         static Brush ListBrush(string value)
         {
-            if (!string.IsNullOrEmpty(value) && value.Length == 7 && value[0] == '#')
-            {
-                int rgb;
-                if (int.TryParse(value.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb))
-                    return new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-            }
-            return Quiet;
-        }
-
-        static Brush Paint(string hex)
-        {
-            var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
-            return b;
+            return TodoList.ValidColor(value) ? DialogTheme.Paint(value) : Quiet;
         }
 
         static Grid PaperTicket(UIElement content, Thickness padding, Brush face)
@@ -987,7 +984,7 @@ namespace Dayfold
             var face = new FrameworkElementFactory(typeof(Border), "Grip");
             face.SetValue(Border.BackgroundProperty, Brushes.Transparent);
             face.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
-            var lines = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+            var lines = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path), "GripLines");
             lines.SetValue(System.Windows.Shapes.Path.DataProperty,
                 Geometry.Parse("M 2,14 L 14,2 M 7,15 L 15,7 M 12,16 L 16,12"));
             lines.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "CKYTODO.Field.Muted");
@@ -998,6 +995,8 @@ namespace Dayfold
             var template = new ControlTemplate(typeof(Thumb)) { VisualTree = face };
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
             hover.Setters.Add(new Setter(Border.BackgroundProperty, accent, "Grip"));
+            if (Personalization.Current.Mono || Personalization.Current.Arcade)
+                hover.Setters.Add(new Setter(System.Windows.Shapes.Shape.StrokeProperty, onAccent, "GripLines"));
             template.Triggers.Add(hover);
             thumb.Template = template;
             thumb.DragStarted += delegate {

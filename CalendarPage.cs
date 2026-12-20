@@ -172,7 +172,7 @@ namespace Dayfold
             var values = new[] { "month", "week", "day" };
             for (int i = 0; i < labels.Length; i++) {
                 string choice = values[i], label = labels[i];
-                var button = Btn(MonoText(label, 13, mode == choice ? Ink : Soft, mode == choice), delegate {
+                var button = Btn(MonoText(label, 13, mode == choice ? Theme.OnAccent : Soft, mode == choice), delegate {
                     if (mode != choice) app.UpdateOptions(o => o.CalendarView = choice);
                 }, label + UiLang.Pick("视图", " view"));
                 button.Width = narrow ? (UiLang.En ? 52 : 23) : (UiLang.En ? 66 : 47); button.Height = narrow ? 24 : 30; button.HorizontalContentAlignment = HorizontalAlignment.Center;

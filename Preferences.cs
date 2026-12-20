@@ -145,6 +145,7 @@ namespace Dayfold
             saveVoice.Background = DialogTheme.Purple;
             saveVoice.Visibility = Visibility.Visible;
             close.Background = DialogTheme.Surface;
+            close.Foreground = DialogTheme.Ink;
         }
 
         void Desktop()

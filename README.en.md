@@ -188,13 +188,33 @@ The card stays beneath ordinary windows. Use `Win + D` on Windows or the menu ba
 
 ## Appearance and settings
 
-Square buttons, dark outlines, solid shadows and a spiral notebook illustration appear throughout the app. Lilac pairs `#A882FF` with a light sidebar and warm paper. Dusk adds clouds and stars to the progress panel and widget. Themes update the calendar and dialogs together and preserve the colors of existing lists.
+On Windows and Mac, open **Settings → Personalize → Color theme** to switch between six palettes. The main window, calendar, editors, dialogs and desktop widget update together. Lists keep their own colors, so you can still recognize a project after switching themes.
+
+### v1.24.1 · Arcade and Mono
+
+**Arcade** highlights the current selection in gold. Buttons turn bright orange on hover. In the warm yellow sidebar, teal headings separate the workspace from your lists, and apricot badges show the task counts.
+
+![Today in Arcade. The gold progress card shows one of four tasks complete. Green dates in the calendar mark upcoming deadlines.](docs/screenshots/theme-arcade-en.png)
+
+**Mono** pairs a grayscale workspace with mint accents on the progress bar, notebook checkmark and calendar deadlines. Coral red labels make urgent tasks easy to spot in a long list.
+
+![The same tasks in Mono. The selected view has white text on black, the lab report is marked urgent and each list keeps its colored square.](docs/screenshots/theme-mono-en.png)
+
+| Arcade · Desktop widget | Mono · Desktop widget |
+| --- | --- |
+| <img src="docs/screenshots/widget-arcade-en.png" width="326" alt="Arcade widget with a gold date header, teal task count and apricot Important label"> | <img src="docs/screenshots/widget-mono-en.png" width="326" alt="Mono widget with mint deadline dots and a red Urgent label"> |
+
+### Four more themes
+
+Lilac, the default theme, pairs `#A882FF` with a light purple sidebar and warm paper. Dusk adds pixel clouds and stars to the progress card and the widget header. Click a widget below to see the matching workspace.
 
 | Lilac | Blue | Hermès Orange | Dusk |
 | --- | --- | --- | --- |
-| [<img src="docs/screenshots/widget-lilac-en.png" width="202" alt="Lilac widget">](docs/screenshots/today-en.png) | [<img src="docs/screenshots/widget-blue-en.png" width="202" alt="Blue widget">](docs/screenshots/theme-blue-en.png) | [<img src="docs/screenshots/widget-orange-en.png" width="202" alt="Hermès Orange widget">](docs/screenshots/theme-orange-en.png) | [<img src="docs/screenshots/widget-dusk-en.png" width="202" alt="Dusk widget">](docs/screenshots/mac-today-en.png) |
+| [<img src="docs/screenshots/widget-lilac-en.png" width="192" alt="Lilac widget">](docs/screenshots/today-en.png) | [<img src="docs/screenshots/widget-blue-en.png" width="192" alt="Blue widget">](docs/screenshots/theme-blue-en.png) | [<img src="docs/screenshots/widget-orange-en.png" width="192" alt="Hermès Orange widget">](docs/screenshots/theme-orange-en.png) | [<img src="docs/screenshots/widget-dusk-en.png" width="192" alt="Dusk widget">](docs/screenshots/mac-today-en.png) |
 
-Click a card above for a full workspace preview. Buttons lift on hover and press into their shadows without changing their click target. **Reduce motion** preserves the color feedback. [Design reference](https://www.loot-drop.io/)
+### Motion and layout
+
+Square buttons have dark outlines and solid shadows. They lift on hover and press into their shadows without changing their click target. Turn on **Reduce motion** to keep color feedback while buttons stay still. [Design reference](https://www.loot-drop.io/)
 
 ![Hover and press feedback on the calendar toolbar](docs/screenshots/buttons.gif)
 
@@ -206,13 +226,13 @@ Click a card above for a full workspace preview. Buttons lift on hover and press
 | Tasks & alerts | Default list, priority, due date and reminders, the all-day reference hour and the master reminder switch |
 | Desktop | Widget visibility, dimensions, item count, filters, reset order and launch at login |
 | Data & font | Choose, import and preview fonts per language, create backups and offline copies, restore data and open the data folder |
-| Personalize | Four themes, motion, progress card, side panel, 3 / 5 / 8 / 10 upcoming items, counts, list names, tags, weekend tint, widget text size and visible details. This page can be reset independently. |
+| Personalize | Six themes, motion, progress card, side panel, 3 / 5 / 8 / 10 upcoming items, counts, list names, tags, weekend tint, widget text size and visible details. This page can be reset independently. |
 | Voice & AI | API formats, addresses, keys, model discovery, custom IDs and clearing credentials |
 | Trash | Check remaining time, restore one or all tasks, delete permanently or empty Trash |
 
 | Workspace and language | Themes and layout |
 | --- | --- |
-| <img src="docs/screenshots/settings-en.png" width="390" alt="Language selection, text size and calendar preferences"> | <img src="docs/screenshots/personalize-en.png" width="390" alt="Four theme choices and individual display controls"> |
+| <img src="docs/screenshots/settings-en.png" width="390" alt="Language selection, text size and calendar preferences"> | <img src="docs/screenshots/personalize-en.png" width="390" alt="Six theme choices and individual display controls"> |
 
 [Traditional Chinese workspace](docs/screenshots/today-hant.png) · [Traditional Chinese settings](docs/screenshots/settings-hant.png)
 
@@ -311,4 +331,6 @@ On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. 
 
 Traditional Chinese defaults to Microsoft JhengHei UI on Windows and PingFang TC on Mac. Simplified Chinese prefers [Lemi Pixel](https://font.leminet.cn/) when available. English uses the bundled **Space Grotesk** and **Space Mono** fonts. [Font sources and licenses](third_party/fonts/manifest.json)
 
-[Windows build](build/build.ps1) · [Windows tests](tests/check.ps1) · [Mac build](mac/build.sh) · [Mac package](mac/package.sh) · [Cross-platform checks](.github/workflows/macos.yml)
+[Windows build](build/build.ps1) · [Windows tests](tests/check.ps1) · [Mac build](mac/build.sh) · [Mac package](mac/package.sh) · [Cross-platform checks and releases](.github/workflows/macos.yml)
+
+Changes to the app on `main` ship automatically after both platforms pass verification. The patch number increases unless a higher version is specified. Each release refreshes download links, highlights and release history in both guides. Use the [bilingual release notes example](docs/releases/1.24.1.json) to include feature details and screenshots. Documentation-only changes do not create a release.

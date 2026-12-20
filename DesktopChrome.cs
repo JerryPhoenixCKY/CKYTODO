@@ -71,7 +71,7 @@ namespace Dayfold
             internal readonly Color Ink = ColorTranslator.FromHtml(Personalization.Current.Ink);
             readonly Color Lavender = ColorTranslator.FromHtml(Personalization.Current.Lavender);
             readonly Color Rule = ColorTranslator.FromHtml(Personalization.Current.Rule);
-            readonly Color Accent = ColorTranslator.FromHtml(Personalization.Current.Accent);
+            readonly Color Accent = ColorTranslator.FromHtml(Personalization.Current.Hover);
             public override Color ToolStripDropDownBackground { get { return Paper; } }
             public override Color MenuBorder { get { return Rule; } }
             public override Color MenuItemBorder { get { return Rule; } }
