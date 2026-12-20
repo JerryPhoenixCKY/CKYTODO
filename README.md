@@ -1,26 +1,26 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-**简体中文** · [English](README.en.md)　|　**v1.24.1** · Windows 10 / 11 · macOS 13+
+**简体中文** · [English](README.en.md)　|　**v1.24.2** · Windows 10 / 11 · macOS 13+
 
 把课表、会议和待办放在同一张日历上。**CKYTODO** 是一款本地保存数据的桌面应用。你可以在电脑上离线整理任务，回到桌面用小组件查看下一项安排，也可以接入自己的语音和 AI 服务，口述一段话生成可编辑的任务草稿。
 
-**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO.exe)
+**[下载 Windows 安装包 · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO-Setup.msi)**　·　**[下载 Mac 通用版 · DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO-macOS-universal.dmg)**　·　[Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO.exe)
 
-[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.1) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50573121282) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[更新说明](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.2) · [SHA-256 校验值](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/SHA256SUMS.txt) · [原生构建与测试](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50620310815) · [历史版本](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [安装](#安装与启动) · [清单与任务](#清单与任务) · [回收站](#批量删除与回收站) · [语音输入](#语音输入) · [日历与课表](#日历与课表) · [重复与提醒](#重复与提醒) · [桌面小组件](#桌面小组件) · [界面与设置](#界面与设置) · [数据迁移](#备份与迁移) · [自定义字体](#自定义界面字体) · [开发历程](#开发历程)
 
 ![Windows 香芋紫主题。今天有四项任务，已完成一项，右边的迷你日历标出临近的截止日。](docs/screenshots/today.png)
 
-**v1.24.1 更新**　在「设置 → 个性化 → 主题色」选择街机黄或墨白。主窗口、日历、编辑器和桌面小组件同步换色，清单保留各自的颜色。
+**v1.24.2 更新**　录音浮窗精简为七个任务要素。部分时间明确的短句在转写后直接填入草稿，省去一次解析请求。
 
 ## 安装与启动
 
 | 平台 | 第一次使用 | 如何找到正在运行的应用 |
 | --- | --- | --- |
-| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
-| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
-| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
+| [Mac 通用版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO-macOS-universal.dmg) | 支持 Apple 芯片和 Intel，最低 macOS 13 Ventura。打开 DMG，把 CKYTODO 拖至「应用程序」，弹出镜像，再从「应用程序」启动。 | 点击菜单栏的 CKYTODO 图标，打开主窗口或显示桌面卡片。`⌘ Q` 完全退出。 |
+| [Windows 安装版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO-Setup.msi) | Windows 10 / 11，需 .NET Framework 4.8 或以上。运行 MSI 后，桌面会出现「CKYTODO」和「CKYTODO 小组件」两个快捷方式。 | 从系统托盘打开主窗口或退出。双击小组件快捷方式可把卡片带回当前屏幕。 |
+| [Windows 单文件版](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/CKYTODO.exe) | 直接运行 EXE。需要桌面快捷方式时选择 MSI。 | 与安装版共用当前用户的本地数据目录。 |
 
 **Mac 首次打开**　此版本采用临时签名，尚未经过 Apple 公证。如果系统提示无法验证开发者，请先核对下载来源和校验值，再参照 [Apple 的单个应用打开说明](https://support.apple.com/zh-cn/102445)。通知、麦克风与登录启动均受本机权限控制。
 
@@ -29,7 +29,7 @@
 <details>
 <summary>如何核对安装包完整性</summary>
 
-在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/SHA256SUMS.txt) 中同名文件的值。
+在下载目录运行对应命令，核对输出与 [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/SHA256SUMS.txt) 中同名文件的值。
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS 终端　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -315,6 +315,7 @@
 | 2026-12-18 | [v1.22.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) | 在「设置 → 数据与字体」选择系统字体或导入 TTF、OTF 文件。输入自己的文字预览，三种语言分别保存字体，主窗口和小组件即时更新。 |
 | 2026-12-18 | [v1.23.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) | 在「已完成」中跨页多选或全选。单条和批量删除的任务都可以在「设置 → 回收站」中还原，满 30 天自动彻底删除。 |
 | 2026-12-20 | [v1.24.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.1) | 在「设置 → 个性化 → 主题色」选择街机黄或墨白。主窗口、日历、编辑器和桌面小组件同步换色，清单保留各自的颜色。 |
+| 2026-12-20 | [v1.24.2](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.2) | 录音浮窗精简为七个任务要素。部分时间明确的短句在转写后直接填入草稿，省去一次解析请求。 |
 
 在 v1.6.0 发布前，同一台 Windows 电脑用 2 万条示例任务做了前后对比。18 次工作区切换的中位耗时从约 **88 毫秒降至 32 毫秒**，12 次相邻月份切换从约 **77 毫秒降至 25 毫秒**。双屏检查还验证了 326 DIP 宽的小组件在 100% 和 200% 缩放下分别绘制为 326 和 652 个物理像素。
 
