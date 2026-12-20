@@ -13,8 +13,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CKYTODO")]
 [assembly: AssemblyProduct("CKYTODO")]
 [assembly: AssemblyCompany("CKYTODO")]
-[assembly: AssemblyVersion("1.24.2.0")]
-[assembly: AssemblyFileVersion("1.24.2.0")]
+[assembly: AssemblyVersion("1.25.0.0")]
+[assembly: AssemblyFileVersion("1.25.0.0")]
 
 namespace Dayfold
 {
@@ -66,9 +66,11 @@ namespace Dayfold
                     Forms.Application.SetUnhandledExceptionMode(Forms.UnhandledExceptionMode.ThrowException);
                     DesktopChrome.StyleWindowCaptions();
                     StartupLink.TryMigrate();
-                    var store = new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dayfold"));
-                    var planner = LoadPlanner(store);
-                    if (planner == null) return 1;
+                    Accounts.Initialize(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                    bool allowLegacy = (widgetRequested || background) && Accounts.AllowOfflineStartup();
+                    // A login item must never unlock an account, or reveal a different person's workspace.
+                    if (background && !allowLegacy) return 0;
+                    Planner planner = null;
                     bool terminating = false;
                     ui.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
                     {
@@ -76,7 +78,7 @@ namespace Dayfold
                         e.Handled = true;
                         if (terminating) return;
                         terminating = true;
-                        planner.AllowClose();
+                        if (planner != null) planner.AllowClose();
                         try
                         {
                             MessageBox.Show(UiLang.Pick("遇到意外错误，CKYTODO 将关闭。重新打开后可继续使用已保存的待办。\n\n诊断位置：", "CKYTODO encountered an error and will close. Reopen the app to access your saved tasks.\n\nDiagnostics: ") + Diagnostics.LogPath,
@@ -84,17 +86,48 @@ namespace Dayfold
                         }
                         finally { ui.Shutdown(1); }
                     };
-                    var mainRequest = Listen(activate, ui.Dispatcher, planner.OpenFromShortcut);
-                    var widgetRequest = Listen(revealWidget, ui.Dispatcher, planner.RevealDesktopWidget);
+                    var mainRequest = Listen(activate, ui.Dispatcher, delegate {
+                        if (planner != null) planner.OpenFromShortcut();
+                        else if (ui.MainWindow != null) ui.MainWindow.Activate();
+                    });
+                    var widgetRequest = Listen(revealWidget, ui.Dispatcher, delegate {
+                        if (planner != null) planner.RevealDesktopWidget();
+                        else if (ui.MainWindow != null) ui.MainWindow.Activate();
+                    });
                     try
                     {
-                        ui.Startup += delegate
-                        {
-                            planner.Start(!background && !widgetRequested);
-                            if (widgetRequested) planner.RevealDesktopWidget();
+                        Action<bool> open = initial => {
+                            Brand.CustomFont = null;
+                            Personalization.Apply(new AppOptions());
+                            var session = initial && allowLegacy ? Accounts.Offline() : AccountWindow.Choose();
+                            if (session == null) { ui.Shutdown(); return; }
+                            var store = new Store(session.DirectoryPath);
+                            planner = LoadPlanner(store);
+                            if (planner == null) { ui.Shutdown(1); return; }
+                            Accounts.Select(session);
+                            planner.Start(!initial || (!background && !widgetRequested));
+                            if (initial && widgetRequested) planner.RevealDesktopWidget();
+                            if (session.Sync != null) session.Sync.Queue();
                         };
-                        ui.SessionEnding += delegate { planner.AllowClose(); };
-                        ui.Exit += delegate { planner.Dispose(); };
+                        Accounts.SwitchRequested = async delegate {
+                            if (planner == null || !planner.CanSwitch) return;
+                            var previous = Accounts.Current;
+                            var closing = planner;
+                            planner = null;
+                            closing.CloseWorkspace();
+                            Accounts.Select(null);
+                            ui.MainWindow = null;
+                            if (previous.Sync != null) await previous.Sync.CloseAsync(true);
+                            if (!ui.Dispatcher.HasShutdownStarted) open(false);
+                        };
+                        ui.Startup += delegate { ui.Dispatcher.BeginInvoke(new Action(() => open(true))); };
+                        ui.SessionEnding += delegate { if (planner != null) planner.AllowClose(); };
+                        ui.Exit += delegate {
+                            if (planner != null) planner.Dispose();
+                            var session = Accounts.Current;
+                            if (session != null && session.Sync != null) session.Sync.CloseAsync(true).GetAwaiter().GetResult();
+                            Accounts.SwitchRequested = null;
+                        };
                         return ui.Run();
                     }
                     finally { mainRequest.Unregister(null); widgetRequest.Unregister(null); }
@@ -107,7 +140,15 @@ namespace Dayfold
         {
             for (;;)
             {
-                try { return new Planner(store); }
+                try {
+                    if (!File.Exists(store.DataFile) && !File.Exists(store.DataFile + ".bak") &&
+                        !Directory.Exists(store.DataFile) && !Directory.Exists(store.DataFile + ".bak")) {
+                        var fresh = AppState.Fresh();
+                        fresh.Options.Language = UiLang.Code;
+                        store.Save(fresh);
+                    }
+                    return new Planner(store);
+                }
                 catch (StoreRecoveryException ex)
                 {
                     Diagnostics.Record("data-recovery", ex);
@@ -338,6 +379,7 @@ namespace Dayfold
 
         private bool Replace(AppState next, bool permanent = false, bool background = false)
         {
+            if (exiting) return false;
             try {
                 bool moved = next.Trash.Count > State.Trash.Count;
                 int expired = next.PurgeExpiredTrash(DateTime.UtcNow);
@@ -351,6 +393,9 @@ namespace Dayfold
                 return false;
             }
             State = next;
+            var account = Accounts.Current;
+            if (account != null && account.Sync != null && account.DirectoryPath == Storage.DirectoryPath)
+                account.Sync.Queue();
             nextTrashExpiry = next.NextTrashExpiryUtc();
             Personalization.Apply(State.Options);
             if (UiLang.Code != State.Options.Language)
@@ -538,6 +583,12 @@ namespace Dayfold
         }
 
         internal void AllowClose() { exiting = true; }
+        internal bool CanSwitch { get { return !editing && !exiting; } }
+        internal void CloseWorkspace()
+        {
+            Dispose();
+            if (main != null) main.Close();
+        }
         public void Exit() { exiting = true; Application.Current.Shutdown(); }
         public void Dispose()
         {

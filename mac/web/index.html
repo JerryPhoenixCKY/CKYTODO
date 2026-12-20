@@ -7,10 +7,12 @@
   <title>CKYTODO</title>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="accounts.css">
   <script defer src="zh-hant.js"></script>
   <script defer src="model.js"></script>
   <script defer src="locale.js"></script>
   <script defer src="bridge.js"></script>
+  <script defer src="accounts.js"></script>
   <script defer src="fonts.js"></script>
   <script defer src="calendar-zones.js"></script>
   <script defer src="calendar-engine.js"></script>
@@ -29,6 +31,7 @@
       <footer>
         <button type="button" data-action="widget" id="widget-button"><span aria-hidden="true">▤</span><span data-en-text="Desktop widget">桌面小组件</span><i class="switch"></i></button>
         <button type="button" data-action="settings"><span aria-hidden="true">⚙</span><span data-en-text="Settings">设置</span><kbd>⌘ ,</kbd></button>
+        <button type="button" id="account-button" hidden><canvas class="profile-avatar" aria-hidden="true"></canvas><span><b data-account-name dir="auto"></b><small id="account-label"></small></span>›</button>
       </footer>
     </aside>
     <div id="sidebar-splitter" class="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sidebar"
@@ -54,6 +57,19 @@
     </main>
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="account-panel" aria-labelledby="account-name">
+    <header><canvas class="profile-avatar" aria-hidden="true"></canvas><b id="account-name" data-account-name dir="auto"></b>
+      <button type="button" id="account-close" aria-label="关闭" data-en-aria-label="Close">×</button></header>
+    <div class="profile-body">
+      <p id="account-description"></p>
+      <button id="account-retry" data-en-text="Retry sync" hidden>重试同步</button>
+      <div id="account-conflict" class="profile-actions" hidden>
+        <button id="account-use-cloud" data-en-text="Use cloud copy">使用云端副本</button>
+        <button id="account-use-local" data-en-text="Use this Mac’s copy">使用本机副本</button>
+      </div>
+      <button class="primary" id="account-switch"></button>
+    </div>
+  </dialog>
   <dialog id="delete-confirm" role="alertdialog" aria-labelledby="delete-heading" aria-describedby="delete-object delete-impact">
     <header class="delete-header">
       <span class="delete-icon" aria-hidden="true">

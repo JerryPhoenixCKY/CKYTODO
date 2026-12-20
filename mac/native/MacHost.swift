@@ -13,13 +13,21 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     #else
     let testing = false
     #endif
-    private(set) var language = MacLanguage.zh
+    var language = MacLanguage.zh
+    var profile: AccountProfile!
+    var accountRoot: URL!
+    var accountView: WKWebView?
+    var authOperation: Task<Void, Never>?
+    var authID = UUID()
+    var cloudConfig: (config: AccountConfig, api: AccountAPI)?
+    var cloud: CloudWorkspace?
+    var switching = false
     var files: PlannerFiles!
     var mainView: WKWebView!
     var cardView: WKWebView!
     var window: NSWindow!
     var card: DesktopCard!
-    private lazy var voice = VoiceInput(testing: testing, language: { [weak self] in self?.language ?? .zh }) { [weak self] event in
+    lazy var voice = VoiceInput(testing: testing, profile: profile.id, language: { [weak self] in self?.language ?? .zh }) { [weak self] event in
         guard let self = self, self.mainReady else { return }
         self.send(self.mainView, event)
     }
@@ -49,40 +57,22 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                 root = FileManager.default.temporaryDirectory.appendingPathComponent("CKYTODO-QA-" + UUID().uuidString)
                 testFolder = root
             } else {
-                root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                   appropriateFor: nil, create: true).appendingPathComponent("CKYTODO")
+                let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                        appropriateFor: nil, create: true)
+                root = try AccountStore.directory("CKYTODO", in: support)
             }
-            files = try PlannerFiles(directory: root)
-            (xml, previous) = try files.read()
-            mainView = makeView()
-            cardView = makeView()
-            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 730),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            window.title = "CKYTODO"
-            window.minSize = NSSize(width: 520, height: 395)
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.contentView = mainView
-            window.center()
-            if !testing { window.setFrameAutosaveName("CKYTODO.Main") }
-            card = DesktopCard(web: cardView, defaults: testing ? nil : .standard, moved: { [weak self] point in
-                self?.mainAction("widgetPosition", ["x": Int(point.x), "y": Int(point.y)])
-            }) { [weak self] size in
-                self?.mainAction("widgetSize", ["width": Int(size.width.rounded()), "height": Int(size.height.rounded())])
+            accountRoot = root
+            let loginItem = Self.launchedAtLogin && !CommandLine.arguments.contains("--choose-account")
+            if !testing {
+                let last = UserDefaults.standard.string(forKey: "accountMode")
+                let legacy = last == nil && FileManager.default.fileExists(atPath: root.appendingPathComponent("planner.xml").path)
+                if !loginItem || (last != "offline" && !legacy) {
+                    try showAccounts(background: loginItem)
+                    return
+                }
             }
-            installMenus()
-            try loadPage(mainView, "index")
-            try loadPage(cardView, "widget")
-            if !testing { UNUserNotificationCenter.current().delegate = self }
-            // Login items start as an Apple event with a login-item launch property.
-            if testing { window.orderFront(nil) }
-            else if !Self.launchedAtLogin { showMain() }
-            timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
-            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
-                                                              name: NSWorkspace.didWakeNotification, object: nil)
-            #if CKY_SELF_TEST
-            if testing { scheduleSelfTest() }
-            #endif
+            let storage = try PlannerFiles(directory: root)
+            try openWorkspace(.offline(root), storage: storage, background: loginItem)
         } catch {
             if testing { failTest(error.localizedDescription) }
             NSApplication.shared.activate(ignoringOtherApps: true)
@@ -93,6 +83,50 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             panel.runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    func openWorkspace(_ selected: AccountProfile, storage: PlannerFiles, background: Bool = false) throws {
+        (xml, previous) = try storage.read()
+        profile = selected
+        files = storage
+        if let login = accountView {
+            login.configuration.userContentController.removeScriptMessageHandler(forName: "cky")
+            login.navigationDelegate = nil
+            login.uiDelegate = nil
+            accountView = nil
+            window.delegate = nil
+            window.close()
+        }
+        if !testing { UserDefaults.standard.set(selected.kind, forKey: "accountMode") }
+        mainView = makeView()
+        cardView = makeView()
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 730),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "CKYTODO"
+        window.minSize = NSSize(width: 520, height: 395)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = mainView
+        window.center()
+        if !testing { window.setFrameAutosaveName("CKYTODO.Main" + selected.id) }
+        card = DesktopCard(web: cardView, defaults: testing || !selected.id.isEmpty ? nil : .standard, moved: { [weak self] point in
+            self?.mainAction("widgetPosition", ["x": Int(point.x), "y": Int(point.y)])
+        }) { [weak self] size in
+            self?.mainAction("widgetSize", ["width": Int(size.width.rounded()), "height": Int(size.height.rounded())])
+        }
+        installMenus()
+        try loadPage(mainView, "index")
+        try loadPage(cardView, "widget")
+        if !testing { UNUserNotificationCenter.current().delegate = self }
+        // Login items start as an Apple event with a login-item launch property.
+        if testing { window.orderFront(nil) }
+        else if !background { showMain() }
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(tick),
+                                                          name: NSWorkspace.didWakeNotification, object: nil)
+        #if CKY_SELF_TEST
+        if testing { scheduleSelfTest() }
+        #endif
     }
 
     func describe(_ error: Error) -> String {
@@ -129,8 +163,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func isBundledPage(_ url: URL?, in view: WKWebView) -> Bool {
-        guard view === mainView || view === cardView, let url = url, url.isFileURL,
-              let expected = Bundle.main.url(forResource: view === mainView ? "index" : "widget",
+        guard view === mainView || view === cardView || view === accountView, let url = url, url.isFileURL,
+              let expected = Bundle.main.url(forResource: view === accountView ? "accounts" : view === mainView ? "index" : "widget",
                                              withExtension: "html", subdirectory: "web") else { return false }
         return url.standardizedFileURL == expected.standardizedFileURL
     }
@@ -146,6 +180,11 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === accountView {
+            cancelAuthentication()
+            do { try loadPage(webView, "accounts") } catch { alert(describe(error)) }
+            return
+        }
         if webView === mainView { voice.cancel() }
         if webView === mainView { mainReady = false } else { cardReady = false }
         do { try loadPage(webView, webView === mainView ? "index" : "widget") }
@@ -174,6 +213,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                                     "loginEnabled": SMAppService.mainApp.status == .enabled,
                                     "pendingApproval": SMAppService.mainApp.status == .requiresApproval]
         if backup { value["backup"] = previous as Any? ?? NSNull() }
+        value["account"] = accountInfo
         if let id = id { value["id"] = id }
         return value
     }
@@ -181,6 +221,10 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let source = message.webView, isBundledPage(message.frameInfo.request.url, in: source),
               let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        if source === accountView {
+            if type == "account" { handleAuthentication(body) }
+            return
+        }
         switch type {
         case "ready":
             send(source, state(backup: source === mainView)) {
@@ -235,6 +279,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                     else if self.previous == nil { self.previous = next }
                     self.xml = next
                     self.revision += 1
+                    self.cloud?.saved()
                     for web in [self.mainView!, self.cardView!] {
                         if web === source || (web === self.mainView ? self.mainReady : self.cardReady) {
                             let syncBackup = web === self.mainView && (cleanBackup != nil || recovery || restore)
@@ -260,12 +305,14 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     @objc func tick() {
+        guard !switching else { return }
+        cloud?.retryIfDue()
         if mainReady { send(mainView, ["type": "tick"]) }
         if cardReady { send(cardView, ["type": "tick"]) }
     }
 
     @objc func showMain() {
-        guard window != nil else { return }
+        guard window != nil, !switching else { return }
         NSApp.activate(ignoringOtherApps: true)
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
@@ -278,11 +325,14 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
 
     func applicationDidChangeScreenParameters(_ notification: Notification) { card?.fit() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func windowWillClose(_ notification: Notification) { voice.cancel(notify: true) }
-    func windowWillMiniaturize(_ notification: Notification) { voice.cancel(notify: true) }
-    func applicationDidHide(_ notification: Notification) { voice.cancel(notify: true) }
+    func windowWillClose(_ notification: Notification) {
+        if accountView != nil { cancelAuthentication(); NSApp.terminate(nil) } else { voice.cancel(notify: true) }
+    }
+    func windowWillMiniaturize(_ notification: Notification) { if profile != nil { voice.cancel(notify: true) } }
+    func applicationDidHide(_ notification: Notification) { if profile != nil { voice.cancel(notify: true) } }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard profile != nil else { cancelAuthentication(); return .terminateNow }
         voice.cancel(notify: true)
         if finishing || !mainReady { return .terminateNow }
         finishing = true
@@ -306,12 +356,14 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
 
     func canSendCommand(_ name: String, from web: WKWebView) -> Bool {
-        web === mainView || (web === cardView && ["openMain", "mainAction", "widgetMeasure", "fontRead"].contains(name))
+        !switching && (web === mainView || (web === cardView && ["openMain", "mainAction", "widgetMeasure", "fontRead"].contains(name)))
     }
 
     func command(_ name: String, _ payload: [String: Any], from web: WKWebView) {
         guard canSendCommand(name, from: web) else { return }
         switch name {
+        case "switchAccount": switchAccount()
+        case "cloudRetry", "cloudUseLocal", "cloudUseRemote": cloud?.sync(name)
         case "openMain": showMain()
         case "mainAction" where web === cardView:
             if let action = payload["name"] as? String, ["newTask", "editTask", "editList", "calendarDay"].contains(action) {

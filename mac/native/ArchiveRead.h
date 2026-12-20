@@ -4,6 +4,17 @@
 #include <stdint.h>
 #include <sys/types.h>
 #include <xlocale.h>
+#include <CommonCrypto/CommonKeyDerivation.h>
+#include <string.h>
+
+static inline int cky_password(const uint8_t *password, size_t length, const uint8_t *salt, uint8_t *result) {
+    return CCKeyDerivationPBKDF(kCCPBKDF2, (const char *)password, length, salt, 16,
+                               kCCPRFHmacAlgSHA256, 600000, result, 32);
+}
+
+static inline int cky_password_matches(const uint8_t *a, const uint8_t *b) {
+    return timingsafe_bcmp(a, b, 32) == 0;
+}
 
 static inline locale_t cky_archive_locale(void) {
     return newlocale(LC_CTYPE_MASK, "en_US.UTF-8", NULL);

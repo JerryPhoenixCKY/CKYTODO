@@ -15,7 +15,8 @@
         "--disable-background-timer-throttling","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
         {stdio:"ignore",windowsHide:true,env:{...process.env,TMP:dir,TEMP:dir,TMPDIR:dir}});
     let xml=null,revision=0,failNext=false, timetable="", failFeed=false;
-    const pages=[],exception=[],commands=[];
+    const pages=[],exception=[],commands=[],accountCalls=[];
+    const offline={kind:"offline",name:"",avatar:0};
     const fontBytes=fs.readFileSync(path.join(web,"fonts","SpaceMono-Regular.ttf"));
     const fontId=require("node:crypto").createHash("sha256").update(fontBytes).digest("hex");
     const fonts={type:"fontCatalog",selected:{},installed:["Arial","Courier New"],imported:{}};
@@ -39,7 +40,12 @@
             fill:async(s,v)=>{await send("Page.bringToFront");await js(`(()=>{const el=document.querySelector(${JSON.stringify(s)});el.value=${JSON.stringify(v)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);},
             receive:payload=>js(`CKReceive(${JSON.stringify(payload)})`),state:()=>js("CKHost.state")};
         async function handle(msg) {
-            if(msg.type==="ready"){await view.receive({type:"state",revision,xml});return;}
+            if(msg.type==="account"){
+                accountCalls.push(msg);
+                if(msg.kind==="ready")await view.receive({type:"account",language:"zh",providers:[]});
+                return;
+            }
+            if(msg.type==="ready"){await view.receive({type:"state",revision,xml,account:offline});return;}
             if(msg.type==="save"){
                 if(failNext){failNext=false;await view.receive({type:"error",id:msg.id,message:"测试写入失败"});return;}
                 if(msg.base!==revision){await view.receive({type:"conflict",revision,xml,id:msg.id});return;}
@@ -85,7 +91,7 @@
         await send("Page.enable");await send("Runtime.enable");await send("Runtime.addBinding",{name:"ckNativePost"});
         await send("Page.addScriptToEvaluateOnNewDocument",{source:'window.webkit={messageHandlers:{cky:{postMessage:m=>ckNativePost(JSON.stringify(m))}}};'});
         pages.push(view);await send("Page.navigate",{url:pathToFileURL(path.join(web,file)).href});
-        await until(()=>js("Boolean(window.CKHost?.state)"),"window state "+file);
+        await until(()=>js(file==="accounts.html"?'document.querySelector("#auth-offline")?.disabled===false':"Boolean(window.CKHost?.state)"),"window state "+file);
         return view;
     }
     async function fontUsed(view,selector,family,style="") {
@@ -1178,9 +1184,90 @@
         assert.equal(voiceCalls().length,seq);
         console.log("PASS: Voice settings, multi-provider formats, editable and fetched models, credential isolation, inline guidance, recording, retry, cancellation, extraction, local weekly dates and editable draft.");
     }
+    async function checkAccounts(port,main){
+        const chooser=await page(port,"accounts.html");
+        const active=kind=>until(()=>accountCalls.at(-1)?.kind===kind,"account "+kind);
+        await resizeMain(chooser,380,415);
+        assert.equal(await chooser.js("typeof CKHost.state"),"undefined");
+        assert.equal(await chooser.js('document.querySelectorAll("[data-provider]:disabled").length'),5);
+        await chooser.click('[data-mode="register"]');
+        await chooser.click('[data-avatar="4"]');
+        await chooser.fill("#auth-name","Test User");
+        await chooser.fill("#auth-password","sample-only");
+        await chooser.fill("#auth-confirm","mismatch");
+        await chooser.click("#auth-submit");
+        assert.equal(accountCalls.length,1);
+        await chooser.fill("#auth-confirm","sample-only");
+        await chooser.click("#auth-submit");await active("register");
+        assert.equal(accountCalls.at(-1).avatar,4);
+        assert.ok(await chooser.js('!document.querySelector("#auth-password").value&&!document.querySelector("#auth-confirm").value'));
+        await chooser.receive({type:"account",message:"test error"});
+        assert.equal(await chooser.read("#auth-status"),"test error");
+        await chooser.click('[data-mode="login"]');
+        await chooser.fill("#auth-password","sample-only");
+        await chooser.click("#auth-submit");await active("login");
+        const providers=["google","apple","custom:wechat","facebook","phone"];
+        for(const language of ["zh","zh-Hant","en"]){
+            await chooser.receive({type:"account",language,providers});
+            await chooser.click('[data-mode="register"]');
+            assert.ok(await chooser.js("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.auth-card').scrollWidth<=document.querySelector('.auth-card').clientWidth+1"),language+" chooser fits narrow windows");
+            assert.equal(await chooser.read("#auth-submit"),{zh:"创建账号","zh-Hant":"建立帳號",en:"Create account"}[language]);
+        }
+        for(const provider of providers.slice(0,4)){
+            await chooser.click('[data-provider="'+provider+'"]');await active("oauth");
+            assert.equal(accountCalls.at(-1).provider,provider);
+            await chooser.click("#auth-cancel");await active("cancel");
+            await chooser.receive({type:"account"});
+        }
+        await chooser.click('[data-provider="phone"]');
+        await chooser.fill("#auth-number","+1 415 555 0100");
+        await chooser.click("#auth-send");await active("code");
+        assert.equal(accountCalls.at(-1).phone,"+14155550100");
+        await chooser.receive({type:"account",sent:true});
+        assert.ok(await chooser.js('document.querySelector("#auth-send").disabled'));
+        await chooser.fill("#auth-code","123456");
+        await chooser.click("#auth-submit");await active("phone");
+        await chooser.receive({type:"account"});
+        await chooser.click("#auth-offline");await active("offline");
+        await chooser.send("Page.close");
+        chooser.ws.close();pages.splice(pages.indexOf(chooser),1);
+        await resizeMain(main,1110,750);
+        const account={kind:"local",name:"<user> Sample",avatar:4};
+        await main.receive({type:"account",account});
+        assert.equal(await main.read("#account-button b"),account.name);
+        assert.equal(await main.js('document.querySelectorAll("#account-button user").length'),0);
+        await main.click("#account-button");
+        assert.ok(await main.js('document.querySelector("#account-panel").open'));
+        await main.receive({type:"account",account:{...account,kind:"cloud",status:"conflict"}});
+        assert.equal(await main.js('document.querySelector("#account-conflict").hidden'),false);
+        await main.receive({type:"account",account:{...account,kind:"cloud",status:"offline"}});
+        await main.click("#account-retry");
+        await until(()=>commands.some(c=>c.name==="cloudRetry"),"retry sync");
+        await main.receive({type:"account",account});
+        await main.click("#account-switch");
+        await until(()=>commands.some(c=>c.name==="switchAccount"),"switch after flush");
+        await main.receive({type:"account",account:offline});
+        await main.click("#account-close");
+        assert.ok(await main.js(`(()=>{
+            const s=CKModel.fresh(),url="https://example.invalid/private?token=do-not-upload";
+            const discarded={...CKModel.newTask(s,"inbox",null),title:"Keep this in Trash"};
+            s.tasks.push(discarded);CKModel.moveToTrash(s,[discarded.id]);
+            s.scheduleSources=[{id:"same",name:"Private",url,content:"fixture calendar",updatedUtc:""}];
+            const base=CKModel.toXML(s),cloud=CKAccountXML(base,null);
+            if(cloud.includes("do-not-upload") || !cloud.includes("fixture calendar") ||
+               CKModel.parseXML(cloud).trash[0]?.id!==discarded.id)return false;
+            s.scheduleSources[0].url="https://other.invalid";
+            s.scheduleSources.push({...s.scheduleSources[0],id:"different"});
+            const merged=CKModel.parseXML(CKAccountXML(CKModel.toXML(s),base));
+            try{ CKAccountXML("<!DOCTYPE Dayfold><Dayfold/>",null);return false; }catch(_){}
+            return merged.scheduleSources[0].url===url && merged.scheduleSources[1].url==="";
+        })()`),"strip service URLs at export and restore only matching local subscriptions");
+        console.log("PASS: isolated account chooser, registration, login, six avatars, providers, SMS, sidebar controls and cloud XML privacy.");
+    }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");
         const port=Number(fs.readFileSync(portFile,"utf8").split("\n")[0]),main=await page(port,"index.html"),widget=await page(port,"widget.html");
+        await checkAccounts(port,main);
         const act=(name,payload={})=>main.receive({type:"action",name,payload});
         const wait=async fn=>until(()=>main.js(fn),fn);
         const today=await main.js("CKModel.localISO().slice(0,10)");

@@ -127,7 +127,10 @@
         try {
             if (xml !== null) state = model.parseXML(xml);
             else if (backup !== null) throw new Error(t("主数据文件缺失。", "The main data file is missing."));
-            else state = model.fresh();
+            else {
+                state = model.fresh();
+                if (event.account) state.options.language = startupLanguage;
+            }
             previousXML = xml; locked = false;
         } catch (error) {
             if (error.code !== "unsupported" && backup !== null) {
@@ -215,6 +218,7 @@
         switch (event.type) {
         case "state": case "conflict": {
             receiveState(event);
+            if (!isWidget && event.account) window.CKAccounts?.receive(event.account);
             if (waiting && waiting.id === event.id) {
                 const request = waiting; waiting = null;
                 // Capture this acknowledgement's state before another native
@@ -223,6 +227,9 @@
             }
             break;
         }
+        case "account":
+            if (!isWidget) window.CKAccounts?.receive(event.account);
+            break;
         case "error":
             if (waiting && waiting.id === event.id) {
                 const request = waiting; waiting = null; request.reject(new Error(event.message));

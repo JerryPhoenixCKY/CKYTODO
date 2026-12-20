@@ -8,7 +8,7 @@
 
 [Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.2) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.2/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50620310815) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
-[Install](#installation) · [Tasks](#tasks-and-lists) · [Trash](#bulk-deletion-and-trash) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [Fonts](#custom-interface-fonts) · [History](#development-history)
+[Install](#installation) · [Accounts](#local-accounts-and-the-offline-workspace) · [Tasks](#tasks-and-lists) · [Trash](#bulk-deletion-and-trash) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [Fonts](#custom-interface-fonts) · [History](#development-history)
 
 ![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
@@ -41,6 +41,20 @@ Open a terminal in your download folder. Compare the output of the appropriate c
 ![CKYTODO for Mac in Dusk. The left sidebar holds workspaces and lists, the center shows today's progress and tasks, and the right panel previews deadlines.](docs/screenshots/mac-today-en.png)
 
 The screenshots use sample tasks and classes. Mac images show a preview of the app’s interface. The voice walkthrough uses simulated recording and sample recognition results.
+
+## Local accounts and the offline workspace
+
+| Windows sign-in | Mac registration | Account panel |
+| --- | --- | --- |
+| <img src="docs/screenshots/account-login-en.png" width="320" alt="Sign in locally or open the offline workspace"> | <img src="docs/screenshots/mac-account-en.png" width="320" alt="Select a pixel avatar for a new account on Mac"> | <img src="docs/screenshots/account-profile-en.png" width="255" alt="Name, avatar, storage status and sign-out control"> |
+
+1. **Create a local account.** Choose one of six pixel avatars, a username and a password. Each account gets its own tasks, calendar, Trash, backups and preferences on this computer.
+2. **Find your previous tasks.** Open the offline workspace without a password to see data from earlier versions. New accounts start empty. To copy tasks into an account, export a backup from the offline workspace, then sign in and restore it. Restoring replaces the active tasks in the destination and leaves the original workspace intact.
+3. **Switch users.** Select your name and avatar at the bottom of the left sidebar. In compact mode, select the avatar. Closing the main window may leave the app running, so sign out before leaving a shared computer.
+
+Local accounts work offline on one computer. There is no online password recovery. Sign-in controls access in the app. The planner files and exported backups are unencrypted. Use separate operating system accounts on a shared computer and keep backups private. Anyone using the same operating system account can open the offline workspace.
+
+**Cloud sign-in is disabled in this release.** No account data is uploaded. Google, Apple, WeChat, Facebook and SMS sign-in require configured services. WeChat needs a compatible identity broker and SMS needs a messaging provider. See the [deployment and verification guide](supabase/README.md).
 
 ## Tasks and lists
 
@@ -325,7 +339,7 @@ Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample ta
 
 ## Local data and fonts
 
-On Windows the data file and automatic backup live in `%LOCALAPPDATA%\Dayfold`. The folder retains its original name so earlier installations can upgrade in place. In **设置 → 数据与字体** (Settings → Data & Font), export a backup to move your data to another computer. Before restoring, CKYTODO saves the current data as a `.ckytodo` file and keeps a timestamped `.bak` if the automatic backup contains a different version. Older `.dayfold` backups can also be imported.
+On Windows the offline workspace remains in `%LOCALAPPDATA%\Dayfold`. Each local account has its own folder under `%LOCALAPPDATA%\CKYTODO\Accounts\local`. In **Settings → Data & Font**, export a backup to move your data to another computer. Before restoring, CKYTODO saves the current data as a `.ckytodo` file and keeps a timestamped `.bak` if the automatic backup contains a different version. Older `.dayfold` backups can also be imported.
 
 ### Custom interface fonts
 

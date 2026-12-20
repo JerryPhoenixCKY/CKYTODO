@@ -567,6 +567,8 @@ namespace Dayfold
                 actions.Children.Add(Btn(label, delegate { navExpanded = true; RefreshView(); }, UiLang.Pick("导航", "Menu")));
                 var settings = Btn(Glyph("settings", Theme.SideIcon, 20), delegate { app.OpenSettings(); }, UiLang.Pick("设置", "Settings")); settings.Height = 40;
                 SideButton(settings);
+                var account = AccountButton(true);
+                DockPanel.SetDock(account, Dock.Bottom); sidebar.Children.Add(account);
                 DockPanel.SetDock(settings, Dock.Bottom); sidebar.Children.Add(settings); sidebar.Children.Add(actions); listScroll = null;
                 return;
             }
@@ -602,6 +604,7 @@ namespace Dayfold
             toggle.Padding = new Thickness(6, 8, 6, 8);
             bottom.Children.Add(toggle);
             bottom.Children.Add(Nav("settings", UiLang.Pick("设置", "Settings"), false, null, delegate { app.OpenSettings(); }));
+            bottom.Children.Add(AccountButton(false));
             DockPanel.SetDock(bottom, Dock.Bottom); sidebar.Children.Add(bottom);
 
             var menu = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
@@ -637,6 +640,30 @@ namespace Dayfold
                 }
             }, true);
             listScroll = Scroll(menu, true); sidebar.Children.Add(listScroll); sidebarDrag.Scroll = listScroll;
+        }
+        Button AccountButton(bool collapsed)
+        {
+            var session = Accounts.Current;
+            var name = AccountWindow.DisplayName(session);
+            var avatar = AccountWindow.Avatar(session == null ? 0 : session.Avatar, collapsed ? 26 : 32);
+            var button = Btn(collapsed ? avatar : null, delegate { AccountWindow.ShowProfile(this); },
+                AccountWindow.TitleLabel + " · " + name);
+            AutomationProperties.SetAutomationId(button, "AccountProfile");
+            SideButton(button);
+            button.Margin = collapsed ? new Thickness(3, 4, 3, 8) : new Thickness(0, 7, 0, 0);
+            button.Padding = collapsed ? new Thickness(0, 6, 0, 6) : new Thickness(7, 6, 5, 6);
+            if (!collapsed) {
+                var content = Columns(32, -1, 13);
+                button.Content = content;
+                content.Children.Add(avatar);
+                var labels = new StackPanel { Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
+                labels.Children.Add(Text(name, 13, Ink, true));
+                labels.Children.Add(Text(session == null || session.IsOffline ? AccountWindow.SignInLabel :
+                    AccountWindow.Kind(session), 11, Link));
+                Put(content, labels, 0, 1);
+                Put(content, Glyph("right", Theme.SideIcon, 13), 0, 2);
+            }
+            return button;
         }
         static Grid SideLabel(string label)
         {

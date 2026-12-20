@@ -2,9 +2,9 @@ name: CKYTODO · Windows and macOS
 on:
   push:
     branches: [main, macos-desktop]
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'supabase/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
+    paths: ['mac/**', '*.cs', 'build/**', 'third_party/**', 'tests/**', 'supabase/**', 'docs/examples/**', 'assets/**', '.gitattributes', 'docs/releases/**', '.github/workflows/macos.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,11 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
-      - run: node --test tests/release.cjs tests/release-notes.cjs
+      - run: node --test tests/release.cjs tests/release-notes.cjs tests/accounts/config.cjs
+      - name: Exercise account isolation and revision checks on a disposable local database
+        run: |
+          sudo systemctl start postgresql
+          cat tests/accounts/fixture.sql supabase/migrations/202612200001_accounts.sql tests/accounts/isolation.sql | sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres
       - name: Select the version for both platforms
         id: plan
         if: github.repository == 'JerryPhoenixCKY/CKYTODO' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

@@ -83,7 +83,47 @@ extension MacHost {
         DispatchQueue.main.asyncAfter(deadline: .now() + 110) {
             self.failTest("Timed out waiting for WebKit or the native store. Main ready: \(self.mainReady), widget ready: \(self.cardReady).")
         }
-        verifyVoice()
+        Task { @MainActor in
+            do {
+                guard let root = self.testFolder, self.testing else { self.failTest("Missing isolated test folder") }
+                try await Task.detached { try Self.verifyAccounts(root) }.value
+                try await AccountAPIChecks.run()
+                self.verifyVoice()
+            } catch { self.failTest("Account checks: " + self.describe(error)) }
+        }
+    }
+
+    private nonisolated static func verifyAccounts(_ root: URL) throws {
+        let password = "isolated-test-✅"
+        func local(_ name: String, _ create: Bool, _ value: String = "isolated-test-✅") throws -> AccountProfile {
+            try AccountStore.local(root: root, username: name, password: value, create: create, avatar: 4)
+        }
+        let first = try local("Ada", true), second = try local("李明", true)
+        let login = try local(" ada ", false)
+        guard first.id == login.id, login.name == "Ada", login.avatar == 4, first.id != second.id,
+              UUID(uuidString: first.id) != nil, first.directory != root,
+              (try? local("ADA", true)) == nil, (try? local("Ada", false, "wrong password")) == nil,
+              (try? local("Guest", true, "123")) == nil else { throw AccountStore.invalid }
+        let index = first.directory.deletingLastPathComponent().appendingPathComponent("accounts.json")
+        let contents = try PlannerFiles.readData(index, limit: 16_384, privateFile: true)
+        let records = try JSONSerialization.jsonObject(with: contents) as? [[String: Any]]
+        guard let rows = records, rows.count == 2, let salt = rows[0]["salt"] as? String,
+              salt != rows[1]["salt"] as? String, Data(base64Encoded: salt)?.count == 16,
+              contents.range(of: Data(password.utf8)) == nil else { throw AccountStore.invalid }
+        let a = try PlannerFiles(directory: first.directory), b = try PlannerFiles(directory: second.directory)
+        try a.save("<test/>", recovery: false, restore: false)
+        try PlannerFiles.writePrivate(Data("private".utf8), to: a.font)
+        let empty = try b.read()
+        guard empty.xml == nil, empty.backup == nil, !FileManager.default.fileExists(atPath: b.font.path),
+              try a.read().xml == "<test/>" else { throw AccountStore.invalid }
+        let known = CloudBaseline(revision: 2, digest: "previous")
+        guard known.action(local: "edited", remote: "other", version: 3) == .conflict,
+              known.action(local: "previous", remote: "other", version: 3) == .pull,
+              known.action(local: "edited", remote: "previous", version: 2) == .push,
+              known.action(local: "edited", remote: "edited", version: 3) == .accept,
+              known.action(local: "previous", remote: nil, version: 0) == .conflict,
+              CloudBaseline(revision: 0, digest: nil).action(local: "unsynced", remote: "other", version: 1) == .conflict
+        else { throw AccountStore.invalid }
     }
 
     private func verifyVoicePCM() throws {
@@ -352,6 +392,7 @@ extension MacHost {
               canSendCommand("openMain", from: cardView),
               canSendCommand("fontRead", from: mainView), canSendCommand("fontRead", from: cardView),
               ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "selectFont", "removeFont", "openData", "widgetConfig",
+               "switchAccount", "cloudRetry", "cloudUseLocal", "cloudUseRemote",
                "voiceConfig", "voiceSave", "voiceClear", "voiceModels", "voiceStart", "voiceStop", "voiceParse", "voiceCancel"].allSatisfy({
                   canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
               }) else { failTest("Unexpected document or widget command permissions.") }

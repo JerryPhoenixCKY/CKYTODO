@@ -221,11 +221,13 @@ struct VoiceSettings: Codable {
 
 // One local item binds each secret to its exact provider URL in a single update.
 final class VoiceKeychain {
-    private let item: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "io.github.jerryphoenixcky.ckytodo.voice",
-        kSecAttrAccount as String: "CKYTODO"
-    ]
+    private let item: [String: Any]
+
+    init(profile: String) {
+        item = [kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "io.github.jerryphoenixcky.ckytodo.voice",
+                kSecAttrAccount as String: profile.isEmpty ? "CKYTODO" : "CKYTODO." + profile]
+    }
     private let failure = MacError.message("无法读取或更新语音设置，请检查“钥匙串访问”权限。",
                                             "Could not access Voice settings. Check Keychain permissions.")
 

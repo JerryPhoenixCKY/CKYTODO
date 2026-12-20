@@ -27,9 +27,15 @@ namespace Dayfold
         static readonly byte[] Purpose = Encoding.UTF8.GetBytes("CKYTODO/voice/v1");
         string lastSpeechUrl, lastSpeechKey, lastChatUrl, lastChatKey;
 
-        public static VoiceConfig Load() { return LoadFrom(FileName); }
-        public void Save() { SaveTo(FileName); }
-        public static void Clear() { ClearAt(FileName); }
+        static string AccountFile {
+            get {
+                var session = Accounts.Current;
+                return session == null || session.IsOffline ? FileName : Path.Combine(session.DirectoryPath, "voice.dpapi");
+            }
+        }
+        public static VoiceConfig Load() { return LoadFrom(AccountFile); }
+        public void Save() { SaveTo(AccountFile); }
+        public static void Clear() { ClearAt(AccountFile); }
 
         internal static VoiceConfig LoadFrom(string path)
         {

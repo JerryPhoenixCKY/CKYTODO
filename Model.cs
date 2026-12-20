@@ -498,7 +498,29 @@ namespace Dayfold
         {
             // Resolve only the chosen filesystem path. The XML reader never opens a URI.
             using (var input = new FileStream(Path.GetFullPath(path), FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
+                return ReadStream(input);
+        }
+
+        internal static AppState ReadCloud(string xml)
+        {
+            using (var input = new MemoryStream(new UTF8Encoding(false, true).GetBytes(xml)))
+                return ReadStream(input);
+        }
+
+        internal static string CloudDocument(AppState state)
+        {
+            var clean = state.Copy();
+            foreach (var source in clean.ScheduleSources) source.Url = "";
+            Validate(clean, false);
+            using (var output = new MemoryStream()) {
+                using (var writer = XmlWriter.Create(output, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
+                    Format.Serialize(writer, clean);
+                return Encoding.UTF8.GetString(output.ToArray());
+            }
+        }
+
+        static AppState ReadStream(Stream input)
+        {
                 try
                 {
                     CheckDocument(input);
@@ -520,7 +542,6 @@ namespace Dayfold
                         throw new InvalidDataException(UiLang.Pick("数据文件中的字段格式无效。", "The data file contains an invalid field."), e);
                     throw;
                 }
-            }
         }
 
         private static XmlReaderSettings ReaderSettings()

@@ -629,7 +629,7 @@
     }
     function action(name,payload) {
         if(!state){pendingAction=[name,payload];return;}
-        if($("#sheet").open || $("#sources").open || $("#date-jump").open || $("#delete-confirm").open)return;
+        if($("#sheet").open || $("#sources").open || $("#date-jump").open || $("#delete-confirm").open || $("#account-panel").open)return;
         const id=typeof payload==="string"?payload:payload?.id;
         switch(name){
         case "newTask": window.CKEditors.task(null,view==="list"&&!payload?.day&&!payload?.date?listId:null,payload?.day||payload?.date||(view==="today"?dayKey():view==="calendar"?selected:null));break;

@@ -195,6 +195,7 @@ extension MacHost {
 
     func scheduleNotification(_ payload: [String: Any]) {
         guard let id = payload["id"] as? String, let title = payload["title"] as? String else { return }
+        let profileID = profile.id
         func finish(_ ok: Bool) {
             DispatchQueue.main.async { self.send(self.mainView, ["type": "notificationResult", "id": id, "ok": ok]) }
         }
@@ -206,7 +207,8 @@ extension MacHost {
             content.title = title
             content.body = payload["body"] as? String ?? ""
             content.sound = .default
-            if let task = payload["taskId"] as? String { content.userInfo = ["taskId": task] }
+            content.userInfo = ["profile": profileID]
+            if let task = payload["taskId"] as? String { content.userInfo["taskId"] = task }
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in finish(error == nil) }
         }
     }
@@ -219,6 +221,10 @@ extension MacHost {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
+            guard (response.notification.request.content.userInfo["profile"] as? String ?? "") == self.profile.id else {
+                completionHandler()
+                return
+            }
             self.showMain()
             if let task = response.notification.request.content.userInfo["taskId"] as? String { self.mainAction("editTask", task) }
             else { self.mainAction("today") }

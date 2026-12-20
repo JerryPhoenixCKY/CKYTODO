@@ -24,6 +24,7 @@ cp "$root/third_party/fonts/"{SpaceGrotesk,SpaceMono}-OFL.txt "$contents/Resourc
 cp "$root/third_party/Unicode-LICENSE.txt" "$contents/Resources/"
 cp "$root/assets/CKYTODO.png" "$contents/Resources/web/icon.png"
 cp "$root/assets/voice-prompt.txt" "$contents/Resources/"
+cp "$root/assets/accounts.json" "$contents/Resources/"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do
     name="icon_${size}x${size}"

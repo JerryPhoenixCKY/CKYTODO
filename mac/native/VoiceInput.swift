@@ -56,7 +56,7 @@ final class VoiceInput {
     private let language: () -> MacLanguage
     private let emit: ([String: Any]) -> Void
     private let settingsQueue = DispatchQueue(label: "CKYTODO.voice.settings", qos: .userInitiated)
-    private let store = VoiceKeychain()
+    private let store: VoiceKeychain
     private var capture: VoiceCapture?
     private var stoppedAt: Date?
     private var target: VoiceSettings?
@@ -65,8 +65,9 @@ final class VoiceInput {
     private var task: URLSessionDataTask?
     private let recordingError = MacError.message("录音失败，请检查麦克风和系统权限。", "Could not record. Check the microphone and permissions.")
 
-    init(testing: Bool, language: @escaping () -> MacLanguage, emit: @escaping ([String: Any]) -> Void) {
+    init(testing: Bool, profile: String, language: @escaping () -> MacLanguage, emit: @escaping ([String: Any]) -> Void) {
         self.testing = testing
+        self.store = VoiceKeychain(profile: profile)
         self.language = language
         self.emit = emit
     }
