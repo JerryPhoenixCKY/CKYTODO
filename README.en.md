@@ -1,18 +1,18 @@
 # <img src="assets/CKYTODO.png" width="42" alt=""> CKYTODO
 
-[简体中文](README.md) · **English**　|　**v1.23.0** · Windows 10 / 11 · macOS 13+
+[简体中文](README.md) · **English**　|　**v1.24.1** · Windows 10 / 11 · macOS 13+
 
 **CKYTODO** puts your timetable, meetings and deadlines on one calendar. Organize tasks offline, check what is due from a desktop widget, or dictate one task and review the draft before saving. Your data lives on your computer. Voice input is optional and uses services you configure.
 
-**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe)
+**[Download for Windows · MSI](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-Setup.msi)**　·　**[Download for Mac · Universal DMG](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-macOS-universal.dmg)**　·　[Standalone Windows EXE](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO.exe)
 
-[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50278061308) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
+[Release notes](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.1) · [SHA-256 checksums](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/SHA256SUMS.txt) · [Native build and tests](https://github.com/JerryPhoenixCKY/CKYTODO/actions/runs/50573121282) · [All releases](https://github.com/JerryPhoenixCKY/CKYTODO/releases)
 
 [Install](#installation) · [Tasks](#tasks-and-lists) · [Trash](#bulk-deletion-and-trash) · [Voice](#voice-input) · [Calendar](#calendar-and-timetables) · [Recurrence](#recurring-tasks-and-reminders) · [Widget](#desktop-widget) · [Settings](#appearance-and-settings) · [Backups](#backups-and-migration) · [Fonts](#custom-interface-fonts) · [History](#development-history)
 
 ![The Windows Today view in Lilac. One of four tasks is complete. The calendar and upcoming deadlines appear on the right.](docs/screenshots/today-en.png)
 
-**New in 1.23.0**　Select completed tasks across pages and move them to Trash together. Restore them within 30 days in **Settings → Trash**, including their completion status, steps, notes and deadlines.
+**New in 1.24.1**　Choose Arcade or Mono in Settings → Personalize → Color theme. The main window, calendar, editors and desktop widget update together, and lists keep their own colors.
 
 ## Installation
 
@@ -20,16 +20,16 @@
 
 | Platform | First launch | Returning to the app |
 | --- | --- | --- |
-| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
-| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
-| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
+| [Mac universal](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-macOS-universal.dmg) | macOS 13 Ventura or later on Apple silicon or Intel. Open the DMG, drag CKYTODO to Applications, eject the image and open the app from Applications. | Use the menu bar icon to show the main window or desktop card. Press `⌘ ,` for Settings and `⌘ Q` to quit. |
+| [Windows installer](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO-Setup.msi) | Windows 10 or 11 with .NET Framework 4.8 or later. Run the MSI to create two desktop shortcuts, **CKYTODO** and **CKYTODO 小组件**. | Open the widget shortcut to bring the card to the current screen. Use the system tray icon to reopen or quit the app. |
+| [Standalone Windows app](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/CKYTODO.exe) | Run the EXE directly. Choose the MSI if you want desktop shortcuts. | Both versions use the same local data folder for your Windows account. |
 
 **Opening the Mac app for the first time**　The universal app is ad-hoc signed and has not been notarized by Apple. If macOS reports an unidentified developer, verify the source and checksum first, then follow [Apple’s instructions for opening an individual app](https://support.apple.com/en-us/102445). Notifications, microphone access and launch at login follow your system permissions.
 
 <details>
 <summary>Verify the download</summary>
 
-Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.23.0/SHA256SUMS.txt).
+Open a terminal in your download folder. Compare the output of the appropriate command with the matching entry in [SHA256SUMS.txt](https://github.com/JerryPhoenixCKY/CKYTODO/releases/download/v1.24.1/SHA256SUMS.txt).
 
 - Windows PowerShell　`Get-FileHash -LiteralPath .\CKYTODO-Setup.msi -Algorithm SHA256`
 - macOS Terminal　`shasum -a 256 CKYTODO-macOS-universal.dmg`
@@ -314,6 +314,7 @@ Dates refer to the original builds. **Windows archive** entries provide the orig
 | Dec 18, 2026 | [v1.21.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.21.1) | Traditional Chinese uses Microsoft JhengHei UI on Windows and PingFang TC on Mac. Changing languages updates the typeface in the main window, settings, editors and widget. |
 | Dec 18, 2026 | [v1.22.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.22.0) | Choose a system font or import TTF and OTF files in Settings → Data & font. Preview your own text and save a font for each language. The main window and widget update immediately. |
 | Dec 18, 2026 | [v1.23.0](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.23.0) | Select completed tasks across pages or select all. Restore individual or bulk deletions from Settings → Trash. Tasks are permanently deleted after 30 days. |
+| Dec 20, 2026 | [v1.24.1](https://github.com/JerryPhoenixCKY/CKYTODO/releases/tag/v1.24.1) | Choose Arcade or Mono in Settings → Personalize → Color theme. The main window, calendar, editors and desktop widget update together, and lists keep their own colors. |
 
 Before v1.6.0 shipped, a comparison on the same Windows PC used 20,000 sample tasks. Median latency fell from about **88 ms to 32 ms** across 18 workspace switches, and from **77 ms to 25 ms** across 12 switches between adjacent months. A dual-monitor check also confirmed that a 326-DIP widget rendered at 326 physical pixels wide at 100% scaling and 652 pixels at 200%.
 
