@@ -64,6 +64,8 @@ namespace Dayfold
         string view, listId, sort, configuredSort;
         bool compact, narrow, navExpanded, rebuilding, refreshAfterEditor;
         bool sidebarExpanded;
+        AccountSession sidebarSession;
+        Image sidebarAvatar;
         FrameworkElement aside;
         DateTime asideMonth, asideSelected;
         bool asideSundayFirst;
@@ -526,7 +528,7 @@ namespace Dayfold
                 sideFrame.HorizontalAlignment = navExpanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
                 sideFrame.Width = navExpanded ? 185 : Double.NaN;
                 shade.Visibility = navExpanded ? Visibility.Visible : Visibility.Collapsed;
-                if (newIndex || appearanceChanged || sidebarLayoutChanged || sidebarExpanded != navExpanded) {
+                if (newIndex || appearanceChanged || sidebarLayoutChanged || sidebarExpanded != navExpanded || sidebarSession != Accounts.Current) {
                     double navOffset = listScroll == null ? 0 : listScroll.VerticalOffset;
                     sidebarExpanded = navExpanded; BuildSidebar();
                     if (navOffset > 0 && listScroll != null) listScroll.ScrollToVerticalOffset(navOffset);
@@ -644,9 +646,15 @@ namespace Dayfold
         Button AccountButton(bool collapsed)
         {
             var session = Accounts.Current;
+            sidebarSession = session;
             var name = AccountWindow.DisplayName(session);
-            var avatar = AccountWindow.Avatar(session == null ? 0 : session.Avatar, collapsed ? 26 : 32);
-            var button = Btn(collapsed ? avatar : null, delegate { AccountWindow.ShowProfile(this); },
+            var avatar = AccountArt.Image(session == null ? 0 : session.Avatar, collapsed ? 26 : 32);
+            sidebarAvatar = avatar;
+            var button = Btn(collapsed ? avatar : null, delegate {
+                AccountWindow.ShowProfile(this, delegate {
+                    if (session != null && sidebarSession == session) sidebarAvatar.Source = AccountArt.Bitmap(session.Avatar);
+                });
+            },
                 AccountWindow.TitleLabel + " · " + name);
             AutomationProperties.SetAutomationId(button, "AccountProfile");
             SideButton(button);

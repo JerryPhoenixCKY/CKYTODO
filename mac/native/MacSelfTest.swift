@@ -95,21 +95,35 @@ extension MacHost {
 
     private nonisolated static func verifyAccounts(_ root: URL) throws {
         let password = "isolated-test-✅"
-        func local(_ name: String, _ create: Bool, _ value: String = "isolated-test-✅") throws -> AccountProfile {
-            try AccountStore.local(root: root, username: name, password: value, create: create, avatar: 4)
+        func local(_ name: String, _ create: Bool, _ value: String = "isolated-test-✅", avatar: Int = 4) throws -> AccountProfile {
+            try AccountStore.local(root: root, username: name, password: value, create: create, avatar: avatar)
         }
-        let first = try local("Ada", true), second = try local("李明", true)
+        let first = try local("Ada", true), second = try local("李明", true, avatar: 23)
         let login = try local(" ada ", false)
         guard first.id == login.id, login.name == "Ada", login.avatar == 4, first.id != second.id,
               UUID(uuidString: first.id) != nil, first.directory != root,
               (try? local("ADA", true)) == nil, (try? local("Ada", false, "wrong password")) == nil,
-              (try? local("Guest", true, "123")) == nil else { throw AccountStore.invalid }
+              (try? local("Guest", true, "123")) == nil, (try? local("Guest", true, avatar: 24)) == nil,
+              second.storedAvatar == 23, login.storedAvatar == 4 else { throw AccountStore.invalid }
         let index = first.directory.deletingLastPathComponent().appendingPathComponent("accounts.json")
         let contents = try PlannerFiles.readData(index, limit: 16_384, privateFile: true)
         let records = try JSONSerialization.jsonObject(with: contents) as? [[String: Any]]
         guard let rows = records, rows.count == 2, let salt = rows[0]["salt"] as? String,
               salt != rows[1]["salt"] as? String, Data(base64Encoded: salt)?.count == 16,
               contents.range(of: Data(password.utf8)) == nil else { throw AccountStore.invalid }
+        let offline = AccountProfile.offline(root)
+        let invalidAvatars: [Any] = [-1, 24, 2.5, true, "0", NSNull()]
+        guard invalidAvatars.allSatisfy({ AccountStore.avatarID($0) == nil }),
+              (0..<24).allSatisfy({ AccountStore.avatarID($0) == $0 }) else { throw AccountStore.invalid }
+        try first.saveAvatar(22)
+        try offline.saveAvatar(6)
+        guard (try? first.saveAvatar(24)) == nil, (try? first.saveAvatar(-1)) == nil,
+              login.storedAvatar == 22, AccountProfile.offline(root).storedAvatar == 6, second.storedAvatar == 23,
+              try PlannerFiles.readData(index, limit: 16_384, privateFile: true) == contents else { throw AccountStore.invalid }
+        for corrupt in ["", "24", "-1", "04", "3\n", "123"] {
+            try PlannerFiles.writePrivate(Data(corrupt.utf8), to: first.directory.appendingPathComponent("avatar.txt"))
+            guard first.storedAvatar == 4 else { throw AccountStore.invalid }
+        }
         let a = try PlannerFiles(directory: first.directory), b = try PlannerFiles(directory: second.directory)
         try a.save("<test/>", recovery: false, restore: false)
         try PlannerFiles.writePrivate(Data("private".utf8), to: a.font)
@@ -392,7 +406,7 @@ extension MacHost {
               canSendCommand("openMain", from: cardView),
               canSendCommand("fontRead", from: mainView), canSendCommand("fontRead", from: cardView),
               ["setLogin", "importBackup", "exportBackup", "fetchSchedule", "importFont", "selectFont", "removeFont", "openData", "widgetConfig",
-               "switchAccount", "cloudRetry", "cloudUseLocal", "cloudUseRemote",
+               "switchAccount", "accountAvatar", "cloudRetry", "cloudUseLocal", "cloudUseRemote",
                "voiceConfig", "voiceSave", "voiceClear", "voiceModels", "voiceStart", "voiceStop", "voiceParse", "voiceCancel"].allSatisfy({
                   canSendCommand($0, from: mainView) && !canSendCommand($0, from: cardView)
               }) else { failTest("Unexpected document or widget command permissions.") }

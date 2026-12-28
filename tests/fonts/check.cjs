@@ -47,6 +47,9 @@ for (const file of files) {
 
 const resources = process.argv[2];
 if (resources) {
+    for (const file of ["account-sky.png", "avatar-art.js"])
+        assert.deepEqual(fs.readFileSync(path.join(resources, "web", file)),
+            fs.readFileSync(path.join(__dirname, "../../mac/web", file)), file);
     const bundled = fs.readdirSync(resources, {recursive:true}).filter(font).sort();
     assert.deepEqual(bundled, files.map(file => path.join("web", "fonts", file)));
     for (const file of bundled) assert.ok(fs.readFileSync(path.join(resources, file)).equals(read(path.basename(file))), file);

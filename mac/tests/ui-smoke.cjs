@@ -1187,10 +1187,41 @@
     async function checkAccounts(port,main){
         const chooser=await page(port,"accounts.html");
         const active=kind=>until(()=>accountCalls.at(-1)?.kind===kind,"account "+kind);
-        await resizeMain(chooser,380,415);
+        await resizeMain(chooser,532,708);
+        await chooser.js("document.fonts.ready.then(()=>true)");
+        const fits=()=>chooser.js("document.documentElement.scrollHeight<=innerHeight && document.documentElement.scrollWidth<=innerWidth");
+        assert.ok(await fits(),"sign in fits the initial Mac viewport");
+        assert.ok(await chooser.js('document.querySelector(".auth-card header img").naturalWidth===256'));
         assert.equal(await chooser.js("typeof CKHost.state"),"undefined");
         assert.equal(await chooser.js('document.querySelectorAll("[data-provider]:disabled").length'),5);
+        assert.equal(await chooser.js('document.querySelector("#auth-cloud").hidden'),true);
+        await chooser.click("#auth-more");
+        assert.equal(await chooser.js('document.querySelector("#auth-cloud").hidden'),false);
+        await chooser.click('[data-provider="google"]');
+        await chooser.click("#auth-more");
+        assert.equal(accountCalls.length,1,"unconfigured providers cannot start sign-in");
+        const eye='[aria-controls="auth-password"]';
+        await chooser.fill("#auth-password","temporary");
+        await chooser.click(eye);
+        assert.ok(await chooser.js('document.querySelector("#auth-password").type==="text"'));
+        await chooser.js('window.dispatchEvent(new Event("blur"))');
+        assert.ok(await chooser.js('document.querySelector("#auth-password").type==="password"&&document.querySelector("#auth-password").value==="temporary"'));
+        await chooser.click(eye);
         await chooser.click('[data-mode="register"]');
+        assert.ok(await fits(),"registration fits the initial Mac viewport");
+        assert.ok(await chooser.js('document.querySelector("#auth-password").type==="password"&&!document.querySelector("#auth-password").value'));
+        const picked=()=>chooser.js('document.querySelector(".avatar-choice canvas").dataset.portrait');
+        for(let i=0;i<4;i++){
+            const ids=await chooser.js('Array.from(document.querySelectorAll("[data-avatar]"),b=>Number(b.dataset.avatar))');
+            assert.deepEqual(ids,Array.from({length:6},(_,n)=>i*6+n));
+            assert.equal(await picked(),"0","browsing collections must not change the draft");
+            await chooser.click(".avatar-next");
+        }
+        await chooser.click(".avatar-random");
+        assert.notEqual(await picked(),"0");
+        assert.equal(await chooser.js('document.querySelector("[data-avatar][aria-pressed=true]").dataset.avatar'),await picked());
+        for (let back=Math.floor(Number(await picked())/6);back>0;back--) await chooser.click(".avatar-prev");
+        await resizeMain(chooser,380,415);
         await chooser.click('[data-avatar="4"]');
         await chooser.fill("#auth-name","Test User");
         await chooser.fill("#auth-password","sample-only");
@@ -1198,20 +1229,42 @@
         await chooser.click("#auth-submit");
         assert.equal(accountCalls.length,1);
         await chooser.fill("#auth-confirm","sample-only");
+        await chooser.click('[aria-controls="auth-confirm"]');
+        assert.ok(await chooser.js('document.querySelector("#auth-confirm").type==="text"&&document.querySelector("#auth-password").type==="password"'));
         await chooser.click("#auth-submit");await active("register");
         assert.equal(accountCalls.at(-1).avatar,4);
         assert.ok(await chooser.js('!document.querySelector("#auth-password").value&&!document.querySelector("#auth-confirm").value'));
         await chooser.receive({type:"account",message:"test error"});
         assert.equal(await chooser.read("#auth-status"),"test error");
+        await chooser.click(".avatar-prev");
+        await chooser.click('[data-avatar="23"]');
+        await chooser.fill("#auth-password","sample-only");
+        await chooser.fill("#auth-confirm","sample-only");
+        await chooser.click("#auth-submit");
+        await until(()=>accountCalls.at(-1)?.avatar===23,"last avatar submitted");
+        await chooser.receive({type:"account",message:"test error"});
         await chooser.click('[data-mode="login"]');
         await chooser.fill("#auth-password","sample-only");
         await chooser.click("#auth-submit");await active("login");
         const providers=["google","apple","custom:wechat","facebook","phone"];
+        await chooser.receive({type:"account",language:"en",providers:["phone"]});
+        assert.deepEqual(await chooser.js('Array.from(document.querySelectorAll("[data-provider]")).filter(b=>b.offsetWidth).map(b=>b.dataset.provider)'),["phone"]);
+        assert.ok(await chooser.js('document.querySelector("#auth-more").hidden'));
+        await resizeMain(chooser,532,800);
+        await chooser.receive({type:"account",language:"en",providers});
+        await chooser.click('[data-mode="register"]');
+        assert.ok(await fits(),"configured sign-in methods fit the initial Mac viewport");
+        await resizeMain(chooser,380,415);
         for(const language of ["zh","zh-Hant","en"]){
             await chooser.receive({type:"account",language,providers});
             await chooser.click('[data-mode="register"]');
             assert.ok(await chooser.js("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.auth-card').scrollWidth<=document.querySelector('.auth-card').clientWidth+1"),language+" chooser fits narrow windows");
-            assert.equal(await chooser.read("#auth-submit"),{zh:"创建账号","zh-Hant":"建立帳號",en:"Create account"}[language]);
+            assert.equal(await chooser.read("#auth-submit"),{zh:"创建本机账号","zh-Hant":"建立本機帳號",en:"Create local account"}[language]);
+            assert.equal(await chooser.read(".avatar-choice b"),{zh:"小龙","zh-Hant":"小龍",en:"Dragon"}[language]);
+            assert.equal(await chooser.read('label[for="auth-name"]'),{zh:"用户名","zh-Hant":"使用者名稱",en:"Username"}[language]);
+            await chooser.js('document.documentElement.style.fontSize="24px"');
+            assert.ok(await chooser.js("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.auth-card').scrollWidth<=document.querySelector('.auth-card').clientWidth+1"),language+" narrow chooser at 150%");
+            await chooser.js('document.documentElement.style.removeProperty("font-size")');
         }
         for(const provider of providers.slice(0,4)){
             await chooser.click('[data-provider="'+provider+'"]');await active("oauth");
@@ -1233,11 +1286,37 @@
         chooser.ws.close();pages.splice(pages.indexOf(chooser),1);
         await resizeMain(main,1110,750);
         const account={kind:"local",name:"<user> Sample",avatar:4};
+        const sidebarAvatar=()=>main.js('document.querySelector("#account-button canvas").dataset.portrait');
+        await main.receive({type:"account",account:{...offline,avatar:24}});
+        assert.equal(await sidebarAvatar(),"0","invalid avatar falls back to first portrait");
+        await main.click("#account-button");
+        await main.click(".avatar-prev");
+        await main.click('[data-avatar="22"]');
+        assert.equal(await main.js('document.querySelector("#account-panel .profile-avatar").dataset.portrait'),"22");
+        await main.click("#avatar-save");
+        await until(()=>commands.some(c=>c.name==="accountAvatar"&&c.payload.avatar===22),"offline avatar save");
+        assert.equal(await sidebarAvatar(),"0","only native acknowledgement updates sidebar");
+        assert.ok(await main.js('document.querySelector("#account-switch").disabled && document.querySelector("#avatar-save").disabled'));
+        await main.receive({type:"account",account:offline,avatarSaved:false});
+        assert.ok(await main.js('document.querySelector("#avatar-status").classList.contains("error") && !document.querySelector("#avatar-save").disabled'));
+        await main.click("#avatar-save");
+        await until(()=>commands.filter(c=>c.name==="accountAvatar").length===2,"avatar retry");
+        await main.receive({type:"account",account:{...offline,avatar:22},avatarSaved:true});
+        assert.equal(await sidebarAvatar(),"22");
+        await main.click("#account-close");
         await main.receive({type:"account",account});
+        assert.equal(await sidebarAvatar(),"4");
         assert.equal(await main.read("#account-button b"),account.name);
         assert.equal(await main.js('document.querySelectorAll("#account-button user").length'),0);
         await main.click("#account-button");
         assert.ok(await main.js('document.querySelector("#account-panel").open'));
+        await main.click(".avatar-next");
+        await main.click('[data-avatar="8"]');
+        await main.receive({type:"account",account});
+        assert.equal(await main.js('document.querySelector(".avatar-choice canvas").dataset.portrait'),"8","no reset during a state refresh");
+        await main.click("#account-close");
+        await main.click("#account-button");
+        assert.equal(await main.js('document.querySelector(".avatar-choice canvas").dataset.portrait'),"4","dismissal discards the draft");
         await main.receive({type:"account",account:{...account,kind:"cloud",status:"conflict"}});
         assert.equal(await main.js('document.querySelector("#account-conflict").hidden'),false);
         await main.receive({type:"account",account:{...account,kind:"cloud",status:"offline"}});
@@ -1262,7 +1341,7 @@
             try{ CKAccountXML("<!DOCTYPE Dayfold><Dayfold/>",null);return false; }catch(_){}
             return merged.scheduleSources[0].url===url && merged.scheduleSources[1].url==="";
         })()`),"strip service URLs at export and restore only matching local subscriptions");
-        console.log("PASS: isolated account chooser, registration, login, six avatars, providers, SMS, sidebar controls and cloud XML privacy.");
+        console.log("PASS: isolated account chooser, registration, login, 24 avatars, save failure and retry, providers, SMS, sidebar controls and cloud XML privacy.");
     }
     async function run(){
         const portFile=path.join(profile,"DevToolsActivePort");await until(()=>fs.existsSync(portFile),"browser startup");

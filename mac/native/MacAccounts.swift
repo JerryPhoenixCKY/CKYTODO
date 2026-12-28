@@ -16,13 +16,29 @@ extension MacHost {
         if mainReady && !switching { send(mainView, ["type": "account", "account": accountInfo]) }
     }
 
+    func saveAccountAvatar(_ value: Any?) {
+        guard let current = profile, !finishing else { return }
+        guard let avatar = AccountStore.avatarID(value) else {
+            send(mainView, ["type": "account", "account": accountInfo, "avatarSaved": false])
+            return
+        }
+        fileQueue.async {
+            let saved = (try? current.saveAvatar(avatar)) != nil
+            DispatchQueue.main.async {
+                guard !self.switching, self.profile.directory == current.directory else { return }
+                if saved { self.profile.avatar = avatar }
+                self.send(self.mainView, ["type": "account", "account": self.accountInfo, "avatarSaved": saved])
+            }
+        }
+    }
+
     // The chooser owns a separate, nonpersistent WebKit view. It cannot invoke
     // planner commands or read profile data, even during a cancelled sign-in.
     func showAccounts(background: Bool) throws {
         cloudConfig = AccountConfig.load()
         let view = makeView()
         accountView = view
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 532, height: 708),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 532, height: cloudConfig == nil ? 708 : 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "CKYTODO"
         window.minSize = NSSize(width: 380, height: 400)
@@ -83,7 +99,7 @@ extension MacHost {
                     selected = .offline(root)
                 case "register", "login":
                     let username = text("username"), password = text("password")
-                    let avatar = payload["avatar"] as? Int ?? 0
+                    guard let avatar = AccountStore.avatarID(payload["avatar"] ?? 0) else { throw AccountStore.invalid }
                     selected = try await Task.detached(priority: .userInitiated) {
                         try AccountStore.local(root: root, username: username, password: password,
                                                create: kind == "register", avatar: avatar)

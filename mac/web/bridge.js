@@ -228,7 +228,7 @@
             break;
         }
         case "account":
-            if (!isWidget) window.CKAccounts?.receive(event.account);
+            if (!isWidget) window.CKAccounts?.receive(event.account,event.avatarSaved);
             break;
         case "error":
             if (waiting && waiting.id === event.id) {

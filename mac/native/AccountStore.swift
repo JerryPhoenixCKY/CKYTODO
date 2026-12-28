@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import Security
 import CryptoKit
 import Darwin
@@ -7,8 +8,26 @@ struct AccountProfile {
     let kind: String
     let id: String
     let name: String
-    let avatar: Int
+    var avatar: Int
     let directory: URL
+
+    private var avatarFile: URL { directory.appendingPathComponent("avatar.txt") }
+
+    // The registration value (or original cloud default) stays intact. Overrides
+    // belong to this Mac and never enter the account registry or planner XML.
+    var storedAvatar: Int {
+        guard let bytes = try? PlannerFiles.readData(avatarFile, limit: 2, privateFile: true),
+              let id = Int(String(decoding: bytes, as: UTF8.self)), AccountStore.avatarIDs.contains(id),
+              bytes.elementsEqual(String(id).utf8) else {
+            return AccountStore.avatarIDs.contains(avatar) ? avatar : 0
+        }
+        return id
+    }
+
+    func saveAvatar(_ id: Int) throws {
+        guard AccountStore.avatarIDs.contains(id) else { throw AccountStore.invalid }
+        try PlannerFiles.writePrivate(Data(String(id).utf8), to: avatarFile)
+    }
 
     static func offline(_ root: URL) -> AccountProfile {
         AccountProfile(kind: "offline", id: "", name: "", avatar: 0, directory: root)
@@ -26,6 +45,14 @@ struct AccountProfile {
 }
 
 enum AccountStore {
+    static let avatarIDs = 0..<24
+
+    static func avatarID(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let id = number as? Int, avatarIDs.contains(id) else { return nil }
+        return id
+    }
+
     static let invalid = MacError.message("无法安全打开账号，请检查账号数据。", "Cannot safely open this account. Check its local files.")
     private static let incorrect = MacError.message("用户名或密码错误。", "Incorrect username or password.")
     private struct Local: Codable {
@@ -60,7 +87,7 @@ enum AccountStore {
     static func local(root: URL, username: String, password: String, create: Bool, avatar: Int) throws -> AccountProfile {
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
         guard (1...32).contains(name.utf16.count), name.rangeOfCharacter(from: .controlCharacters) == nil,
-              (8...128).contains(password.utf16.count), (0..<6).contains(avatar) else {
+              (8...128).contains(password.utf16.count), avatarIDs.contains(avatar) else {
             throw MacError.message("用户名需 1–32 个字符，密码需 8–128 个字符。",
                                    "Use 1–32 characters for the username and 8–128 for the password.")
         }

@@ -1,0 +1,24 @@
+{
+  "title": "Pixel profiles · 像素头像与登录页",
+  "zh": {
+    "summary": "登录页换上了抱着清单的像素猫。Windows 和 Mac 现在都能从 24 个头像里挑选角色，已有账号和离线空间也能随时更换。",
+    "details": [
+      "在登录页切换本机登录和注册。点眼睛可查看密码，切到其他窗口时自动隐藏。未启用的第三方登录方式默认收起。",
+      "点击侧栏底部的头像，在经典伙伴、动物乐园、点心时间和奇幻星球之间翻页，或点骰子随机选择。确认保存后侧栏立即更新。",
+      "老账号沿用原来的角色。新选择按账号保存在本机，关闭面板即可放弃未保存的更改。"
+    ]
+  },
+  "en": {
+    "summary": "A pixel cat with a checklist welcomes you to CKYTODO. Pick from 24 avatars on Windows and Mac, including for existing accounts and the offline workspace.",
+    "details": [
+      "Switch between local sign-in and registration. The eye button reveals your password until you hide it or switch windows. Unavailable cloud options start collapsed.",
+      "Open your sidebar profile to browse Classics, Animals, Snacks and Fantasy, or roll the die for a different character. Saving updates the sidebar immediately.",
+      "Existing accounts keep their original characters. Each profile remembers its choice on this device. Close the panel to discard unsaved changes."
+    ]
+  },
+  "images": [
+    { "stem": "account-login", "zh": "Windows 登录页", "en": "Windows sign-in" },
+    { "stem": "mac-account", "zh": "Mac 注册页", "en": "Mac registration" },
+    { "stem": "account-picker", "zh": "更换头像", "en": "Avatar picker" }
+  ]
+}

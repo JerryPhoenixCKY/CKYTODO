@@ -14,7 +14,7 @@ namespace Dayfold
     internal sealed class AccountSession
     {
         public readonly string Name, DirectoryPath;
-        public readonly int Avatar;
+        public int Avatar;
         public readonly bool IsOffline;
         internal readonly AccountSync Sync;
         public bool IsCloud { get { return Sync != null; } }
@@ -29,6 +29,23 @@ namespace Dayfold
         internal AccountSession(string directory, string name, int avatar, bool offline = false, AccountSync sync = null)
         {
             DirectoryPath = directory; Name = name; Avatar = avatar; IsOffline = offline; Sync = sync;
+            var file = Path.Combine(directory, "avatar.txt");
+            try {
+                if (!File.Exists(file) || new FileInfo(file).Length > 2) return;
+                var text = File.ReadAllText(file);
+                int saved;
+                if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out saved) &&
+                    AccountArt.Valid(saved) && text == saved.ToString(CultureInfo.InvariantCulture)) Avatar = saved;
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        internal void SaveAvatar(int id)
+        {
+            if (!AccountArt.Valid(id)) throw new ArgumentOutOfRangeException("id");
+            if (id == Avatar) return;
+            Directory.CreateDirectory(DirectoryPath);
+            Accounts.AtomicText(Path.Combine(DirectoryPath, "avatar.txt"), id.ToString(CultureInfo.InvariantCulture));
+            Avatar = id;
         }
     }
 
@@ -222,7 +239,7 @@ namespace Dayfold
         {
             string name = (input ?? "").Trim();
             if (name.Length == 0 || name.Length > 32 || name.Any(c => Char.IsControl(c) ||
-                Char.GetUnicodeCategory(c) == UnicodeCategory.Format) || avatar < 0 || avatar > 5)
+                Char.GetUnicodeCategory(c) == UnicodeCategory.Format) || (avatar.HasValue && !AccountArt.Valid(avatar.Value)))
                 throw new InvalidOperationException(UiLang.Pick("用户名应为 1 到 32 个可见字符。", "Enter a username of 1 to 32 visible characters."));
             if (String.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 128)
                 throw new InvalidOperationException(UiLang.Pick("密码应为 8 到 128 个字符。", "Use 8 to 128 characters for the password."));
@@ -260,7 +277,7 @@ namespace Dayfold
                             profile = json.Deserialize<Profile>(File.ReadAllText(path, Utf8));
                             Guid id;
                             if (profile == null || profile.Version != 1 || !Guid.TryParseExact(profile.Id,"N",out id) ||
-                                profile.Name == null || Key(profile.Name) != key || profile.Avatar < 0 || profile.Avatar > 5)
+                                profile.Name == null || Key(profile.Name) != key || !AccountArt.Valid(profile.Avatar))
                                 throw new InvalidDataException();
                             salt = Convert.FromBase64String(profile.Salt);
                             if (salt.Length != 16) throw new InvalidDataException();

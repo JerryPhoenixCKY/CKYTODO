@@ -21,6 +21,14 @@ async function save() {
     await CKHost.flush();
 }
 const day = CKModel.localISO().slice(0,10);
+$("#account-button").click();
+expect($("#account-panel").open && document.querySelectorAll("#account-panel [data-avatar]").length === 6, "avatar picker");
+for (let n = 0; n < 3 && !$('#account-panel [data-avatar="23"]'); n++) $("#account-panel .avatar-prev").click();
+$('#account-panel [data-avatar="23"]').click();
+expect($("#account-button canvas").dataset.portrait !== "23", "preview changed the sidebar");
+$("#avatar-save").click();
+await until(() => $("#account-button canvas").dataset.portrait === "23", "native avatar acknowledgement");
+$("#account-close").click();
 // Exercise all bundled weights in the signed app without relying on system fonts.
 for (const [family,weights] of [["Space Grotesk",[400,500,600,700]],["Space Mono",[400,700]]]) {
     for (const weight of weights) {

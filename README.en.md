@@ -48,9 +48,14 @@ The screenshots use sample tasks and classes. Mac images show a preview of the a
 | --- | --- | --- |
 | <img src="docs/screenshots/account-login-en.png" width="320" alt="Sign in locally or open the offline workspace"> | <img src="docs/screenshots/mac-account-en.png" width="320" alt="Select a pixel avatar for a new account on Mac"> | <img src="docs/screenshots/account-profile-en.png" width="255" alt="Name, avatar, storage status and sign-out control"> |
 
-1. **Create a local account.** Choose one of six pixel avatars, a username and a password. Each account gets its own tasks, calendar, Trash, backups and preferences on this computer.
+1. **Create a local account.** Select **Register**, pick an avatar, enter your username and confirm a password of at least eight characters. Use the eye button to check your entry. Switching windows hides the password again. Each account gets its own tasks, calendar, Trash, backups and preferences on this computer.
 2. **Find your previous tasks.** Open the offline workspace without a password to see data from earlier versions. New accounts start empty. To copy tasks into an account, export a backup from the offline workspace, then sign in and restore it. Restoring replaces the active tasks in the destination and leaves the original workspace intact.
 3. **Switch users.** Select your name and avatar at the bottom of the left sidebar. In compact mode, select the avatar. Closing the main window may leave the app running, so sign out before leaving a shared computer.
+4. **Change your avatar.** Select your sidebar avatar. On Windows, choose **Change avatar**. On Mac, the picker opens right away. Browse with the arrows or use the die to pick a different character at random. A green check marks your choice. Select **Save avatar** to keep it or close the panel to discard it. Each local account and the offline workspace remember their own choice.
+
+| Classics, Animals, Snacks and Fantasy | Choosing a new avatar |
+| --- | --- |
+| <img src="docs/screenshots/avatars.png" width="445" alt="All 24 pixel avatars including Cat, Capybara, Pudding and Dragon"> | <img src="docs/screenshots/account-picker-en.png" width="390" alt="Previewing Dragon from the Fantasy collection before saving"> |
 
 Local accounts work offline on one computer. There is no online password recovery. Sign-in controls access in the app. The planner files and exported backups are unencrypted. Use separate operating system accounts on a shared computer and keep backups private. Anyone using the same operating system account can open the offline workspace.
 

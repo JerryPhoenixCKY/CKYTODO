@@ -11,58 +11,81 @@
     <script defer src="zh-hant.js"></script>
     <script defer src="model.js"></script>
     <script defer src="locale.js"></script>
+    <script defer src="avatar-art.js"></script>
     <script defer src="accounts.js"></script>
 </head>
 <body class="account-auth">
     <section class="auth-card">
-        <header><img src="icon.png" alt="" width="34" height="34"><b>CKYTODO</b>
-            <select id="auth-language" aria-label="界面语言" data-en-aria-label="Language">
-                <option value="zh">简体中文</option><option value="zh-Hant">繁體中文</option><option value="en">English</option>
-            </select>
-        </header>
+        <header><img src="account-sky.png" width="256" height="72" alt="CKYTODO"></header>
         <form id="auth-form" autocomplete="off">
             <fieldset disabled>
                 <div class="auth-tabs">
-                    <button type="button" data-mode="login" aria-pressed="true" data-en-text="Sign in on this Mac">本机登录</button>
-                    <button type="button" data-mode="register" aria-pressed="false" data-en-text="Create local account">注册本机账号</button>
+                    <button type="button" data-mode="login" aria-pressed="true" data-en-text="Local sign in">本机登录</button>
+                    <button type="button" data-mode="register" aria-pressed="false" data-en-text="Register">注册本机账号</button>
                 </div>
                 <div id="local-fields">
                     <div id="auth-avatars" role="group" aria-label="选择头像" data-en-aria-label="Choose an avatar" hidden></div>
-                    <label><span data-en-text="Username">用户名</span>
-                        <input id="auth-name" autocomplete="username" maxlength="32" autocapitalize="off" spellcheck="false" required>
-                    </label>
-                    <label><span data-en-text="Password">密码</span>
-                        <input id="auth-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="8–128 个字符" data-en-placeholder="8–128 characters" required>
-                    </label>
-                    <label id="auth-confirm-label" hidden><span data-en-text="Confirm password">确认密码</span>
-                        <input id="auth-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" disabled required>
-                    </label>
+                    <div class="auth-field">
+                        <label for="auth-name" data-en-text="Username">用户名</label>
+                        <div class="auth-input">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h6v6H5zM2 15v-4h2v-1h8v1h2v4"/></svg>
+                            <input id="auth-name" autocomplete="username" maxlength="32" autocapitalize="off" spellcheck="false" placeholder="输入用户名" data-en-placeholder="Enter your username" required>
+                        </div>
+                    </div>
+                    <div class="auth-field">
+                        <label for="auth-password" data-en-text="Password">密码</label>
+                        <div class="auth-input">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7h10v7H3zM5 7V3h1V2h4v1h1v4M8 10v2"/></svg>
+                            <input id="auth-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required>
+                            <button type="button" class="auth-eye" aria-controls="auth-password"></button>
+                        </div>
+                    </div>
+                    <div id="auth-confirm-label" class="auth-field" hidden>
+                        <label for="auth-confirm" data-en-text="Confirm password">确认密码</label>
+                        <div class="auth-input">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7h10v7H3zM5 7V3h1V2h4v1h1v4M8 10v2"/></svg>
+                            <input id="auth-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="再次输入密码" data-en-placeholder="Repeat your password" disabled required>
+                            <button type="button" class="auth-eye" aria-controls="auth-confirm"></button>
+                        </div>
+                    </div>
                 </div>
                 <div id="phone-fields" hidden>
-                    <label><span data-en-text="Phone including country code">含区号的手机号</span>
+                    <div class="auth-field">
+                        <label for="auth-number" data-en-text="Phone including country code">含区号的手机号</label>
                         <input type="tel" id="auth-number" autocomplete="tel" placeholder="+86 138 0000 0000" maxlength="24" disabled required>
-                    </label>
-                    <label><span data-en-text="Verification code">验证码</span>
+                    </div>
+                    <div class="auth-field">
+                        <label for="auth-code" data-en-text="Verification code">验证码</label>
                         <span class="otp-row"><input id="auth-code" inputmode="numeric" autocomplete="one-time-code" minlength="4" maxlength="10" disabled required>
                             <button type="button" id="auth-send" data-en-text="Send code">发送验证码</button>
                         </span>
-                    </label>
+                    </div>
                 </div>
-                <button id="auth-submit" class="primary" type="submit"></button>
-                <div class="auth-divider" data-en-text="Cloud accounts">云端账号</div>
-                <div id="auth-providers">
-                    <button type="button" data-provider="google">Google</button>
-                    <button type="button" data-provider="apple">Apple</button>
-                    <button type="button" data-provider="custom:wechat" data-en-text="WeChat">微信</button>
-                    <button type="button" data-provider="facebook">Facebook</button>
-                    <button type="button" data-provider="phone" data-en-text="Phone">手机号</button>
+                <button id="auth-submit" class="primary" type="submit"><span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h13M8 2l6 6-6 6"/></svg></button>
+                <button type="button" id="auth-more" aria-expanded="false" aria-controls="auth-cloud" data-en-text="Other sign-in options · Not enabled">其他登录方式 · 未启用</button>
+                <div id="auth-cloud" hidden>
+                    <div id="auth-providers">
+                        <button type="button" data-provider="google">Google</button>
+                        <button type="button" data-provider="apple">Apple</button>
+                        <button type="button" data-provider="custom:wechat" data-en-text="WeChat">微信</button>
+                        <button type="button" data-provider="facebook">Facebook</button>
+                        <button type="button" data-provider="phone" data-en-text="Phone">手机号</button>
+                    </div>
+                    <p id="auth-note"></p>
                 </div>
-                <p id="auth-note"></p>
             </fieldset>
-            <div id="auth-status" aria-live="polite"></div>
-            <div class="auth-bottom">
-                <button type="button" id="auth-offline" disabled data-en-text="Open offline workspace →">进入离线空间 →</button>
+            <div class="auth-feedback">
+                <div id="auth-status" aria-live="polite"></div>
                 <button type="button" id="auth-cancel" hidden data-en-text="Cancel">取消</button>
+            </div>
+            <div class="auth-bottom">
+                <button type="button" id="auth-offline" disabled>
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h14v9H1zM8 11v3m-4 0h8"/></svg>
+                    <span data-en-text="Offline workspace">进入离线空间</span>
+                </button>
+                <select id="auth-language" aria-label="界面语言" data-en-aria-label="Language">
+                    <option value="zh">简体中文</option><option value="zh-Hant">繁體中文</option><option value="en">English</option>
+                </select>
             </div>
         </form>
     </section>

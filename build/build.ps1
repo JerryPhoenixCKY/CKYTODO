@@ -13,6 +13,7 @@ $resource = Join-Path $env:TEMP ('CKYTODO-' + [guid]::NewGuid().ToString('N') + 
 try {
     $writer = [Resources.ResourceWriter]::new($resource)
     try {
+        $writer.AddResource('brand/account-sky.png', [IO.File]::OpenRead("$project\mac\web\account-sky.png"), $true)
         $writer.AddResource('brand/icon.png', [IO.File]::OpenRead("$project\assets\CKYTODO.png"), $true)
         # WPF resolves font families from lowercase resource paths. Include
         # only the redistributable Latin faces, never the local CJK font.
@@ -27,7 +28,7 @@ try {
         $writer.AddResource('licenses/unicode.txt', [IO.File]::ReadAllText("$project\third_party\Unicode-LICENSE.txt"))
         $writer.Generate()
     } finally { $writer.Dispose() }
-    & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ /langversion:5 /codepage:65001 "/out:$output\CKYTODO.exe" "/resource:$resource,CKYTODO.g.resources" "/resource:$project\assets\accounts.json,accounts.json" "/resource:$project\assets\voice-prompt.txt,voice-prompt.txt" "/resource:$project\mac\web\voice-models.js,voice-models.js" "/resource:$project\mac\web\zh-hant.js,zh-hant.js" "/win32icon:$project\assets\CKYTODO.ico" "/win32manifest:$PSScriptRoot\app.manifest" @refs @files
+    & (Join-Path $framework 'csc.exe') /nologo /target:winexe /platform:anycpu /optimize+ /langversion:5 /codepage:65001 "/out:$output\CKYTODO.exe" "/resource:$resource,CKYTODO.g.resources" "/resource:$project\assets\accounts.json,accounts.json" "/resource:$project\assets\voice-prompt.txt,voice-prompt.txt" "/resource:$project\mac\web\avatar-art.js,avatar-art.js" "/resource:$project\mac\web\voice-models.js,voice-models.js" "/resource:$project\mac\web\zh-hant.js,zh-hant.js" "/win32icon:$project\assets\CKYTODO.ico" "/win32manifest:$PSScriptRoot\app.manifest" @refs @files
     if ($LASTEXITCODE) { throw "Application build exited with $LASTEXITCODE" }
 } finally { if ([IO.File]::Exists($resource)) { [IO.File]::Delete($resource) } }
 Write-Output (Join-Path $output 'CKYTODO.exe')

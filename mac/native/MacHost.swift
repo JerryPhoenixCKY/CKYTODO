@@ -88,6 +88,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     func openWorkspace(_ selected: AccountProfile, storage: PlannerFiles, background: Bool = false) throws {
         (xml, previous) = try storage.read()
         profile = selected
+        profile.avatar = selected.storedAvatar
         files = storage
         if let login = accountView {
             login.configuration.userContentController.removeScriptMessageHandler(forName: "cky")
@@ -337,6 +338,8 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         if finishing || !mainReady { return .terminateNow }
         finishing = true
         let group = DispatchGroup()
+        group.enter()
+        fileQueue.async { group.leave() }
         var errorMessage: String?
         for web in [mainView!, cardView!] where web === mainView || cardReady {
             group.enter()
@@ -363,6 +366,7 @@ final class MacHost: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard canSendCommand(name, from: web) else { return }
         switch name {
         case "switchAccount": switchAccount()
+        case "accountAvatar": saveAccountAvatar(payload["avatar"])
         case "cloudRetry", "cloudUseLocal", "cloudUseRemote": cloud?.sync(name)
         case "openMain": showMain()
         case "mainAction" where web === cardView:

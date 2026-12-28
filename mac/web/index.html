@@ -12,6 +12,7 @@
   <script defer src="model.js"></script>
   <script defer src="locale.js"></script>
   <script defer src="bridge.js"></script>
+  <script defer src="avatar-art.js"></script>
   <script defer src="accounts.js"></script>
   <script defer src="fonts.js"></script>
   <script defer src="calendar-zones.js"></script>
@@ -58,7 +59,7 @@
   </div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <dialog id="account-panel" aria-labelledby="account-name">
-    <header><canvas class="profile-avatar" aria-hidden="true"></canvas><b id="account-name" data-account-name dir="auto"></b>
+    <header><canvas class="profile-avatar" aria-hidden="true"></canvas><div><b id="account-name" data-account-name dir="auto"></b><small id="account-kind"></small></div>
       <button type="button" id="account-close" aria-label="关闭" data-en-aria-label="Close">×</button></header>
     <div class="profile-body">
       <p id="account-description"></p>
@@ -67,7 +68,12 @@
         <button id="account-use-cloud" data-en-text="Use cloud copy">使用云端副本</button>
         <button id="account-use-local" data-en-text="Use this Mac’s copy">使用本机副本</button>
       </div>
-      <button class="primary" id="account-switch"></button>
+      <fieldset id="account-avatars" aria-label="选择头像" data-en-aria-label="Choose an avatar"></fieldset>
+      <div class="avatar-actions">
+        <span id="avatar-status" aria-live="polite"></span>
+        <button type="button" class="primary" id="avatar-save" data-en-text="Save avatar" disabled>保存头像</button>
+      </div>
+      <button id="account-switch"></button>
     </div>
   </dialog>
   <dialog id="delete-confirm" role="alertdialog" aria-labelledby="delete-heading" aria-describedby="delete-object delete-impact">

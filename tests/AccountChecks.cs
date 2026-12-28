@@ -58,7 +58,8 @@ static class AccountChecks
         Check(old.DataFile == Storage(offline).DataFile, "legacy path");
         Reject(() => Call(Accounts, "RegisterAsync", "x", "short", 0, None));
         Reject(() => Call(Accounts, "RegisterAsync", "x\nbad", password, 0, None));
-        Reject(() => Call(Accounts, "RegisterAsync", "x", password, 6, None));
+        Reject(() => Call(Accounts, "RegisterAsync", "x", password, 24, None));
+        Reject(() => Call(Accounts, "RegisterAsync", "x", password, -1, None));
         var cancelled = new CancellationToken(true);
         try { Call(Accounts, "RegisterAsync", "cancelled", password, 0, cancelled); throw new Exception("ignored cancellation"); }
         catch (OperationCanceledException) { }
@@ -73,7 +74,7 @@ static class AccountChecks
         Check(setting == Path.Combine(first.DirectoryPath, "voice.dpapi"), "voice profile not scoped");
         Reject(() => Call(Accounts, "RegisterAsync", "E\u0301TUDE", password, 0, None));
         Reject(() => Call(Accounts, "LoginAsync", "Étude", "wrong-pass", None));
-        var b = Call(Accounts, "RegisterAsync", @"..\..\Bob", password, 1, None);
+        var b = Call(Accounts, "RegisterAsync", @"..\..\Bob", password, 23, None);
         var second = Storage(b);
         Call(Accounts, "Select", b);
         Check(second.DirectoryPath.StartsWith(Path.Combine(temp, "CKYTODO", "Accounts", "local") + Path.DirectorySeparatorChar)
@@ -85,6 +86,20 @@ static class AccountChecks
         Call(Accounts, "Initialize", temp);
         var again = Call(Accounts, "LoginAsync", "étude", password, None);
         Check(Field(again,"Name") == "Étude" && (int)again.GetType().GetField("Avatar",Flags).GetValue(again) == 3, "profile persistence");
+        var avatar = again.GetType().GetField("Avatar", Flags);
+        Check((int)avatar.GetValue(Call(Accounts, "LoginAsync", @"..\..\Bob", password, None)) == 23, "last avatar login");
+        var avatarPath = Path.Combine(first.DirectoryPath, "avatar.txt");
+        Call(again, "SaveAvatar", 20);
+        Check(File.ReadAllText(avatarPath) == "20" && (int)avatar.GetValue(b) == 23, "avatar scoped to account");
+        try { Call(again, "SaveAvatar", 24); throw new Exception("unknown avatar accepted"); }
+        catch (ArgumentOutOfRangeException) { }
+        Check((int)avatar.GetValue(again) == 20 && File.ReadAllText(avatarPath) == "20", "invalid avatar overwrote selection");
+        foreach (var invalid in new[] { "", "24", "-1", "04", "3\n", "123" }) {
+            File.WriteAllText(avatarPath, invalid);
+            var session = New("AccountSession", first.DirectoryPath, "Étude", 3, false, null);
+            Check((int)avatar.GetValue(session) == 3, "damaged avatar override");
+        }
+        Check((int)avatar.GetValue(Call(Accounts, "LoginAsync", "étude", password, None)) == 3, "damaged override blocks login");
         Check(Storage(again).Load().Tasks.Single().Title == "private A" && Storage(again).Load().Trash.Single().Title == "private A-deleted"
             && Store.Read(first.DataFile + ".bak").Tasks.Single().Title == "private A"
             && second.Load().Tasks.Single().Title == "private B", "cross-account save");
